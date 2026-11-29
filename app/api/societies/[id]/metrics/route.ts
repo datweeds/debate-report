@@ -2,9 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import pool from '@/lib/db';
 import { societyContentAccess } from '@/lib/societies';
 import { listableResolutionSql } from '@/lib/debateAccess';
+import { canSeeSql } from '@/lib/tasks';
 
 // GET ?days=N or ?since=YYYY-MM-DD — activity in this Society: totals, and how
-// many are new since then (default: the last 7 days). Debates count only those the viewer may see.
+// many are new since then (default: the last 7 days). Debates and Tasks count only those the viewer may see
+// (Tasks: their own, shared with them, or shared with everyone; for non-members, only in the demo Society).
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const a = await societyContentAccess(req, (await params).id);
   if (!a) return NextResponse.json({ error: 'Not found' }, { status: 404 });
@@ -51,6 +53,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       (SELECT count(*) FROM project_tasks k JOIN projects p ON p.id = k.project_id WHERE p.customer_id = $1 AND p.deleted_at IS NULL)::int AS tasks,
       (SELECT count(*) FROM project_tasks k JOIN projects p ON p.id = k.project_id, since
         WHERE p.customer_id = $1 AND p.deleted_at IS NULL AND k.created_at > since.t)::int AS tasks_recent,
+      (SELECT count(*) FROM society_tasks t WHERE t.customer_id = $1 AND t.deleted_at IS NULL AND (${canSeeSql('$2::uuid')} AND $5::boolean))::int AS my_tasks,
+      (SELECT count(*) FROM society_tasks t, since WHERE t.customer_id = $1 AND t.deleted_at IS NULL AND t.created_at > since.t AND (${canSeeSql('$2::uuid')} AND $5::boolean))::int AS my_tasks_recent,
+      (SELECT count(*) FROM society_tasks t WHERE t.customer_id = $1 AND t.deleted_at IS NULL AND t.status <> 'complete' AND (${canSeeSql('$2::uuid')} AND $5::boolean))::int AS my_tasks_open,
       (SELECT count(*) FROM society_principles sp JOIN society_principle_versions v ON v.id = sp.version_id
         WHERE v.customer_id = $1 AND v.is_current)::int AS principles,
       (SELECT count(*) FROM society_principle_versions, since WHERE customer_id = $1 AND created_at > since.t)::int AS principle_versions_recent,
@@ -60,7 +65,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       (SELECT count(*) FROM poll_participants pp JOIN society_polls p ON p.id = pp.poll_id WHERE p.customer_id = $1 AND p.deleted_at IS NULL)::int AS poll_votes,
       (SELECT count(*) FROM customer_members WHERE customer_id = $1)::int AS members,
       (SELECT count(*) FROM customer_members, since WHERE customer_id = $1 AND joined_at > since.t)::int AS members_recent
-  `, [a.societyId, uid, days, since]);
+  `, [a.societyId, uid, days, since, a.isMember || a.isDemo]);
 
   return NextResponse.json({ days, metrics: m });
 }

@@ -22,8 +22,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   const f = topicFields(await req.json().catch(() => ({})));
   if (typeof f === 'string') return NextResponse.json({ error: f }, { status: 400 });
   await pool.query(
-    `UPDATE newsletter_topics SET title = $2, topic_date = $3, body_html = $4, image_path = $5, updated_at = now() WHERE id = $1`,
-    [t.id, f.title, f.topic_date, f.body_html, f.image_path]);
+    `UPDATE newsletter_topics SET title = $2, topic_date = $3, body_html = $4, image_path = $5, image_credit = $6, updated_at = now() WHERE id = $1`,
+    [t.id, f.title, f.topic_date, f.body_html, f.image_path, f.image_credit ? JSON.stringify(f.image_credit) : null]);
   return NextResponse.json({ ok: true });
 }
 

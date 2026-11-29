@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
   const session = await getSessionFromRequest(req);
   if (!session?.isSysAdmin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   const [topics, issues, subs, me] = await Promise.all([
-    pool.query(`SELECT t.id, t.title, t.image_path, to_char(t.topic_date, 'YYYY-MM-DD') AS topic_date, t.body_html, t.issue_id, t.position,
+    pool.query(`SELECT t.id, t.title, t.image_path, t.image_credit, to_char(t.topic_date, 'YYYY-MM-DD') AS topic_date, t.body_html, t.issue_id, t.position,
                        i.title AS issue_title, i.status AS issue_status
                 FROM newsletter_topics t LEFT JOIN newsletter_issues i ON i.id = t.issue_id
                 ORDER BY (i.status = 'sent') NULLS FIRST, t.topic_date DESC, t.created_at DESC`),

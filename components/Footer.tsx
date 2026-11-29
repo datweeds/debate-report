@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { TAGLINES } from '@/lib/taglines';
 import { NvMark } from './NvMark';
 import { useAuth } from './AuthProvider';
 import { COMPANY } from '@/lib/company';
@@ -70,9 +71,9 @@ export default function Footer() {
             <FooterColumn title="Help">
               <li><FooterLink href="/guides">Guides</FooterLink></li>
               <li><FooterLink href="/young-people">For young people</FooterLink></li>
-              <li><FooterLink href="https://debate.support" external>Help centre</FooterLink></li>
-              <li><FooterLink href="/status">Status</FooterLink></li>
+              <li><FooterLink href="https://debate.support" external>Debate guide</FooterLink></li>
               <li><FooterLink href="/service">Service description</FooterLink></li>
+              <li><FooterLink href="/status">Status</FooterLink></li>
               <li><FooterLink href="/contact">Contact</FooterLink></li>
               <li><Link href="/about" className="text-sm text-slate-400 underline-offset-4 decoration-blue-400/50 transition-colors duration-200 hover:text-blue-300 hover:underline">About</Link></li>
             </FooterColumn>
@@ -87,7 +88,7 @@ export default function Footer() {
 
           {/* What we stand for */}
           <p className="mt-10 flex flex-wrap justify-center gap-x-5 gap-y-1 border-t border-blue-900/10 pt-6 text-sm text-slate-500">
-            {['Free to start', 'Encrypted private Societies', 'Polls and secret ballots', 'No ads or tracking', 'Your choice of AI'].map((t, i) => (
+            {TAGLINES.map((t, i) => (
               <span key={t} className="flex items-center gap-5">{i > 0 && <span aria-hidden="true" className="text-slate-700">·</span>}{t}</span>
             ))}
           </p>

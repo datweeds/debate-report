@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { cleanHtml, fmtDate, loadIssue, textOf } from '@/lib/newsletter';
 import BlogSubscribeForm from '@/components/BlogSubscribeForm';
+import { NvMark } from '@/components/NvMark';
 
 type Props = { params: Promise<{ id: string }> };
 export const dynamic = 'force-dynamic';
@@ -33,6 +34,10 @@ export default async function IssuePage({ params }: Props) {
           <span>/</span>
           <span className="text-slate-400 truncate max-w-48">{issue.title}</span>
         </nav>
+        <Link href="/" className="mb-6 inline-flex items-center gap-3 no-underline" aria-label="new.vote">
+          <NvMark className="h-8 w-auto" title="" />
+          <span className="text-2xl font-extrabold tracking-tight text-slate-50">new<span className="text-blue-400">.vote</span></span>
+        </Link>
         <div className="text-xs font-semibold uppercase tracking-widest text-blue-400 mb-3">Newsletter</div>
         <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-50 mb-2 leading-tight">{issue.title}</h1>
         {issue.sent_at && <p className="text-sm text-slate-500 mb-10">{fmtDate(issue.sent_at)}</p>}
@@ -42,14 +47,22 @@ export default async function IssuePage({ params }: Props) {
         <div className="space-y-8">
           {topics.map(t => (
             <article key={t.id} className="dr-panel rounded-2xl overflow-hidden">
-              {t.image_path && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={t.image_path} alt="" className="w-full max-h-80 object-cover" />
-              )}
               <div className="px-6 py-7 sm:px-9">
+                {t.image_path && (
+                  <figure className="float-left mb-3 mr-5 mt-1 w-1/2">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={t.image_path} alt="" className="w-full rounded-lg" />
+                    {t.image_credit && (
+                      <figcaption className="mt-1 text-[11px] text-slate-500">
+                        Picture: <a href={t.image_credit.url} target="_blank" rel="noopener noreferrer" className="hover:underline">{t.image_credit.user}</a> on {t.image_credit.source}
+                      </figcaption>
+                    )}
+                  </figure>
+                )}
                 <p className="text-xs text-slate-500 mb-1">{fmtDate(t.topic_date)}</p>
                 <h2 className="text-2xl font-bold text-slate-100 mb-4 leading-snug">{t.title}</h2>
                 <div className="prose-dark" dangerouslySetInnerHTML={{ __html: cleanHtml(t.body_html) }} />
+                <div className="clear-both" />
               </div>
             </article>
           ))}

@@ -22,7 +22,7 @@ const SECTIONS: GuideSection[] = [
     <List items={[
       <Item name="Public Societies:">their debates, with every argument mapped and the votes behind it.</Item>,
       <Item name="Their tools:">polls and their results (where the Society shows them), news, documents, events, projects and principles.</Item>,
-      <Item name="Private Societies:">Apply Societies show a summary so you can ask to join; Invite Societies are hidden.</Item>,
+      <Item name="Private Societies:">Apply Societies show a summary so you can ask to join; Invite Societies are by invitation only and hidden from general view.</Item>,
       <Item name="About new.vote:">{a('/features', 'all the features')}, {a('/how-it-works', 'how debate works')}, the {a('/blog', 'newsletter')} and our {a('/privacy', 'privacy policy')}.</Item>,
     ]} />
     <Note>Discussions are for members only, and taking part in a debate or a call needs an account.</Note>

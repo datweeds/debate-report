@@ -90,6 +90,21 @@ export default function HowItWorksPage() {
           </div>
 
           <div className="card-dr p-7">
+            <h2 className="text-xl font-bold text-slate-100 mb-3">Debate Guide</h2>
+            <p className="text-slate-300 leading-relaxed mb-4">
+              Want the detail? The Debate Guide explains how debating works in depth: arguments, evidence and votes, with step-by-step help.
+            </p>
+            <a
+              href="https://debate.support"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-700 px-5 py-2.5 text-sm font-semibold text-slate-200 hover:border-blue-500/60 hover:text-white transition-colors no-underline"
+            >
+              Open the Debate Guide ↗
+            </a>
+          </div>
+
+          <div className="card-dr p-7">
             <h2 className="text-xl font-bold text-slate-100 mb-3">Debate Chamber</h2>
             <p className="text-slate-300 leading-relaxed mb-4">
               Ready to engage? Step into the Chamber to explore live debates, follow the arguments, and add your voice.

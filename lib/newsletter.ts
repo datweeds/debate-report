@@ -10,7 +10,8 @@ const FROM     = process.env.POSTMARK_FROM_EMAIL ?? 'hello@new.vote';
 const STREAM   = process.env.POSTMARK_BROADCAST_STREAM ?? 'broadcast';   // newsletters must not use the transactional stream
 export const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL ?? 'https://new.vote';
 
-export type Topic = { id: string; title: string; image_path: string | null; topic_date: string; body_html: string; issue_id: string | null; position: number };
+export type Credit = { source: 'Pixabay'; user: string; url: string };
+export type Topic = { id: string; title: string; image_path: string | null; image_credit?: Credit | null; topic_date: string; body_html: string; issue_id: string | null; position: number };
 export type Issue = { id: string; title: string; subject: string | null; intro_html: string; status: 'draft' | 'sending' | 'sent'; sent_at: string | null; sent_count: number; failed_count: number; created_at: string };
 
 export { cleanHtml } from './cleanHtml';
@@ -42,12 +43,20 @@ export function greeting(name: string | null | undefined): string {
 export function renderIssueEmail(issue: Pick<Issue, 'id' | 'title' | 'intro_html'>, topics: Topic[], unsubscribeUrl: string | null, name?: string | null): string {
   const topicHtml = topics.map(t => {
     const img = absolute(t.image_path);
+    const c = t.image_credit;
+    const figure = img ? `
+        <table role="presentation" align="left" width="268" cellpadding="0" cellspacing="0" style="width:50%;max-width:268px;">
+          <tr><td style="padding:4px 18px 12px 0;">
+            <img src="${esc(img)}" alt="" width="250" style="display:block;width:100%;max-width:250px;height:auto;border-radius:8px;border:0;" />
+            ${c ? `<p style="margin:5px 0 0 0;font-size:11px;line-height:1.4;color:#94a3b8;">Picture: <a href="${esc(c.url)}" style="color:#94a3b8;">${esc(c.user)}</a> on ${esc(c.source)}</p>` : ''}
+          </td></tr>
+        </table>` : '';
     return `
-      <tr><td style="padding:28px 32px 0 32px;">
-        ${img ? `<img src="${esc(img)}" alt="" width="536" style="display:block;width:100%;max-width:536px;height:auto;border-radius:8px;margin:0 0 16px 0;" />` : ''}
+      <tr><td style="padding:28px 32px 0 32px;">${figure}
         <p style="margin:0 0 4px 0;font-size:12px;color:#64748b;">${esc(fmtDate(t.topic_date))}</p>
         <h2 style="margin:0 0 12px 0;font-size:22px;line-height:1.3;color:#0f172a;">${esc(t.title)}</h2>
         <div style="font-size:15px;line-height:1.65;color:#1e293b;">${cleanHtml(t.body_html)}</div>
+        <div style="clear:both;font-size:0;line-height:0;">&nbsp;</div>
       </td></tr>
       <tr><td style="padding:24px 32px 0 32px;"><hr style="border:none;border-top:1px solid #e2e8f0;margin:0;" /></td></tr>`;
   }).join('');
@@ -57,7 +66,9 @@ export function renderIssueEmail(issue: Pick<Issue, 'id' | 'title' | 'intro_html
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;"><tr><td align="center" style="padding:24px 12px;">
     <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden;">
       <tr><td style="background:#0b1220;padding:22px 32px;">
-        <a href="${BASE_URL}" style="text-decoration:none;font-size:20px;font-weight:700;color:#f8fafc;">new<span style="color:#60a5fa;">.vote</span></a>
+        <a href="${BASE_URL}" style="text-decoration:none;">
+          <img src="${BASE_URL}/email/nv-mark.png" width="49" height="26" alt="" style="display:inline-block;vertical-align:middle;border:0;margin:0 10px 0 0;" /><span style="vertical-align:middle;font-size:24px;font-weight:800;letter-spacing:-0.3px;color:#f8fafc;">new<span style="color:#60a5fa;">.vote</span></span>
+        </a>
         <p style="margin:6px 0 0 0;font-size:13px;color:#94a3b8;">${esc(issue.title)}</p>
       </td></tr>
       <tr><td style="padding:28px 32px 0 32px;font-size:15px;line-height:1.65;color:#1e293b;">
@@ -94,7 +105,7 @@ export function renderIssueText(issue: Pick<Issue, 'id' | 'title' | 'intro_html'
   return [
     `new.vote · ${issue.title}`, '', greeting(name), '',
     issue.intro_html.trim() ? textOf(issue.intro_html) + '\n' : '',
-    ...topics.map(t => `${t.title}\n${fmtDate(t.topic_date)}\n\n${textOf(t.body_html)}\n`),
+    ...topics.map(t => `${t.title}\n${fmtDate(t.topic_date)}\n\n${textOf(t.body_html)}\n${t.image_credit ? `(Picture: ${t.image_credit.user} on ${t.image_credit.source})\n` : ''}`),
     `View in your browser: ${issueUrl(issue.id)}`, '',
     `You're receiving this because you subscribed to the new.vote newsletter (formerly the debate.report newsletter).`,
     unsubscribeUrl ? `Unsubscribe: ${unsubscribeUrl}` : '[Test copy: subscribers get an unsubscribe link here.]', '',
@@ -108,7 +119,7 @@ export async function loadIssue(id: string): Promise<{ issue: Issue; topics: Top
   const { rows: [issue] } = await pool.query('SELECT * FROM newsletter_issues WHERE id = $1', [id]);
   if (!issue) return null;
   const { rows: topics } = await pool.query(
-    `SELECT id, title, image_path, to_char(topic_date, 'YYYY-MM-DD') AS topic_date, body_html, issue_id, position
+    `SELECT id, title, image_path, image_credit, to_char(topic_date, 'YYYY-MM-DD') AS topic_date, body_html, issue_id, position
      FROM newsletter_topics WHERE issue_id = $1 ORDER BY position, topic_date DESC`, [id]);
   return { issue, topics };
 }
@@ -162,15 +173,20 @@ export function parseSubscribers(text: string): { email: string; name: string | 
   return [...out].map(([email, name]) => ({ email, name }));
 }
 
-export type TopicInput = { title?: unknown; topic_date?: unknown; body_html?: unknown; image_path?: unknown };
+export type TopicInput = { title?: unknown; topic_date?: unknown; body_html?: unknown; image_path?: unknown; image_credit?: unknown };
 
 // Check a topic's fields; returns an error message or the clean values
-export function topicFields(b: TopicInput): string | { title: string; topic_date: string; body_html: string; image_path: string | null } {
+export function topicFields(b: TopicInput): string | { title: string; topic_date: string; body_html: string; image_path: string | null; image_credit: Credit | null } {
   const title = typeof b.title === 'string' ? b.title.trim().slice(0, 200) : '';
   if (!title) return 'A title is required';
   const topic_date = typeof b.topic_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.topic_date) ? b.topic_date : new Date().toISOString().slice(0, 10);
   const body_html = typeof b.body_html === 'string' ? b.body_html.slice(0, 100_000) : '';
   const image_path = typeof b.image_path === 'string' && /^\/uploads\/newsletter\/[\w.-]+$|^https:\/\/\S+$/.test(b.image_path) ? b.image_path : null;
-  return { title, topic_date, body_html, image_path };
+  // A credit only for a picture from the library, pointing at the picture's Pixabay page
+  const c = b.image_credit as Record<string, unknown> | null | undefined;
+  const image_credit: Credit | null = image_path && c && typeof c === 'object' && c.source === 'Pixabay'
+    && typeof c.user === 'string' && c.user.trim() && typeof c.url === 'string' && /^https:\/\/([\w-]+\.)?pixabay\.com\/\S*$/.test(c.url)
+    ? { source: 'Pixabay', user: c.user.trim().slice(0, 100), url: c.url.slice(0, 300) } : null;
+  return { title, topic_date, body_html, image_path, image_credit };
 }
 

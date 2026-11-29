@@ -1,6 +1,7 @@
 'use client';
 
 import PrivacyTile from '@/components/PrivacyTile';
+import { TAGLINES } from '@/lib/taglines';
 import { ClosingCta, OnlyHere, SectionHead, ThreeSteps, ToolkitStrip, UseCases } from '@/components/home/HomeSections';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
@@ -97,7 +98,7 @@ export default function HomePage() {
           />
         </div>
 
-        <div className="relative mx-auto max-w-4xl px-4 sm:px-6 text-center pt-10 sm:pt-14">
+        <div className="relative mx-auto max-w-7xl px-4 sm:px-6 text-center pt-10 sm:pt-14">
 
           {/* Headline */}
           <h1 className="dr-hero-title mb-6 text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-tight">
@@ -120,7 +121,7 @@ export default function HomePage() {
             <Link href="/features" className="rounded-lg border border-blue-700/50 px-5 py-3 text-sm font-semibold text-slate-200 hover:bg-blue-500/10 transition-colors">See all features</Link>
           </div>
           <div className="mt-6 flex flex-wrap justify-center gap-2 text-xs text-slate-400">
-            {['Free to start', 'Encrypted private Societies', 'Polls and secret ballots', 'No ads or tracking', 'Your choice of AI'].map(t => (
+            {TAGLINES.map(t => (
               <span key={t} className="rounded-full border border-blue-900/40 px-3 py-1">{t}</span>
             ))}
           </div>

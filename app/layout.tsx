@@ -17,6 +17,9 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://new.vote'),
+  // Each page names its own address on new.vote (no query string) as the one to index,
+  // so copies under other hosts or with ?parameters aren't treated as duplicates
+  alternates: { canonical: './' },
   title: {
     default: 'new.vote — One place for your community',
     template: '%s | new.vote',

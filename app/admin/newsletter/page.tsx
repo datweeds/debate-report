@@ -2,14 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cleanHtml } from '@/lib/cleanHtml';
+import StockImagePicker from '@/components/societies/StockImagePicker';
 
 // Newsletter (Admin): write topics, gather unused ones into an issue, preview,
 // test and send it. Sending archives the issue and its topics.
 
 type Topic = {
-  id: string; title: string; image_path: string | null; topic_date: string; body_html: string;
+  id: string; title: string; image_path: string | null; image_credit: Credit | null; topic_date: string; body_html: string;
   issue_id: string | null; position: number; issue_title: string | null; issue_status: 'draft' | 'sending' | 'sent' | null;
 };
+type Credit = { source: 'Pixabay'; user: string; url: string };
 type Issue = {
   id: string; title: string; subject: string | null; intro_html: string; status: 'draft' | 'sending' | 'sent';
   sent_at: string | null; sent_count: number; failed_count: number; created_at: string; topic_count: number;
@@ -40,6 +42,7 @@ function TopicForm({ topic, onDone }: { topic: Topic | null; onDone: (saved: boo
   const [title, setTitle] = useState(topic?.title ?? '');
   const [date, setDate] = useState(topic?.topic_date ?? today());
   const [image, setImage] = useState<string | null>(topic?.image_path ?? null);
+  const [credit, setCredit] = useState<Credit | null>(topic?.image_credit ?? null);
   const [body, setBody] = useState(topic?.body_html ?? '');
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -52,13 +55,21 @@ function TopicForm({ topic, onDone }: { topic: Topic | null; onDone: (saved: boo
     const r = await fetch('/api/admin/newsletter/image', { method: 'POST', body: fd });
     const d = await r.json().catch(() => ({}));
     setBusy(false);
-    if (r.ok) setImage(d.imagePath); else setErr(d.error ?? 'Upload failed');
+    if (r.ok) { setImage(d.imagePath); setCredit(null); } else setErr(d.error ?? 'Upload failed');
+  }
+  // A picture from the library Society Admins use (Pixabay), credited under it
+  async function pickStock(h: { id: number }): Promise<string | null> {
+    const r = await fetch('/api/admin/newsletter/image/stock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: h.id }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return d.error ?? 'Couldn’t use that picture';
+    setImage(d.imagePath); setCredit(d.credit ?? null);
+    return null;
   }
   async function save() {
     setBusy(true); setErr('');
     const r = await fetch(topic ? `/api/admin/newsletter/topics/${topic.id}` : '/api/admin/newsletter/topics', {
       method: topic ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, topic_date: date, image_path: image, body_html: body }),
+      body: JSON.stringify({ title, topic_date: date, image_path: image, image_credit: image ? credit : null, body_html: body }),
     });
     const d = await r.json().catch(() => ({}));
     setBusy(false);
@@ -74,15 +85,19 @@ function TopicForm({ topic, onDone }: { topic: Topic | null; onDone: (saved: boo
       </div>
       <div>
         {image && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={image} alt="" className="mb-2 max-h-48 w-full rounded-lg border border-slate-700 object-cover" />
+          <div className="mb-2 w-1/2">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={image} alt="" className="w-full rounded-lg border border-slate-700" />
+            {credit && <p className="mt-1 text-[11px] text-slate-500">Picture: <a href={credit.url} target="_blank" rel="noopener noreferrer" className="hover:underline">{credit.user}</a> on {credit.source}</p>}
+          </div>
         )}
         <div className="flex flex-wrap items-center gap-2">
           <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden"
             onChange={e => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ''; }} />
           <button type="button" onClick={() => fileRef.current?.click()} disabled={busy} className={ghost}>{image ? 'Replace image' : 'Add image'}</button>
-          {image && <button type="button" onClick={() => setImage(null)} className="text-xs text-rose-400 hover:text-rose-300">Remove image</button>}
-          <span className="text-[11px] text-slate-600">JPEG, PNG, WebP or GIF, up to 5 MB</span>
+          <StockImagePicker initialText={title} onPick={pickStock} label="Find an image" creditNote="the photographer is credited under the picture" />
+          {image && <button type="button" onClick={() => { setImage(null); setCredit(null); }} className="text-xs text-rose-400 hover:text-rose-300">Remove image</button>}
+          <span className="text-[11px] text-slate-600">JPEG, PNG, WebP or GIF, up to 5 MB. In the newsletter it takes half the width, with the text beside and under it.</span>
         </div>
       </div>
       <div>
@@ -91,7 +106,18 @@ function TopicForm({ topic, onDone }: { topic: Topic | null; onDone: (saved: boo
           <button type="button" onClick={() => setPreview(p => !p)} className="text-xs text-blue-400 hover:underline">{preview ? 'Edit' : 'Preview'}</button>
         </div>
         {preview
-          ? <div className="prose-dark min-h-40 rounded-lg border border-slate-700 bg-slate-900/60 px-4 py-3" dangerouslySetInnerHTML={{ __html: cleanHtml(body) }} />
+          ? <div className="min-h-40 rounded-lg border border-slate-700 bg-slate-900/60 px-4 py-3">
+              {image && (
+                <figure className="float-left mb-3 mr-5 mt-1 w-1/2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={image} alt="" className="w-full rounded-lg" />
+                  {credit && <figcaption className="mt-1 text-[11px] text-slate-500">Picture: {credit.user} on {credit.source}</figcaption>}
+                </figure>
+              )}
+              <h3 className="mb-2 text-lg font-bold text-slate-100">{title || 'Title'}</h3>
+              <div className="prose-dark" dangerouslySetInnerHTML={{ __html: cleanHtml(body) }} />
+              <div className="clear-both" />
+            </div>
           : <textarea value={body} onChange={e => setBody(e.target.value)} rows={12} spellCheck placeholder={'<p>What happened, and why it matters.</p>\n<p><a href="https://new.vote/features">Read more</a></p>'} className={`${input} font-mono text-xs`} />}
         <p className="mt-1 text-[11px] text-slate-600">Scripts and embedded frames are removed when the newsletter is sent.</p>
       </div>

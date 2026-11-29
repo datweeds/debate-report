@@ -7,6 +7,7 @@ export const metadata: Metadata = { title: 'Guides', description: 'Guides to new
 const GUIDES = [
   { href: '/guides/guest', title: 'Guest guide', text: 'What you can see and do without an account, and what opens up when you join or create a Society.', members: false },
   { href: '/guides/member', title: 'Member guide', text: 'Joining a Society, debating, voting in polls, discussions and calls, and working together.', members: true },
+  { href: 'https://debate.support', title: 'Debate guide', text: 'How debating works in depth: arguments, evidence and votes, with step-by-step help. Opens debate.support in a new tab.', members: false, external: true },
   { href: '/guides/admin', title: 'Admin guide', text: 'For Society Admins: what new.vote is for, configuring a Society, its tools, and your responsibilities.', members: true },
   { href: '/guides/projects', title: 'Project Manager’s guide', text: 'Planning and running a project: the AI Project Planner, tasks and sub-tasks, the team and its workload, dependencies, milestones and status reports.', members: false },
   { href: '/guides/society-admin-procedure', title: 'Society Admin procedure', text: 'What every Society Admin agrees to check and do, each week, month and year, to keep members safe.', members: false },
@@ -26,10 +27,11 @@ export default async function GuidesPage() {
       </section>
       <section className="mx-auto grid max-w-4xl gap-4 px-4 pb-16 sm:grid-cols-3 sm:px-6">
         {shown.map(g => (
-          <Link key={g.href} href={g.href} className="dr-panel flex flex-col gap-2 rounded-2xl p-5 transition-colors hover:border-blue-500/60">
+          <Link key={g.href} href={g.href} className="dr-panel flex flex-col gap-2 rounded-2xl p-5 transition-colors hover:border-blue-500/60"
+            {...('external' in g && g.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
             <h2 className="text-lg font-semibold text-slate-100">{g.title}</h2>
             <p className="flex-1 text-sm leading-relaxed text-slate-400">{g.text}</p>
-            <span className="text-sm font-semibold text-blue-400">Read →</span>
+            <span className="text-sm font-semibold text-blue-400">{'external' in g && g.external ? 'Open ↗' : 'Read →'}</span>
           </Link>
         ))}
         {!loggedIn && (

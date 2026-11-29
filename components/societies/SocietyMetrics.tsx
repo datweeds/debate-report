@@ -44,6 +44,8 @@ export default function SocietyMetrics({ societyId, disabled = [] }: { societyId
     { k: 'documents', label: 'Documents', href: `${base}/documents`, total: m.documents, recent: m.documents_recent },
     { k: 'events', label: 'Events', href: `${base}/events`, total: m.events, recent: m.events_recent,
       detail: `${m.events_upcoming} upcoming` },
+    { k: 'tasks', label: 'Tasks', href: `${base}/tasks`, total: m.my_tasks, recent: m.my_tasks_recent,
+      detail: `${m.my_tasks_open} not done` },
     { k: 'projects', label: 'Projects', href: `${base}/projects`, total: m.projects, recent: m.projects_recent,
       detail: `${m.tasks} tasks, ${m.tasks_recent} new` },
     { k: 'principles', label: 'Principles', href: `${base}/principles`, total: m.principles, recent: m.principle_versions_recent,
@@ -79,15 +81,17 @@ export default function SocietyMetrics({ societyId, disabled = [] }: { societyId
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
           {tiles.filter(t => !disabled.includes(featureOfTile(t.href, base))).map(t => (
             <Link key={t.label} href={t.href}
-              className="group rounded-xl border border-slate-800 bg-slate-900/40 px-3 py-2 transition-colors hover:border-blue-500/40 hover:bg-blue-500/5">
-              {/* Two lines: "METRIC: N, +N", then its detail */}
-              <p className="flex items-center gap-1.5 text-sm">
-                <SectionIcon k={t.k} className={`h-4 w-4 flex-shrink-0 ${SECTION_TINT[t.k] ?? 'text-slate-400'}`} />
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 group-hover:text-blue-300">{t.label}:</span>
-                <span className="font-bold tabular-nums text-slate-100">{t.total},</span>
-                <span className={`tabular-nums ${t.recent > 0 ? 'font-semibold text-emerald-400' : 'text-slate-500'}`}>+{t.recent}</span>
-              </p>
-              <p className="mt-0.5 min-h-[1rem] pl-[22px] text-[11px] text-slate-500">{t.detail ?? '\u00a0'}</p>
+              className="group flex items-center gap-2.5 rounded-xl border border-slate-800 bg-slate-900/40 px-3 py-2 transition-colors hover:border-blue-500/40 hover:bg-blue-500/5">
+              {/* The icon, as tall as the two lines beside it: "METRIC: N, +N", then its detail */}
+              <SectionIcon k={t.k} className={`h-9 w-9 flex-shrink-0 ${SECTION_TINT[t.k] ?? 'text-slate-400'}`} />
+              <div className="min-w-0">
+                <p className="flex flex-wrap items-baseline gap-x-1.5 text-sm">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 group-hover:text-blue-300">{t.label}:</span>
+                  <span className="font-bold tabular-nums text-slate-100">{t.total},</span>
+                  <span className={`tabular-nums ${t.recent > 0 ? 'font-semibold text-emerald-400' : 'text-slate-500'}`}>+{t.recent}</span>
+                </p>
+                <p className="mt-0.5 min-h-[1rem] text-[11px] text-slate-500">{t.detail ?? '\u00a0'}</p>
+              </div>
             </Link>
           ))}
         </div>
