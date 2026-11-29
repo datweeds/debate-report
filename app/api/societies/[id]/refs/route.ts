@@ -27,9 +27,13 @@ export async function GET(req: NextRequest, { params }: Params) {
     note: !access.disabled.includes('documents'),
     doc: !access.disabled.includes('documents'),
     event: !access.disabled.includes('events'),
-    // Discussions are members-only
-    thread: !access.disabled.includes('discussions') && (inside || !!access.breakGlass || access.isDemo),
+    thread: !access.disabled.includes('discussions'),
   };
+  // Items not marked Public: documents and events need an account, discussions membership
+  // (the demo Society and invited guests see everything, as elsewhere)
+  const seesAll = access.isDemo || access.isGuest || !!access.breakGlass;
+  const visitor = !session && !seesAll;
+  const threadsPublicOnly = !inside && !seesAll;
 
   const list = req.nextUrl.searchParams.get('list') === '1';
   const wanted: Record<RefKind, string[]> = { note: [], doc: [], event: [], thread: [] };
@@ -49,6 +53,7 @@ export async function GET(req: NextRequest, { params }: Params) {
               d.protection, d.created_at, u.user_handle AS author
        FROM documents d LEFT JOIN users u ON u.id = d.uploaded_by
        WHERE d.customer_id = $1 AND d.deleted_at IS NULL ${list ? '' : 'AND d.id = ANY($2::uuid[])'}
+         ${visitor ? `AND d.is_public AND d.protection IS DISTINCT FROM 'sealed'` : ''}
        ORDER BY d.created_at DESC LIMIT ${LIST_LIMIT}`,
       list ? [societyId] : [societyId, docIds]);
     await openRows(societyId, rows.filter(r => r.protection !== 'sealed'), ['title', 'description', 'url', 'file_name']);
@@ -70,11 +75,12 @@ export async function GET(req: NextRequest, { params }: Params) {
     const { rows } = await pool.query(
       `SELECT e.id, e.title, e.description, e.location, e.starts_at, e.ends_at, e.all_day, e.created_at, u.user_handle AS author
        FROM society_events e LEFT JOIN users u ON u.id = e.created_by
-       WHERE e.customer_id = $1 AND e.deleted_at IS NULL ${list ? '' : 'AND e.id = ANY($2::uuid[])'}
+       WHERE e.customer_id = $1 AND e.deleted_at IS NULL ${list ? '' : 'AND e.id = ANY($2::uuid[])'} ${visitor ? 'AND e.is_public' : ''}
        ORDER BY e.starts_at DESC LIMIT ${LIST_LIMIT}`,
       list ? [societyId] : [societyId, wanted.event]);
     await openRows(societyId, rows, ['title', 'description', 'location']);
     const cal = rows.length ? await sealedSection(societyId, 'calendar') : null;
+    if (cal && visitor) rows.length = 0;   // a sealed calendar's events are never Public
     for (const e of rows) out.push({
       society: societyId, kind: 'event', id: e.id, title: e.title, sealed: cal ? { type: 'calendar', id: cal.id } : null,
       created_at: e.created_at, author: e.author,
@@ -88,7 +94,7 @@ export async function GET(req: NextRequest, { params }: Params) {
               (SELECT COUNT(*)::int FROM discussion_posts p WHERE p.thread_id = t.id AND p.deleted_at IS NULL) AS posts
               ${list ? '' : `, (SELECT p.body FROM discussion_posts p WHERE p.thread_id = t.id AND p.deleted_at IS NULL ORDER BY p.created_at LIMIT 1) AS first`}
        FROM discussion_threads t LEFT JOIN users u ON u.id = t.created_by
-       WHERE t.customer_id = $1 AND t.deleted_at IS NULL ${list ? '' : 'AND t.id = ANY($2::uuid[])'}
+       WHERE t.customer_id = $1 AND t.deleted_at IS NULL ${list ? '' : 'AND t.id = ANY($2::uuid[])'} ${threadsPublicOnly ? 'AND t.is_public' : ''}
        ORDER BY t.last_post_at DESC NULLS LAST LIMIT ${LIST_LIMIT}`,
       list ? [societyId] : [societyId, wanted.thread]);
     await openRows(societyId, rows, list ? ['title'] : ['title', 'first']);

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import RichText from '@/components/discussions/RichText';
 import { buildTree, flatten, isOverdue, type Report as TaskReport, type Task } from './TaskTree';
-import { Badge, fmtDate, inputCls, ProgressBar, send, TASK_STATUS, openFor } from './shared';
+import { Badge, fmtDate, inputCls, ProgressBar, send, TASK_STATUS, openFor, slip, slipText, type Baseline } from './shared';
 
 export type Raid = {
   id: string; kind: 'risk' | 'issue' | 'dependency' | 'assumption'; name: string; description: string | null;
@@ -24,7 +24,10 @@ const when = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'nume
 
 // ── Project status report ────────────────────────────────────────────────────
 
-export function StatusReport({ base, tasks, onOpen }: { base: string; tasks: Task[]; onOpen: (id: string) => void }) {
+export function StatusReport({ base, tasks, onOpen, baseline, canManage, onChanged }: {
+  base: string; tasks: Task[]; onOpen: (id: string) => void;
+  baseline?: Baseline | null; canManage?: boolean; onChanged?: () => void;
+}) {
   const rows = flatten(buildTree(tasks));
   const [history, setHistory] = useState<Record<string, (TaskReport & { id: string })[] | 'loading'>>({});
   const count = (s: string) => tasks.filter(t => t.status === s).length;
@@ -55,6 +58,7 @@ export function StatusReport({ base, tasks, onOpen }: { base: string; tasks: Tas
         ))}
       </div>
       <ProgressBar done={count('complete')} total={tasks.length} />
+      <BaselineCard base={base} tasks={tasks} baseline={baseline ?? null} canManage={!!canManage} onChanged={onChanged} />
 
       {rows.length === 0 ? (
         <p className="text-sm text-slate-500">No project tasks yet.</p>
@@ -71,6 +75,12 @@ export function StatusReport({ base, tasks, onOpen }: { base: string; tasks: Tas
                     {t.assignees.map(a => `@${a.handle}`).join(', ') || 'Unallocated'}
                     {t.due_date && <span className={isOverdue(t) ? ' font-semibold text-rose-400' : ''}> · due {fmtDate(t.due_date)}</span>}
                   </span>
+                  {(() => {
+                    const n = slip(baseline, t);
+                    if (n === null || n === 0) return null;
+                    return n === 'new' ? <span className="text-[11px] text-slate-500">· new since the baseline</span>
+                      : <span className={`text-[11px] font-semibold ${n > 0 ? 'text-amber-300' : 'text-emerald-300'}`} title="Its end, against the baseline">· {slipText(n)}</span>;
+                  })()}
                 </div>
                 {t.latest_report ? (
                   <div className="mt-2 rounded-lg border border-slate-800 px-3 py-2">
@@ -204,6 +214,51 @@ export function RaidList({ base, raid, me, canManage, canContribute, onChanged }
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+// The baseline: the plan as agreed, to see how far it has moved
+function BaselineCard({ base, tasks, baseline, canManage, onChanged }: {
+  base: string; tasks: Task[]; baseline: Baseline | null; canManage: boolean; onChanged?: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  if (!baseline && !canManage) return null;
+  async function act(method: 'POST' | 'DELETE') {
+    if (method === 'POST' && baseline && !confirm('Replace the baseline with the plan as it is now?')) return;
+    if (method === 'DELETE' && !confirm('Clear the baseline?')) return;
+    setBusy(true); setError('');
+    const err = await send(`${base}/baseline`, method);
+    setBusy(false);
+    if (err) setError(err); else onChanged?.();
+  }
+  const ends = tasks.map(t => t.end_date ?? t.due_date ?? t.start_date).filter(Boolean).sort().pop() as string | undefined;
+  const days = baseline?.end_date && ends ? Math.round((Date.parse(ends) - Date.parse(baseline.end_date)) / 86400000) : null;
+  const later = tasks.filter(t => { const n = slip(baseline, t); return typeof n === 'number' && n > 0; }).length;
+  return (
+    <div className="rounded-xl border border-slate-800 bg-dr-card px-4 py-3 text-sm">
+      {baseline ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-slate-300">
+            <span className="font-semibold text-slate-100">Baseline</span> saved {fmtDate(baseline.saved_at.slice(0, 10))}{baseline.saved_by ? ` by @${baseline.saved_by}` : ''}.
+            {baseline.end_date && ends && <> Planned to end {fmtDate(baseline.end_date)}; now {fmtDate(ends)}{days ? <span className={days > 0 ? 'font-semibold text-amber-300' : 'font-semibold text-emerald-300'}> ({slipText(days)})</span> : ' (on time)'}.</>}
+            {later > 0 && <> {later} task{later === 1 ? '' : 's'} now end{later === 1 ? 's' : ''} later than planned.</>}
+          </p>
+          {canManage && (
+            <span className="flex gap-3 text-xs print:hidden">
+              <button onClick={() => act('POST')} disabled={busy} className="text-blue-400 hover:text-blue-300">Update baseline</button>
+              <button onClick={() => act('DELETE')} disabled={busy} className="text-slate-500 hover:text-rose-300">Clear</button>
+            </span>
+          )}
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
+          <p className="text-slate-400">Save a <span className="text-slate-200">baseline</span> once the plan is agreed: each task’s dates are kept, so you can see how far the plan has moved, here and on the Gantt chart.</p>
+          <button onClick={() => act('POST')} disabled={busy || !tasks.length} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:border-slate-500 disabled:opacity-40">Save baseline</button>
+        </div>
+      )}
+      {error && <p className="mt-1 text-xs text-rose-400">{error}</p>}
     </div>
   );
 }

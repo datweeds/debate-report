@@ -5,7 +5,7 @@ import { sealedFor, SealedTextError, type SealedItem } from './sealed/server';
 import pool from './db';
 import { societyContentAccess, type SocietyContentAccess } from './societies';
 import { openRows, sealText } from './societyCrypto';
-import { DEP_KINDS, depProblem, family, makesLoop, type Dep } from '@/components/projects/deps';
+import { DEP_KINDS, LAG_MAX, depProblem, family, makesLoop, type Dep } from '@/components/projects/deps';
 
 export const TASK_STATUSES = ['new', 'in_progress', 'paused', 'complete'] as const;
 export const PROJECT_STATUSES = ['active', 'on_hold', 'complete'] as const;
@@ -96,15 +96,16 @@ export async function readDocumentId(customerId: number, v: unknown): Promise<st
 
 // ── Dependencies ─────────────────────────────────────────────────────────────
 
-// [{ taskId, kind }] → Dep[]; undefined = not given; false = malformed
+// [{ taskId, kind, lag? }] → Dep[]; undefined = not given; false = malformed
 export function readDeps(v: unknown): Dep[] | undefined | false {
   if (v === undefined) return undefined;
   if (!Array.isArray(v) || v.length > 50) return false;
   const out = new Map<string, Dep>();
   for (const d of v) {
-    const id = d?.taskId ?? d?.task_id, kind = d?.kind ?? 'finish';
+    const id = d?.taskId ?? d?.task_id, kind = d?.kind ?? 'finish', lag = d?.lag ?? 0;
     if (typeof id !== 'string' || !UUID_RE.test(id) || !DEP_KINDS.includes(kind)) return false;
-    out.set(id, { task_id: id, kind });
+    if (!Number.isInteger(lag) || Math.abs(lag) > LAG_MAX) return false;
+    out.set(id, { task_id: id, kind, lag });
   }
   return [...out.values()];
 }
@@ -141,12 +142,12 @@ export async function checkDeps(projectId: string, taskId: string | null, parent
   // Names are encrypted in private Societies: only open the ones a message needs
   for (const d of deps) {
     const other = byId.get(d.task_id)!;
-    if (depProblem({ id: self, name, ...dates }, other, d.kind)) {
+    if (depProblem({ id: self, name, ...dates }, other, d.kind, d.lag ?? 0)) {
       const [named] = await openRows(await societyOfProject(projectId), [{ ...other }], ['name']);
       // A sealed project's names can't be read here: say it without them
       const sealedNames = name.startsWith('sn1:') || String(named.name).startsWith('sn1:');
       const shown = sealedNames ? { ...named, name: 'another task' } : named;
-      return `${sealedNames ? 'This project task' : `“${name}”`} ${depProblem({ id: self, name, ...dates }, shown, d.kind)}. Move its start date, or change the dependency.`;
+      return `${sealedNames ? 'This project task' : `“${name}”`} ${depProblem({ id: self, name, ...dates }, shown, d.kind, d.lag ?? 0)}. Move its dates, or change the dependency.`;
     }
   }
   return null;
@@ -161,7 +162,7 @@ async function societyOfProject(projectId: string): Promise<number> {
 export async function saveDeps(taskId: string, deps: Dep[]) {
   await pool.query('DELETE FROM project_task_deps WHERE task_id = $1', [taskId]);
   for (const d of deps) {
-    await pool.query('INSERT INTO project_task_deps (task_id, depends_on, kind) VALUES ($1, $2, $3)', [taskId, d.task_id, d.kind]);
+    await pool.query('INSERT INTO project_task_deps (task_id, depends_on, kind, lag_days) VALUES ($1, $2, $3, $4)', [taskId, d.task_id, d.kind, d.lag ?? 0]);
   }
 }
 

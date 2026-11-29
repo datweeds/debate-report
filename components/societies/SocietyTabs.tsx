@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import SectionIcon from '@/components/SectionIcon';
 
 export const SOCIETY_SECTIONS = [
   { slug: 'discussions', label: 'Discussions' },
@@ -52,6 +53,7 @@ export default function SocietyTabs({ societyId, slug, counts, right, disabled }
                   active ? 'border-blue-500 text-blue-300' : 'border-transparent text-slate-400 hover:bg-blue-500/[0.06] hover:text-slate-100'
                 }`}>
                 {!active && <span aria-hidden className="pointer-events-none absolute inset-x-3 bottom-0 h-0.5 origin-center scale-x-0 rounded-full bg-blue-400/70 transition-transform duration-200 group-hover:scale-x-100" />}
+                <SectionIcon k={s.slug || 'debates'} className={`h-4 w-4 flex-shrink-0 ${active ? '' : 'opacity-70 group-hover:opacity-100'}`} />
                 {s.label}
                 {n > 0 && !active && <span className="rounded-full bg-blue-500/20 px-1.5 py-0.5 text-[10px] font-bold leading-none text-blue-300">{n > 99 ? '99+' : n}</span>}
               </Link>

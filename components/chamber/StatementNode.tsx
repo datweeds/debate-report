@@ -15,6 +15,7 @@ export type StatementNodeData = {
   direction: 'for' | 'against' | null;
   isRetracted: boolean;
   isOwner: boolean;
+  canEdit?: boolean;   // the author, or a Society Admin of the debate's Society
   hasChildren: boolean;
   canCreate: boolean;
   allowedChildren: string[];
@@ -176,13 +177,13 @@ function StatementNode({ id, data, selected }: NodeProps & { data: StatementNode
   const nodeH        = computeNodeH(data.label);
   const totalH       = nodeH + BTN_H;
 
-  const showOwnerActions = !data.isRetracted && data.isOwner;
-  const canRetract       = showOwnerActions && !isResolution;
+  const showOwnerActions = !data.isRetracted && (data.isOwner || !!data.canEdit);   // Edit
+  const canRetract       = !data.isRetracted && data.isOwner && !isResolution;    // only the author retracts
   const showCreateAction = !data.isRetracted && data.canCreate && data.allowedChildren.length > 0;
   const showChatVote     = data.canCreate;
   const showArgue        = !!data.onArgue && !data.isRetracted;
   const showAnalyse      = !!data.onAnalyse && !data.isRetracted;
-  const hasButtons       = showOwnerActions || showCreateAction || showChatVote || showArgue || showAnalyse;
+  const hasButtons       = showOwnerActions || canRetract || showCreateAction || showChatVote || showArgue || showAnalyse;
 
   type LockedStep = null | 'type' | 'direction';
   const [lockedStep,    setLockedStep]   = useState<LockedStep>(null);

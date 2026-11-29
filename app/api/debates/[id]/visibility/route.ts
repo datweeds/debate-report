@@ -7,7 +7,8 @@ import { isUnlocked } from '@/lib/masterKey';
 
 type Params = { params: Promise<{ id: string }> };
 
-const VALID = new Set(['public', 'apply', 'invite']);
+// 'public': anyone, signed in or not; 'signed_in': anyone signed in (stored as public, not open to visitors)
+const VALID = new Set(['public', 'signed_in', 'apply', 'invite']);
 
 // Only a debate's Society Admin or SysAdmin may set its visibility — not
 // topic-owners, not the debate's creator (narrower than canManageDebates).
@@ -39,13 +40,14 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   }
 
   // A debate in a private Society can never be made Public.
-  if (visibility === 'public' && !debate.society_is_public) {
+  if ((visibility === 'public' || visibility === 'signed_in') && !debate.society_is_public) {
     return NextResponse.json({ error: 'Debates in a private Society cannot be set to Public' }, { status: 400 });
   }
 
   // Public ↔ Apply/Invite changes whether the debate is stored encrypted
   if (!isUnlocked()) return NextResponse.json({ error: 'Visibility can’t be changed while private content is locked. Please try again later.' }, { status: 503 });
-  await pool.query(`UPDATE statements SET debate_visibility = $1 WHERE id = $2`, [visibility, id]);
+  await pool.query(`UPDATE statements SET debate_visibility = $1, visitor_visible = $3 WHERE id = $2`,
+    [visibility === 'signed_in' ? 'public' : visibility, id, visibility === 'public']);
   const changed = await reencryptDebate(id);
   if (changed) console.log(`[privacy] debate ${id} now ${visibility}: ${changed} items re-encrypted`);
   return NextResponse.json({ ok: true });

@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
   const session = await getSessionFromRequest(req);
   if (!session) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
   const [{ rows: [prefs] }, { rows: societies }, { rows: [devices] }] = await Promise.all([
-    pool.query('SELECT muted_kinds, muted_societies FROM push_prefs WHERE user_id = $1', [session.sub]),
+    pool.query('SELECT muted_kinds, muted_societies, email_reminders FROM push_prefs WHERE user_id = $1', [session.sub]),
     pool.query(
       `SELECT c.id, c.name FROM customers c WHERE c.status IS DISTINCT FROM 'closed' AND c.id IN (
          SELECT customer_id FROM customer_members WHERE user_id::text = $1
@@ -19,6 +19,8 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     publicKey: publicKey(), kinds: PUSH_KINDS, societies,
     mutedKinds: prefs?.muted_kinds ?? [], mutedSocieties: prefs?.muted_societies ?? [], devices: devices.n,
+    emailReminders: prefs?.email_reminders ?? true,
+    verifiedEmail: !!(await pool.query('SELECT 1 FROM users WHERE id = $1 AND email IS NOT NULL AND email_verified_at IS NOT NULL', [session.sub])).rows.length,
   });
 }
 
@@ -51,6 +53,13 @@ export async function PUT(req: NextRequest) {
   const session = await getSessionFromRequest(req);
   if (!session) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
   const b = await req.json().catch(() => ({}));
+  // { emailReminders } on its own: emailed project task reminders on or off
+  if (typeof b.emailReminders === 'boolean' && b.mutedKinds === undefined) {
+    await pool.query(
+      `INSERT INTO push_prefs (user_id, email_reminders) VALUES ($1, $2)
+       ON CONFLICT (user_id) DO UPDATE SET email_reminders = $2, updated_at = now()`, [session.sub, b.emailReminders]);
+    return NextResponse.json({ ok: true });
+  }
   const known = new Set<string>(PUSH_KINDS.map(k => k.id));
   const kinds = Array.isArray(b.mutedKinds) ? b.mutedKinds.filter((k: unknown): k is string => typeof k === 'string' && known.has(k)) : [];
   const socs = Array.isArray(b.mutedSocieties) ? b.mutedSocieties.filter((n: unknown): n is number => Number.isInteger(n)).slice(0, 500) : [];

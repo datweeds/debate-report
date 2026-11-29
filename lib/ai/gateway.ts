@@ -95,7 +95,8 @@ async function newsOwnSpentThisMonth(societyId: number): Promise<number> {
 
 type Route = { scope: 'platform' | 'own'; provider: ProviderConfig; providerName: string; models: string[]; inPrice: number; outPrice: number };
 
-export async function resolveRoute(societyId: number | null, tier: Tier, estimateTokens: { in: number; out: number }): Promise<Route> {
+// planExempt: a Sys Admin using a Society they are a Society Admin of, so its plan's limits don't apply
+export async function resolveRoute(societyId: number | null, tier: Tier, estimateTokens: { in: number; out: number }, planExempt = false): Promise<Route> {
   const s = societyId ? await loadSocietyAi(societyId) : null;
   if (s?.mode === 'off') throw new AiUnavailable('AI is switched off for this Society.');
   if (s?.mode === 'own') {
@@ -126,11 +127,11 @@ export async function resolveRoute(societyId: number | null, tier: Tier, estimat
     throw new AiUnavailable('new.vote’s monthly AI budget, shared by every Society on new.vote’s AI, has been reached; it resets on the 1st of the month.');
   }
   // The Society's plan: its monthly allowance, and whether it has the costlier tasks
-  if (societyId) {
+  if (societyId && !planExempt) {
     const e = await entitlementsFor(societyId);
     if (e.enforced) {
       if (tier === 'standard' && !e.limits.aiStandard) {
-        throw new AiUnavailable(`Debate Quality Reports and the AI helper are on the Team and Network plans; this Society is on ${e.name}.`);
+        throw new AiUnavailable(`Debate Quality Reports, the AI debate helper and the AI Project Planner are on the Team and Network plans; this Society is on ${e.name}.`);
       }
       if (await aiUsedThisMonth(societyId) + estimate > e.limits.aiUsdMonth) {
         throw new AiUnavailable('This Society has used its AI allowance for the month; it renews on the 1st. A Society Admin can upgrade the plan, or connect the Society’s own AI provider.');
@@ -154,12 +155,12 @@ async function logCall(row: { task: string; societyId: number | null; scope: str
 // Run a task. Throws AiUnavailable when no route may be used (the caller
 // shows its fallback) and ProviderError when the provider fails.
 export async function aiComplete(opts: {
-  task: string; tier: Tier; societyId: number | null; system: string; user: string; maxTokens: number;
+  task: string; tier: Tier; societyId: number | null; system: string; user: string; maxTokens: number; planExempt?: boolean;
 }): Promise<Completion & { scope: 'platform' | 'own' }> {
   const estimate = { in: Math.ceil((opts.system.length + opts.user.length) / 3), out: opts.maxTokens };
   let route: Route;
   try {
-    route = await resolveRoute(opts.societyId, opts.tier, estimate);
+    route = await resolveRoute(opts.societyId, opts.tier, estimate, !!opts.planExempt);
   } catch (err) {
     if (err instanceof AiUnavailable) {
       await logCall({ task: opts.task, societyId: opts.societyId, scope: 'none', provider: '-', model: null, status: 'skipped', error: err.message });

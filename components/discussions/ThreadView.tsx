@@ -25,8 +25,8 @@ type Post = {
   unreadable?: boolean;   // sealed, and this person has no key for it (yet)
 };
 type Data = {
-  thread: { id: string; title: string; pinned: boolean; locked: boolean; created_by: string | null; author: string | null; protection: 'server' | 'sealed' };
-  posts: Post[]; me: string | null; canPost: boolean; canModerate: boolean; canTakeDown: boolean;
+  thread: { id: string; title: string; pinned: boolean; locked: boolean; is_public?: boolean; created_by: string | null; author: string | null; protection: 'server' | 'sealed' };
+  posts: Post[]; me: string | null; canPost: boolean; canModerate: boolean; canTakeDown: boolean; canMarkPublic?: boolean; publicOnly?: boolean;
 };
 
 // One discussion: messages, replies, reactions and the composer. Can run
@@ -205,7 +205,8 @@ export default function ThreadView({ societyId, threadId }: { societyId: number;
     load();
   }
 
-  async function moderate(change: { pinned?: boolean; locked?: boolean }) {
+  async function moderate(change: { pinned?: boolean; locked?: boolean; isPublic?: boolean }) {
+    if (change.isPublic && !confirm('Make this discussion Public? Anyone will be able to read it, including people who aren’t signed in. Only members can reply.')) return;
     await fetch(`${base}/threads/${threadId}`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change),
     });
@@ -378,11 +379,16 @@ export default function ThreadView({ societyId, threadId }: { societyId: number;
           {data.thread.locked && <span className="mr-1" title="Locked">🔒</span>}
           {isSealed && <span className="mr-1" title="Sealed: end-to-end encrypted">🔐</span>}
           {data.thread.title}
+          {data.thread.is_public && !data.publicOnly && <span className="ml-2 rounded-full border border-emerald-500/30 px-1.5 py-px align-middle text-[10px] font-semibold text-emerald-300" title="Anyone can read this, signed in or not">Public</span>}
         </h2>
         {data.canModerate && (
           <div className="flex items-center gap-1 text-xs">
             <button onClick={() => moderate({ pinned: !data.thread.pinned })} className="rounded px-2 py-1 text-slate-400 hover:bg-slate-800 hover:text-slate-200">{data.thread.pinned ? 'Unpin' : 'Pin'}</button>
             <button onClick={() => moderate({ locked: !data.thread.locked })} className="rounded px-2 py-1 text-slate-400 hover:bg-slate-800 hover:text-slate-200">{data.thread.locked ? 'Unlock' : 'Lock'}</button>
+            {data.canMarkPublic && (
+              <button onClick={() => moderate({ isPublic: !data.thread.is_public })} title={data.thread.is_public ? 'Make it members-only again' : 'Let anyone read it, signed in or not'}
+                className="rounded px-2 py-1 text-slate-400 hover:bg-slate-800 hover:text-emerald-300">{data.thread.is_public ? 'Make private' : 'Make Public'}</button>
+            )}
           </div>
         )}
         {data.canTakeDown && (

@@ -39,7 +39,10 @@ async function handlePOST(req: NextRequest, { params }: Params) {
   if (!body) return NextResponse.json({ error: 'Write the status update' }, { status: 400 });
   const status = (TASK_STATUSES as readonly string[]).includes(b.status) ? b.status : task.status;
   await pool.query('INSERT INTO project_status_reports (task_id, user_id, status, body) VALUES ($1, $2, $3, $4)', [tid, c.me, status, await sealText(c.a.societyId, body)]);
-  if (status !== task.status) await pool.query('UPDATE project_tasks SET status = $1, updated_at = now() WHERE id = $2', [status, tid]);
+  if (status !== task.status) {
+    await pool.query('UPDATE project_tasks SET status = $1, updated_at = now() WHERE id = $2', [status, tid]);
+    await (await import('@/lib/projectRollup')).rollUp(pid);
+  }
   return NextResponse.json({ ok: true }, { status: 201 });
 }
 

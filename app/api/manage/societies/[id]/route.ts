@@ -14,15 +14,18 @@ type Params = { params: Promise<{ id: string }> };
 // GET — everything a moderator manages for one Society.
 export async function GET(req: NextRequest, { params }: Params) {
   const ctx = await moderatedSociety(req, params);
-  if (!ctx) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!ctx) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const { societyContact } = await import('@/lib/adminObligations');
+  const contact = await societyContact(ctx.id);
   const [{ rows: [society] }, { rows: members }, { rows: requests }, { rows: invites }] = await Promise.all([
     pool.query(
-      `SELECT id, name, visibility, hero_text, hero_image, description, contact_email, subdomain, is_default, disabled_sections, allow_sealed, status, is_demo, topics,
+      `SELECT id, name, visibility, hero_text, hero_image, description, contact_email, subdomain, is_default, disabled_sections, allow_sealed, status, is_demo, topics, invite_message, contact_email_verified_at,
               (SELECT json_build_object('id', a.id, 'label', a.label, 'level', a.level) FROM areas a WHERE a.id = customers.area_id) AS area
        FROM customers WHERE id = $1`, [ctx.id]),
     pool.query(
       `SELECT m.user_id, m.joined_at, u.user_handle, u.user_full_name, u.age_band = '16-17' AS under18, (u.age_source = 'checked' AND u.age_band = '18+') AS confirmed_adult,
-              EXISTS (SELECT 1 FROM customer_roles r WHERE r.tenant_id = m.customer_id AND r.user_id = m.user_id AND r.role = 'customer_admin') AS is_moderator
+              EXISTS (SELECT 1 FROM customer_roles r WHERE r.tenant_id = m.customer_id AND r.user_id = m.user_id AND r.role = 'customer_admin') AS is_moderator,
+              EXISTS (SELECT 1 FROM society_admin_offers o WHERE o.customer_id = m.customer_id AND o.user_id::text = m.user_id) AS admin_offered
        FROM customer_members m LEFT JOIN users u ON u.id::text = m.user_id
        WHERE m.customer_id = $1 ORDER BY is_moderator DESC, u.user_handle`, [ctx.id]),
     pool.query(
@@ -34,7 +37,7 @@ export async function GET(req: NextRequest, { params }: Params) {
        FROM society_invites WHERE customer_id = $1 ORDER BY created_at DESC`, [ctx.id]),
   ]);
   const { rows: [own] } = await pool.query('SELECT owner_id::text AS owner FROM customers WHERE id = $1', [ctx.id]);
-  return NextResponse.json({ society, members, requests, invites, me: ctx.session.sub, owner: own?.owner ?? null });
+  return NextResponse.json({ society, members, requests, invites, me: ctx.session.sub, owner: own?.owner ?? null, contact });
 }
 
 // PATCH { name?, visibility?, hero_text?, description?, allow_sealed? }
@@ -59,10 +62,17 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   if (typeof body.description === 'string') set('description', body.description.trim() || null);
   if (typeof body.contact_email === 'string') {
     const e = body.contact_email.trim();
-    if (e && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return NextResponse.json({ error: 'Enter a valid contact email, or leave it blank' }, { status: 400 });
+    // Blank: the owner's account email is used (it must then exist)
+    if (e && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return NextResponse.json({ error: 'Enter a valid contact email, or leave it blank to use the owner’s email' }, { status: 400 });
+    if (!e) {
+      const { rows: [o] } = await pool.query(`SELECT u.email FROM customers c JOIN users u ON u.id = c.owner_id WHERE c.id = $1`, [ctx.id]);
+      if (!o?.email) return NextResponse.json({ error: 'The Society’s owner has no email address, so it needs a contact email of its own' }, { status: 400 });
+    }
     set('contact_email', e || null);
   }
   if (Array.isArray(body.disabled_sections)) set('disabled_sections', cleanFeatures(body.disabled_sections));
+  // The Society's own words in its invitations
+  if (typeof body.invite_message === 'string') set('invite_message', body.invite_message.trim().slice(0, 1000) || null);
   // Topics, for people finding Societies (up to 3)
   const topics = readTopics(body.topics);
   if (topics) set('topics', topics);
@@ -99,8 +109,14 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   if (body.visibility === 'public' && before?.visibility !== 'public' && await sealedSection(ctx.id, 'debates')) {
     return NextResponse.json({ error: 'This Society’s debates are sealed. Unseal them (on the Debate tab) before making the Society public.' }, { status: 409 });
   }
+  const { rows: [prevContact] } = await pool.query('SELECT lower(contact_email) AS e FROM customers WHERE id = $1', [ctx.id]);
   values.push(ctx.id);
   await pool.query(`UPDATE customers SET ${sets.join(', ')}, updated_at = now() WHERE id = $${values.length}`, values);
+  // A new contact email must be confirmed
+  if (typeof body.contact_email === 'string' && body.contact_email.trim() && body.contact_email.trim().toLowerCase() !== (prevContact?.e ?? '')) {
+    const { contactChanged } = await import('@/lib/adminObligations');
+    void contactChanged(ctx.id);
+  }
   // Public ↔ private: encrypt (or decrypt) the Society's stored content to match, in the background
   const wasPublic = before?.visibility === 'public';
   if (body.visibility && (body.visibility === 'public') !== wasPublic) {

@@ -102,7 +102,7 @@ export type SocietyDebate = { id: string; stat_title: string; vote_for: number; 
 // For a single society's own dashboard — "select a debate to view". Only
 // debates this viewer may see listed (Invite debates stay hidden from all but
 // their invitees and staff).
-export async function getSocietyDebates(customerId: number, userId: string | null, isSysAdmin: boolean): Promise<SocietyDebate[]> {
+export async function getSocietyDebates(customerId: number, userId: string | null, isSysAdmin: boolean, guest = false): Promise<SocietyDebate[]> {
   try {
     const { rows } = await pool.query<SocietyDebate>(
       `SELECT s.id, s.stat_title, s.vote_for, s.vote_against,
@@ -110,10 +110,10 @@ export async function getSocietyDebates(customerId: number, userId: string | nul
        FROM statements s
        LEFT JOIN statements ch ON ch.resolution_id = s.id
        WHERE s.stat_type = 'resolution' AND s.customer_id = $1 AND s.stat_hidden IS NOT TRUE
-         ${isSysAdmin ? '' : `AND ${listableResolutionSql('s', '$2::text')}`}
+         ${isSysAdmin ? '' : guest ? `AND s.debate_visibility = 'public'` : `AND ${listableResolutionSql('s', '$2::text')}`}
        GROUP BY s.id
        ORDER BY s.created_at DESC`,
-      isSysAdmin ? [customerId] : [customerId, userId]
+      isSysAdmin || guest ? [customerId] : [customerId, userId]
     );
     return openDeep(rows);
   } catch (err) {

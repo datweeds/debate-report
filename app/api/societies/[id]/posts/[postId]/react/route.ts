@@ -9,7 +9,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   const { id, postId } = await params;
   const a = await discussionAccess(req, id);
   if (!a || !UUID_RE.test(postId)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  if (!a.canPost) return NextResponse.json({ error: 'Join this Society to react' }, { status: 403 });
+  if (!a.canPost || a.publicOnly) return NextResponse.json({ error: 'Join this Society to react' }, { status: 403 });
   const { emoji } = await req.json().catch(() => ({}));
   if (!REACTIONS.includes(emoji)) return NextResponse.json({ error: 'Unknown reaction' }, { status: 400 });
   const { rows } = await pool.query(

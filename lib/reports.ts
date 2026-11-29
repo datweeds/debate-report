@@ -63,7 +63,7 @@ export const REPORT_KINDS: Record<string, Kind> = {
     mask: ['document_title', 'document_description', 'document_body'],
     label: 'Document', type: 'document_title',
     sql: `SELECT t.customer_id AS sid, t.uploaded_by AS author,
-                 '/society/' || t.customer_id || '/documents' || COALESCE('?folder=' || t.folder_id, '') AS href,
+                 '/society/' || t.customer_id || '/documents?' || COALESCE('folder=' || t.folder_id || '&', '') || CASE WHEN t.kind = 'note' THEN 'note=' ELSE 'doc=' END || t.id AS href,
                  t.kind, t.title, t.file_name, t.description, t.body, t.url, t.size_bytes
             FROM documents t WHERE t.id::text = $1 AND t.deleted_at IS NULL`,
     texts: [['title', 'Title'], ['file_name', 'File'], ['url', 'Link'], ['description', 'Description'], ['body', 'Note']],
@@ -71,7 +71,7 @@ export const REPORT_KINDS: Record<string, Kind> = {
   event: {
     mask: ['event_title', 'event_description', 'event_location'],
     label: 'Event', type: 'event_title',
-    sql: `SELECT t.customer_id AS sid, t.created_by AS author, ${S('t.customer_id', '/events')} AS href, t.title, t.description, t.location
+    sql: `SELECT t.customer_id AS sid, t.created_by AS author, ${S('t.customer_id', "/events?event=' || t.id || '")} AS href, t.title, t.description, t.location
             FROM society_events t WHERE t.id::text = $1 AND t.deleted_at IS NULL`,
     texts: [['title', 'Title'], ['description', 'Description'], ['location', 'Location']],
   },

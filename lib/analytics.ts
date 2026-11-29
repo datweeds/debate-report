@@ -227,7 +227,7 @@ async function activeSocieties(scope: Scope, me: string | null) {
   return { areas: AREAS, contact: !scope, windows: Object.fromEntries(WINDOWS.map(w => [w.key, top[w.key].filter(t => info[t.id]).map(t => ({ ...info[t.id], total: t.total, byArea: t.byArea }))])) };
 }
 
-// The nightly backup's last result (written by ~/bin/nv-backup.sh)
+// The nightly backup's last result (~/bin/nv-restic.sh; the old full backup was retired 28 Nov 2026)
 function backupStatus(file = 'status.json'): { ok: boolean; at: string; message: string; bytes: number; warnings: string[] } | null {
   try {
     const s = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.config', 'backup', file), 'utf8'));
@@ -275,6 +275,6 @@ export async function buildAnalytics({ scope, me, sysAdmin }: { scope: Scope; me
     activeSocieties: active,
     popularDebates: popularDebates.rows.map(({ id, stat_title, child_count, votes }) => ({ id, stat_title, child_count, votes })),
     staleDebates: staleDebates.rows.map(({ id, stat_title, idle_days }) => ({ id, stat_title, idle_days })),
-    ...(scope ? {} : { server: { uptimeSeconds: Math.floor(process.uptime()), memoryMB: Math.round(process.memoryUsage().rss / 1024 / 1024), backup: backupStatus(), incremental: backupStatus('restic-status.json'), dependencies: backupStatus('deps-status.json') } }),
+    ...(scope ? {} : { server: { uptimeSeconds: Math.floor(process.uptime()), memoryMB: Math.round(process.memoryUsage().rss / 1024 / 1024), backup: backupStatus('restic-status.json'), dependencies: backupStatus('deps-status.json') } }),
   };
 }

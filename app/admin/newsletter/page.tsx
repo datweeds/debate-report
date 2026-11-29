@@ -378,6 +378,7 @@ export default function NewsletterAdminPage() {
               <div className="card-dr p-5 text-center"><p className="text-3xl font-extrabold text-blue-400">{data.subscribers.active}</p><p className="mt-1 text-xs text-slate-500">Subscribed</p></div>
               <div className="card-dr p-5 text-center"><p className="text-3xl font-extrabold text-slate-400">{data.subscribers.total - data.subscribers.active}</p><p className="mt-1 text-xs text-slate-500">Unsubscribed</p></div>
             </div>
+            <SubscriberList />
             <div className="card-dr space-y-3 p-5">
               <h2 className="text-sm font-semibold text-slate-200">Add subscribers</h2>
               <p className="text-xs text-slate-500">
@@ -394,6 +395,48 @@ export default function NewsletterAdminPage() {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+// The list itself: loaded only when asked for, and gone when hidden or the page is left
+type Sub = { name: string | null; email: string; created_at: string; active: boolean; unsubscribed_at: string | null };
+function SubscriberList() {
+  const [subs, setSubs] = useState<Sub[] | null>(null);
+  const [err, setErr] = useState('');
+  const day = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  async function show() {
+    setErr('');
+    const r = await fetch('/api/admin/newsletter/subscribers', { cache: 'no-store' });
+    if (r.ok) setSubs((await r.json()).subscribers); else setErr('Couldn’t load the list');
+  }
+  return (
+    <div className="card-dr space-y-3 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold text-slate-200">Subscriber list</h2>
+        <button onClick={() => subs ? setSubs(null) : void show()} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:border-slate-500">
+          {subs ? 'Hide the list' : 'Show the list'}
+        </button>
+      </div>
+      <p className="text-xs text-slate-500">Names and email addresses, only for checking and running the newsletter. The list loads only when you ask, and isn’t kept in your browser.</p>
+      {err && <p className="text-xs text-rose-400">{err}</p>}
+      {subs && (subs.length ? (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="text-slate-500"><tr><th className="py-1.5 pr-3 font-semibold">Name</th><th className="py-1.5 pr-3 font-semibold">Email</th><th className="py-1.5 pr-3 font-semibold">Subscribed</th><th className="py-1.5 font-semibold">Status</th></tr></thead>
+            <tbody className="divide-y divide-slate-800">
+              {subs.map(s => (
+                <tr key={s.email} className={s.active ? 'text-slate-300' : 'text-slate-500'}>
+                  <td className="py-1.5 pr-3">{s.name || <span className="text-slate-600">–</span>}</td>
+                  <td className="py-1.5 pr-3 break-all">{s.email}</td>
+                  <td className="py-1.5 pr-3 whitespace-nowrap">{day(s.created_at)}</td>
+                  <td className="py-1.5 whitespace-nowrap">{s.active ? 'Subscribed' : `Left ${s.unsubscribed_at ? day(s.unsubscribed_at) : ''}`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : <p className="text-xs text-slate-500">No subscribers yet.</p>)}
     </div>
   );
 }

@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import AreaFilterControl from '@/components/areas/AreaFilterControl';
-import { matchIds, useAreaIndex, useMyArea, type AreaFilter } from '@/components/areas/myArea';
+import { matchIds, useAreaIndex, useMyAreas, type AreaFilter } from '@/components/areas/myArea';
 import { AreaLabel, CardStats, PrivacyBadge, TOPIC_OPTIONS, TopicLozenge, topicLabel, useSocietySearch, useTopicCounts, type Kind } from './societyFind';
+import CloseButton from '@/components/ui/CloseButton';
 
 // Find a Society: search as you type, by topic, public or private. Public and
 // Apply Societies are listed to everyone; Invite ones only to their members.
@@ -15,7 +16,7 @@ export default function SocietyBrowser({ onClose, initial }: {
   const [topic, setTopic] = useState(initial?.topic ?? '');
   const [kind, setKind] = useState<Kind>(initial?.kind ?? 'all');
   const areaIdx = useAreaIndex();
-  const mine = useMyArea();
+  const mine = useMyAreas();
   const [area, setArea] = useState<AreaFilter>(initial?.area ?? { mode: 'any' });
   const ids = matchIds(areaIdx, area, mine);
   const { list, more, loading, error, loadMore } = useSocietySearch({ q, topic, kind, ids });
@@ -36,7 +37,7 @@ export default function SocietyBrowser({ onClose, initial }: {
         className="relative z-10 flex max-h-[85vh] w-full max-w-2xl flex-col rounded-2xl border border-slate-700 bg-dr-card shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
           <h2 id="society-browser-h" className="text-base font-semibold text-slate-100">Find a Society</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg px-2 py-1 text-lg leading-none text-slate-500 hover:bg-slate-800 hover:text-slate-300">×</button>
+          <CloseButton onClick={onClose} />
         </div>
         <div className="space-y-2 border-b border-slate-800 px-5 py-3">
           <input ref={input} value={q} onChange={e => setQ(e.target.value)} placeholder="Search by name or description…" aria-label="Search Societies" className={field} />

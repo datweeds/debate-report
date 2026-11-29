@@ -3,13 +3,17 @@
 import { TOPIC_OPTIONS, topicLabel, useTopicCounts } from '@/components/societies/societyFind';
 import PlaceSearch from '@/components/areas/PlaceSearch';
 import AgeConcernsCard from '@/components/societies/AgeConcernsCard';
+import ObligationsGate, { ObligationsBox } from '@/components/societies/ObligationsGate';
+import InvitationsCard, { ShareInvitation } from '@/components/societies/InvitationsCard';
 import { useAreaIndex, LEVEL_LABEL } from '@/components/areas/myArea';
 import PlanCard from '@/components/PlanCard';
 import Link from 'next/link';
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/components/AuthProvider';
 import SocietyImageField from '@/components/societies/SocietyImageField';
+import StockImagePicker from '@/components/societies/StockImagePicker';
+import AlertsSummaryCard from '@/components/societies/AlertsSummaryCard';
 import SocietyAiCard from '@/components/societies/SocietyAiCard';
 import FeaturesCard from '@/components/societies/FeaturesCard';
 import NewsCard from '@/components/societies/NewsCard';
@@ -25,8 +29,9 @@ type SocietyRow = {
 };
 
 type Detail = {
-  society: { id: number; name: string; visibility: Visibility; hero_text: string | null; hero_image: string | null; description: string | null; contact_email: string | null; is_default: boolean; disabled_sections: string[]; subdomain: string | null; allow_sealed: boolean; status: string | null; is_demo: boolean; topics: string[]; area: { id: string; label: string; level: string } | null };
-  members: { user_id: string; joined_at: string; user_handle: string | null; user_full_name: string | null; is_moderator: boolean; under18?: boolean | null; confirmed_adult?: boolean | null }[];
+  contact?: { email: string | null; verified: boolean; source: 'society' | 'owner' | 'none' };
+  society: { id: number; name: string; visibility: Visibility; hero_text: string | null; hero_image: string | null; description: string | null; contact_email: string | null; is_default: boolean; disabled_sections: string[]; subdomain: string | null; allow_sealed: boolean; status: string | null; is_demo: boolean; topics: string[]; invite_message: string | null; contact_email_verified_at: string | null; area: { id: string; label: string; level: string } | null };
+  members: { user_id: string; joined_at: string; user_handle: string | null; user_full_name: string | null; is_moderator: boolean; admin_offered?: boolean; under18?: boolean | null; confirmed_adult?: boolean | null }[];
   requests: { id: string; user_id: string; message: string | null; created_at: string; user_handle: string | null; user_full_name: string | null; under18?: boolean | null }[];
   invites: { id: string; label: string | null; created_at: string; expires_at: string | null; revoked_at: string | null; use_count: number; last_used_at: string | null }[];
   me: string;
@@ -123,7 +128,7 @@ function ManageSocieties() {
           {creating ? (
             <CreateSociety onCreated={async id => { await loadList(); router.replace(`/dashboard/societies?society=${id}`); }} />
           ) : selected ? (
-            <SocietyEditor key={selected} id={selected} onChanged={loadList} />
+            <ObligationsGate><SocietyEditor key={selected} id={selected} onChanged={loadList} /></ObligationsGate>
           ) : null}
         </section>
       </div>
@@ -163,8 +168,10 @@ function CreateSociety({ onCreated }: { onCreated: (id: number) => void }) {
   // First Society: agree to the Society Admin procedure
   const [mustAgree, setMustAgree] = useState(false);
   const [agree, setAgree] = useState(false);
+  const [obligations, setObligations] = useState<string[] | null>(null);
   useEffect(() => {
     fetch('/api/manage/societies').then(r => r.ok ? r.json() : null).then(d => setMustAgree(!!d && !d.procedureAgreed)).catch(() => {});
+    fetch('/api/me/admin-obligations').then(r => r.ok ? r.json() : null).then(d => setObligations(d?.obligations ?? null)).catch(() => {});
   }, []);
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
@@ -182,6 +189,8 @@ function CreateSociety({ onCreated }: { onCreated: (id: number) => void }) {
   }, [name, slugEdited]);
   const [heroText, setHeroText] = useState('');
   const [description, setDescription] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
+  const [picture, setPicture] = useState<{ id: number; tags: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -190,11 +199,16 @@ function CreateSociety({ onCreated }: { onCreated: (id: number) => void }) {
     setSaving(true); setError('');
     const r = await fetch('/api/manage/societies', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, slug, visibility, hero_text: heroText, description, agreeProcedure: agree }),
+      body: JSON.stringify({ name, slug, visibility, hero_text: heroText, description, agreeProcedure: agree, contact_email: contactEmail }),
     });
     const d = await r.json();
     setSaving(false);
     if (!r.ok) { if (d.needsAgreement) setMustAgree(true); setError(d.error ?? 'Could not create the Society'); return; }
+    if (picture) {
+      await fetch(`/api/manage/societies/${d.id}/image/stock`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: picture.id }),
+      }).catch(() => null);
+    }
     onCreated(d.id);
   }
 
@@ -220,18 +234,24 @@ function CreateSociety({ onCreated }: { onCreated: (id: number) => void }) {
             <label className="block text-xs text-slate-400 mb-1">Description</label>
             <textarea value={description} onChange={e => setDescription(e.target.value)} rows={5} className={inputCls} />
           </div>
-          <p className="text-xs text-slate-500">You&apos;ll be its Society Admin. You can add an image once it&apos;s created.</p>
-          {mustAgree && (
-            <label className="flex items-start gap-2.5 rounded-xl border border-slate-800 p-3 text-xs text-slate-300">
-              <input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-blue-600" />
-              <span>
-                I agree to follow the{' '}
-                <a href="/guides/society-admin-procedure" target="_blank" rel="noopener" className="text-blue-400 hover:underline">Society Admin procedure</a>:
-                checking reports within 7 days, passing anything possibly illegal to the new.vote team, and looking after members&apos; data
-                and young members.
-              </span>
-            </label>
-          )}
+          <div>
+            <label className="block text-xs text-slate-400 mb-1">Contact email <span className="text-slate-600">(optional: leave blank to use your own account email. Never shown publicly: the new.vote team uses it to reach you about reports or safety)</span></label>
+            <input type="email" value={contactEmail} onChange={e => setContactEmail(e.target.value)} maxLength={200} className={inputCls} placeholder="e.g. hello@yoursociety.org" />
+          </div>
+          <div>
+            <label className="block text-xs text-slate-400 mb-1">Image <span className="text-slate-600">(optional: pick a free picture now, or upload your own once it&apos;s created)</span></label>
+            {picture && (
+              <div className="mb-2 flex items-center gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/api/stock-images/thumb/${picture.id}`} alt={picture.tags} className="h-20 w-32 rounded-lg border border-slate-700 object-cover" />
+                <button type="button" onClick={() => setPicture(null)} className="text-xs text-rose-500 hover:text-rose-400">Remove</button>
+              </div>
+            )}
+            <StockImagePicker label={picture ? 'Choose a different image' : 'Find an image'} initialText={`${name} ${heroText}`}
+              onPick={async h => { setPicture({ id: h.id, tags: h.tags }); return null; }} />
+          </div>
+          <p className="text-xs text-slate-500">You&apos;ll be its Society Admin.</p>
+          {mustAgree && obligations && <ObligationsBox obligations={obligations} tick={agree} setTick={setAgree} inline />}
           {error && <p className="text-xs text-rose-400">{error}</p>}
           <button type="submit" disabled={saving || name.trim().length < 3 || !slugOk || (mustAgree && !agree)}
             className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50">
@@ -250,6 +270,8 @@ function SocietyEditor({ id, onChanged }: { id: number; onChanged: () => void })
   const [slugOk, setSlugOk] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  // Result of the last "Save details", shown beside the button until the next edit.
+  const [saveResult, setSaveResult] = useState<{ ok: boolean; text: string } | null>(null);
   const topicCounts = useTopicCounts(saved);
   const areaIdx = useAreaIndex();
   const [areaMsg, setAreaMsg] = useState('');
@@ -260,31 +282,52 @@ function SocietyEditor({ id, onChanged }: { id: number; onChanged: () => void })
     load();
   }
   const [newLink, setNewLink] = useState<string | null>(null);
+  const [newLinkText, setNewLinkText] = useState<{ text: string; subject: string } | null>(null);
   const [inviteLabel, setInviteLabel] = useState('');
   const [inviteDays, setInviteDays] = useState('30');
   const [copied, setCopied] = useState(false);
   const [rowError, setRowError] = useState('');
+  // The form as last loaded from the server: reloads (after an Area pick, image upload,
+  // member change…) only replace the form when it has no unsaved edits.
+  const loadedForm = useRef('');
 
   const load = useCallback(async () => {
     const r = await fetch(`/api/manage/societies/${id}`);
     if (!r.ok) { setError('You don\'t moderate this Society.'); return; }
     const d: Detail = await r.json();
     setData(d);
-    setForm({ name: d.society.name, slug: d.society.subdomain ?? '', visibility: d.society.visibility, hero_text: d.society.hero_text ?? '', description: d.society.description ?? '', contact_email: d.society.contact_email ?? '', topics: d.society.topics ?? [] });
+    const fresh = { name: d.society.name, slug: d.society.subdomain ?? '', visibility: d.society.visibility, hero_text: d.society.hero_text ?? '', description: d.society.description ?? '', contact_email: d.society.contact_email ?? '', topics: d.society.topics ?? [] };
+    const before = loadedForm.current;
+    loadedForm.current = JSON.stringify(fresh);
+    setForm(prev => (!before || JSON.stringify(prev) === before ? fresh : prev));
   }, [id]);
   useEffect(() => { load(); }, [load]);
+  const unsaved = !!loadedForm.current && JSON.stringify(form) !== loadedForm.current;
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [unsaved]);
 
   if (error) return <p className="text-sm text-rose-400">{error}</p>;
   if (!data) return <div className="h-40 rounded-2xl bg-slate-800/40 animate-pulse" />;
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    setSaving(true); setSaved(false); setRowError('');
+    setSaving(true); setSaved(false); setSaveResult(null);
     const r = await fetch(`/api/manage/societies/${id}`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form),
-    });
+    }).catch(() => null);
     setSaving(false);
-    if (!r.ok) { setRowError((await r.json()).error ?? 'Save failed'); return; }
+    if (!r || !r.ok) {
+      const msg = r ? (await r.json().catch(() => ({}))).error : null;
+      setSaveResult({ ok: false, text: `Not saved: ${msg ?? 'something went wrong, please try again'}` });
+      return;
+    }
+    const at = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    setSaveResult({ ok: true, text: `✓ Changes saved at ${at}` });
+    loadedForm.current = JSON.stringify(form);
     setSaved(true); setTimeout(() => setSaved(false), 3000);
     load(); onChanged();
   }
@@ -296,7 +339,7 @@ function SocietyEditor({ id, onChanged }: { id: number; onChanged: () => void })
     load(); onChanged();
   }
 
-  async function member(userId: string, action: 'remove' | 'make_moderator' | 'remove_moderator' | 'make_owner') {
+  async function member(userId: string, action: 'remove' | 'make_moderator' | 'cancel_offer' | 'remove_moderator' | 'make_owner') {
     if (action === 'remove' && !confirm('Remove this member from the Society?')) return;
     if (action === 'make_owner' && !confirm('Hand this Society to them? It will use their plan (and count towards their Societies), not yours.')) return;
     setRowError('');
@@ -316,6 +359,7 @@ function SocietyEditor({ id, onChanged }: { id: number; onChanged: () => void })
     const d = await r.json();
     if (!r.ok) { setRowError(d.error ?? 'Could not create link'); return; }
     setNewLink(`${window.location.origin}${d.path}`);
+    setNewLinkText(d.text ? { text: d.text, subject: d.subject } : null);
     setInviteLabel(''); setCopied(false);
     load();
   }
@@ -336,7 +380,7 @@ function SocietyEditor({ id, onChanged }: { id: number; onChanged: () => void })
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold text-slate-100">{s.name}</h2>
         <div className="flex items-center gap-3 text-xs">
-          <Link href={`/society/${s.subdomain || s.id}`} className="text-blue-400 hover:underline">View Society →</Link>
+          <Link href={`/society/${s.subdomain || s.id}/about`} className="text-blue-400 hover:underline">View Society →</Link>
         </div>
       </div>
       {rowError && <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">{rowError}</p>}
@@ -344,7 +388,9 @@ function SocietyEditor({ id, onChanged }: { id: number; onChanged: () => void })
         <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">This Society is <strong>closed</strong>: it’s on no menu or list, and only its Society Admins can open it. Reopen it at the bottom of this page.</p>
       )}
 
-      <form onSubmit={save}>
+      <AlertsSummaryCard societyId={id} />
+
+      <form onSubmit={save} onChange={() => setSaveResult(r => (r?.ok ? null : r))}>
         <Card title="Details" right={saved ? <span className="text-xs text-emerald-400">✓ Saved</span> : null}>
           <div className="space-y-4">
             <div>
@@ -397,14 +443,26 @@ function SocietyEditor({ id, onChanged }: { id: number; onChanged: () => void })
               </div>
             </div>
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Contact email <span className="text-slate-600">(messages from the About page go here; never shown publicly)</span></label>
-              <input value={form.contact_email} onChange={e => setForm(f => ({ ...f, contact_email: e.target.value }))} type="email" className={inputCls} placeholder="e.g. hello@yoursociety.org" />
+              <label className="block text-xs text-slate-400 mb-1">Contact email <span className="text-slate-600">(optional: blank uses the owner&apos;s account email. For messages from the About page, and from the new.vote team about reports or safety; never shown publicly)</span></label>
+              <input value={form.contact_email} onChange={e => setForm(f => ({ ...f, contact_email: e.target.value }))} type="email" className={inputCls} placeholder={data.contact?.source === 'owner' ? `Using the owner’s email: ${data.contact.email}` : 'e.g. hello@yoursociety.org'} />
+              {s.contact_email ? <ContactStatus societyId={id} verified={!!s.contact_email_verified_at} hasEmail />
+                : data.contact?.source === 'owner' ? <p className="mt-1 text-[11px] text-slate-400">Using the owner&apos;s account email{data.contact.verified ? ' (confirmed)' : ': not confirmed yet (the owner can confirm it in their profile)'}.</p>
+                : <p className="mt-1 text-[11px] text-amber-300">No contact: the owner has no account email, so add one here.</p>}
             </div>
-            <SocietyImageField endpoint={`/api/manage/societies/${id}/image`} value={s.hero_image} onChange={() => load()} />
-            <button type="submit" disabled={saving || !slugOk}
-              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50">
-              {saving ? 'Saving…' : 'Save details'}
-            </button>
+            <SocietyImageField endpoint={`/api/manage/societies/${id}/image`} value={s.hero_image} onChange={() => load()} stockText={`${form.name} ${form.hero_text}`} />
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="submit" disabled={saving || !slugOk}
+                className={`rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 transition-colors ${saved ? 'bg-emerald-600' : 'bg-blue-600 hover:bg-blue-500'}`}>
+                {saving ? 'Saving…' : saved ? '✓ Saved' : 'Save details'}
+              </button>
+              {unsaved && !saving && <span className="text-xs text-amber-300">Unsaved changes</span>}
+              {saveResult && (
+                <span role="status" aria-live="polite"
+                  className={`rounded-lg border px-3 py-1.5 text-xs ${saveResult.ok ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : 'border-rose-500/30 bg-rose-500/10 text-rose-300'}`}>
+                  {saveResult.text}
+                </span>
+              )}
+            </div>
           </div>
         </Card>
       </form>
@@ -440,6 +498,8 @@ function SocietyEditor({ id, onChanged }: { id: number; onChanged: () => void })
         </Card>
       )}
 
+      <InvitationsCard key={`inv-${s.id}`} societyId={s.id} initialMessage={s.invite_message ?? ''} />
+
       <Card title="Invite links">
         <form onSubmit={createInvite} className="flex flex-wrap items-end gap-2">
           <div className="flex-1 min-w-[12rem]">
@@ -452,7 +512,11 @@ function SocietyEditor({ id, onChanged }: { id: number; onChanged: () => void })
           </div>
           <button type="submit" className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500">Create link</button>
         </form>
-        {newLink && (
+        {newLink && newLinkText && (
+          <ShareInvitation link={newLink} text={newLinkText.text} subject={newLinkText.subject}
+            note="Copy or email it now: the link can’t be shown again. Anyone who opens it and creates a username (or logs in) joins the Society." />
+        )}
+        {newLink && !newLinkText && (
           <div className="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
             <p className="text-xs text-emerald-300 mb-1">Copy this link now: it can&apos;t be shown again. Anyone who opens it and logs in joins the Society.</p>
             <div className="flex items-center gap-2">
@@ -484,12 +548,15 @@ function SocietyEditor({ id, onChanged }: { id: number; onChanged: () => void })
         )}
       </Card>
 
+      <AdminsCard members={data.members} owner={data.owner} me={data.me} act={member} />
+
       <Card title={`Members (${data.members.length})`}>
         <ul className="divide-y divide-slate-800/60">
           {data.members.map(m => (
             <li key={m.user_id} className="flex flex-wrap items-center gap-2 py-2">
               <span className="text-sm text-slate-200">{m.user_full_name || `@${m.user_handle ?? 'unknown'}`}</span>
               {m.is_moderator && <span className="rounded border border-blue-500/40 bg-blue-500/10 px-1.5 text-[10px] font-semibold text-blue-300">Society Admin</span>}
+              {m.admin_offered && <span className="rounded border border-slate-600 px-1.5 text-[10px] font-semibold text-slate-400">Asked to be Society Admin</span>}
               {m.under18 && <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] font-semibold text-amber-300">Under 18</span>}
               {s.area && m.confirmed_adult && <span className="rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 text-[10px] font-semibold text-emerald-300" title="Age confirmed by a check">Confirmed 18+</span>}
               {m.user_id === data.owner && <span className="rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 text-[10px] font-semibold text-emerald-300">Owner: uses their plan</span>}
@@ -501,8 +568,10 @@ function SocietyEditor({ id, onChanged }: { id: number; onChanged: () => void })
                 )}
                 {m.is_moderator ? (
                   moderatorCount > 1 && m.user_id !== data.owner && <button onClick={() => member(m.user_id, 'remove_moderator')} className="text-slate-400 hover:text-slate-200">Remove Society Admin</button>
+                ) : m.admin_offered ? (
+                  <button onClick={() => member(m.user_id, 'cancel_offer')} className="text-slate-400 hover:text-slate-200">Withdraw Admin offer</button>
                 ) : (
-                  <button onClick={() => member(m.user_id, 'make_moderator')} className="text-blue-400 hover:text-blue-300">Make Society Admin</button>
+                  <button onClick={() => member(m.user_id, 'make_moderator')} className="text-blue-400 hover:text-blue-300">Ask to be Society Admin</button>
                 )}
                 {!(m.is_moderator && moderatorCount === 1) && (
                   <button onClick={() => member(m.user_id, 'remove')} className="text-rose-400 hover:text-rose-300">Remove</button>
@@ -526,5 +595,101 @@ function SocietyEditor({ id, onChanged }: { id: number; onChanged: () => void })
       <LifecycleCard id={s.id} name={s.name} status={s.status ?? 'active'} onChanged={() => { load(); onChanged(); }}
         blocked={s.is_default ? 'This is the site’s default Society, so it can’t be closed or deleted.' : s.is_demo ? 'This is the demo Society, so it can’t be closed or deleted. Ask a Sys Admin to choose another demo first.' : null} />
     </div>
+  );
+}
+
+// Whether the contact email is confirmed, and sending the link again
+function ContactStatus({ societyId, verified, hasEmail }: { societyId: number; verified: boolean; hasEmail: boolean }) {
+  const [msg, setMsg] = useState('');
+  if (!hasEmail) return null;
+  if (verified) return <p className="mt-1 text-[11px] text-emerald-400">✓ Confirmed</p>;
+  async function resend() {
+    setMsg('');
+    const r = await fetch(`/api/manage/societies/${societyId}/verify-contact`, { method: 'POST' });
+    const d = await r.json().catch(() => ({}));
+    setMsg(r.ok ? 'Sent: check that inbox (and its spam folder).' : d.error ?? 'Couldn’t send');
+  }
+  return (
+    <p className="mt-1 text-[11px] text-amber-300">
+      Not confirmed yet: we emailed a link to this address. <button type="button" onClick={resend} className="text-blue-400 underline hover:text-blue-300">Send it again</button>
+      {msg && <span className="ml-2 text-slate-400">{msg}</span>}
+    </p>
+  );
+}
+
+// Who runs the Society: add a joint Society Admin, remove one, or hand the Society to another
+type AdminMember = Detail['members'][number];
+function AdminsCard({ members, owner, me, act }: {
+  members: AdminMember[]; owner: string | null; me: string;
+  act: (userId: string, action: 'make_moderator' | 'cancel_offer' | 'remove_moderator' | 'make_owner') => Promise<void>;
+}) {
+  const [add, setAdd] = useState('');
+  const [heir, setHeir] = useState('');
+  const name = (m: AdminMember) => m.user_full_name ? `${m.user_full_name} (@${m.user_handle})` : `@${m.user_handle ?? 'unknown'}`;
+  const admins = members.filter(m => m.is_moderator).sort((x, y) => (y.user_id === owner ? 1 : 0) - (x.user_id === owner ? 1 : 0));
+  const offered = members.filter(m => !m.is_moderator && m.admin_offered);
+  const others = members.filter(m => !m.is_moderator && !m.admin_offered).sort((x, y) => name(x).localeCompare(name(y)));
+  const heirs = admins.filter(m => m.user_id !== owner);
+  const iOwn = owner === me;
+  const btn = 'rounded-lg px-3 py-2 text-xs font-semibold text-white disabled:opacity-40';
+  return (
+    <Card title={`Society Admins (${admins.length})`}>
+      <p className="mb-3 text-xs text-slate-400">Society Admins run the Society together: members, settings, reports and alerts. The owner is the Society Admin whose plan covers it.</p>
+      <ul className="divide-y divide-slate-800/60">
+        {admins.map(m => (
+          <li key={m.user_id} className="flex flex-wrap items-center gap-2 py-2">
+            <span className="text-sm text-slate-200">{name(m)}</span>
+            {m.user_id === owner && <span className="rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 text-[10px] font-semibold text-emerald-300">Owner</span>}
+            {m.user_id === me && <span className="text-[10px] text-slate-500">(you)</span>}
+            {admins.length > 1 && m.user_id !== owner && (
+              <button onClick={() => { if (confirm(m.user_id === me ? 'Stop being a Society Admin here? You’ll stay a member.' : `Remove ${name(m)} as a Society Admin? They’ll stay a member.`)) void act(m.user_id, 'remove_moderator'); }}
+                className="ml-auto text-xs text-slate-400 hover:text-slate-200">{m.user_id === me ? 'Step down' : 'Remove Society Admin'}</button>
+            )}
+          </li>
+        ))}
+        {offered.map(m => (
+          <li key={m.user_id} className="flex flex-wrap items-center gap-2 py-2">
+            <span className="text-sm text-slate-400">{name(m)}</span>
+            <span className="rounded border border-slate-600 px-1.5 text-[10px] font-semibold text-slate-400">Asked: waiting for them to accept</span>
+            <button onClick={() => void act(m.user_id, 'cancel_offer')} className="ml-auto text-xs text-slate-400 hover:text-slate-200">Withdraw</button>
+          </li>
+        ))}
+      </ul>
+      {!owner && <p className="mt-2 text-[11px] text-slate-500">This Society has no owner set. A Sys Admin can set one.</p>}
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className="mb-1 block text-xs font-semibold text-slate-300">Ask someone to be a joint Society Admin</label>
+          {others.length ? (
+            <div className="flex gap-2">
+              <select value={add} onChange={e => setAdd(e.target.value)} className={inputCls}>
+                <option value="">Choose a member…</option>
+                {others.map(m => <option key={m.user_id} value={m.user_id}>{name(m)}{m.under18 ? ' (under 18)' : ''}</option>)}
+              </select>
+              <button disabled={!add} onClick={async () => {
+                const m = others.find(o => o.user_id === add);
+                if (m && confirm(`Ask ${name(m)} to be a Society Admin? They become one when they accept and agree the Society Admin obligations.`)) { await act(add, 'make_moderator'); setAdd(''); }
+              }} className={`${btn} bg-blue-600 hover:bg-blue-500`}>Ask</button>
+            </div>
+          ) : <p className="text-xs text-slate-500">Everyone here is already a Society Admin, or has been asked. Invite people to join first.</p>}
+        </div>
+        {iOwn && (
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-300">Hand over ownership</label>
+            {heirs.length ? (
+              <div className="flex gap-2">
+                <select value={heir} onChange={e => setHeir(e.target.value)} className={inputCls}>
+                  <option value="">Choose a Society Admin…</option>
+                  {heirs.map(m => <option key={m.user_id} value={m.user_id}>{name(m)}</option>)}
+                </select>
+                <button disabled={!heir} onClick={async () => { await act(heir, 'make_owner'); setHeir(''); }}
+                  className={`${btn} bg-emerald-600 hover:bg-emerald-500`}>Hand over</button>
+              </div>
+            ) : <p className="text-xs text-slate-500">Add a joint Society Admin first: you can only hand the Society to another Society Admin.</p>}
+            <p className="mt-1 text-[11px] text-slate-500">You stay a Society Admin. The Society moves to their plan.</p>
+          </div>
+        )}
+      </div>
+    </Card>
   );
 }

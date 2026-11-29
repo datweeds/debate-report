@@ -31,7 +31,7 @@ export default function TermsPage() {
             <span className="text-slate-300">Terms &amp; Conditions</span>
           </div>
           <h1 className="text-4xl font-bold text-slate-100">Terms &amp; Conditions</h1>
-          <p className="mt-2 text-slate-500 text-sm">Last updated: 24 November 2026</p>
+          <p className="mt-2 text-slate-500 text-sm">Last updated: 28 November 2026</p>
         </div>
 
         <div className="space-y-6">
@@ -58,8 +58,9 @@ export default function TermsPage() {
             <ul className="list-disc pl-5 space-y-1">
               <li>You must be <span className={B}>16 or over</span> to use new.vote, and you tell us your age group (16 or 17,
                 or 18 or over) when you join. Please be honest: it decides the protections you get. You can correct your age group
-                later; changes are recorded, and we may ask you to confirm your age. Some features may need an age check before
-                you can use them. If we learn that an account belongs to someone under 16, we will put it on hold and close it.</li>
+                later; changes are recorded, and we may contact you to confirm your age. We plan to add age checks for some
+                features, such as joining a local Society; we will tell members, and update our Privacy Policy, before they
+                start. If we learn that an account belongs to someone under 16, we will put it on hold and close it.</li>
               <li>If you are under 18, please make sure a parent or carer knows you use new.vote. Some protections for
                 younger users are described in <a href="#safety" className={A}>section 6</a>, and{' '}
                 <Link href="/young-people" className={A}>new.vote for young people</Link> explains these terms in plain words.</li>
@@ -153,6 +154,12 @@ export default function TermsPage() {
             <p>
               <span className={B}>Society Admins</span> can hide, remove or refuse content that breaks these terms or
               their Society&apos;s principles, and remove members. We may review their decisions.
+            </p>
+            <p>
+              <span className={B}>When a Society doesn&apos;t deal with reports.</span> Every Society must keep a contact email up to date.
+              If a Society&apos;s admins don&apos;t deal with reports, or the Society breaks these Terms, we may suspend it: it becomes read-only and
+              unlisted, and in serious cases only its admins can open it. We tell its admins why and how to restore it, and we restore it
+              once the problem is resolved.
             </p>
             <p>
               <span className={B}>Younger users.</span> We don&apos;t show adverts, track you across other sites or

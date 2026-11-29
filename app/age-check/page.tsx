@@ -17,6 +17,20 @@ export default function AgeCheckPage() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [test, setTest] = useState<{ sessionId: string } | null>(null);
+  const [frame, setFrame] = useState<{ sessionId: string; url: string; origin: string; doneEvent: string } | null>(null);
+  // The provider's page says when it's done (a hint only: our server asks the provider for the result)
+  useEffect(() => {
+    if (!frame) return;
+    const onMsg = (e: MessageEvent) => {
+      let host = ''; try { host = new URL(e.origin).hostname; } catch { return; }
+      if (!('.' + host).endsWith(frame.origin)) return;
+      const m = typeof e.data === 'string' ? (() => { try { return JSON.parse(e.data); } catch { return null; } })() : e.data;
+      if (m?.eventType === frame.doneEvent) { const f = frame; setFrame(null); void finish(f.sessionId, {}); }
+    };
+    window.addEventListener('message', onMsg);
+    return () => window.removeEventListener('message', onMsg);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [frame]);
   const [testAge, setTestAge] = useState('25');
   const load = () => fetch('/api/age-check').then(r => r.ok ? r.json() : null).then(setS).catch(() => setS(null));
   useEffect(() => { void load(); }, []);
@@ -53,6 +67,7 @@ export default function AgeCheckPage() {
     setBusy(false);
     if (!r.ok) { setMsg({ ok: false, text: d.error ?? 'Couldn’t start' }); return; }
     if (d.client?.kind === 'test') setTest({ sessionId: d.sessionId });
+    else if (d.client?.kind === 'iframe') setFrame({ sessionId: d.sessionId, url: d.client.url, origin: d.client.origin, doneEvent: d.client.doneEvent });
     // A real provider's on-device SDK starts here (its adapter supplies the client part)
   }
 
@@ -61,6 +76,14 @@ export default function AgeCheckPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-5 px-4 py-10">
       <h1 className="text-2xl font-bold text-slate-100">Confirm your age</h1>
+      {!s.enabled && (
+        <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100">
+          Age checks aren’t switched on yet: we plan to start them in 2027. Until then we use the age group you tell us, and
+          there’s nothing you need to do. <Link href="/guides/age-check" className="font-semibold underline underline-offset-2">How they’ll work</Link>
+        </p>
+      )}
+      {/* While checks are off, only a Sys Admin (who sees the test provider) can try the flow */}
+      {(s.enabled || !!s.methods.face) && <>
       {s.checked && !s.due ? (
         <p className="rounded-xl border border-emerald-600/40 bg-emerald-950/20 p-4 text-sm text-emerald-200">Your age is confirmed ({s.band === '18+' ? '18 or over' : '16 or 17'}). There’s nothing more to do.</p>
       ) : (
@@ -81,6 +104,13 @@ export default function AgeCheckPage() {
             <p className="text-xs text-slate-400">A short selfie, checked on your own phone or computer: your face never leaves it. We receive only the result.</p>
             <button onClick={face} disabled={busy || !s.methods.face} className={`${btn} border border-slate-600 text-slate-200 hover:border-blue-500/60`}>Start the face check</button>
             {!s.methods.face && <p className="text-[11px] text-slate-500">Not available yet.</p>}
+            {frame && (
+              <div className="space-y-2">
+                <iframe src={frame.url} title="Face check" className="h-[600px] w-full rounded-lg border border-slate-700 bg-white"
+                  allow="camera; publickey-credentials-get; publickey-credentials-create" />
+                <button onClick={() => { const f = frame; setFrame(null); void finish(f.sessionId, {}); }} className="text-xs text-blue-400 hover:text-blue-300">I’ve finished the check</button>
+              </div>
+            )}
             {test && (
               <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-700/40 bg-amber-950/10 p-3 text-xs text-amber-200">
                 Test provider (no real check): estimated age
@@ -93,6 +123,7 @@ export default function AgeCheckPage() {
         </>
       )}
       {msg && <p className={`rounded-lg px-3 py-2 text-sm ${msg.ok ? 'bg-emerald-950/30 text-emerald-200' : 'bg-rose-950/30 text-rose-200'}`}>{msg.text}</p>}
+      </>}
     </div>
   );
 }

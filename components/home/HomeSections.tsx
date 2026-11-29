@@ -83,6 +83,8 @@ export const ONLY_HERE = [
   { title: 'Ballots you can trust', text: 'Secret ballots that can’t be linked to voters, a receipt to check your vote was counted, a published list of receipts, and a full recount for Society Admins.' },
   { title: 'Private means private', text: 'Private Societies are encrypted with their own key. Our admins can only look inside in an emergency, and every look is logged and shown to the Society.' },
   { title: 'Your choice of AI', text: 'Quality checks, summaries and news, with new.vote’s AI, your own provider, or none at all, and a spending limit you set.' },
+  { title: 'From decision to delivery', text: 'Decide in a debate or poll, then plan the work in the same Society. The project sits next to the conversation that settled it, so everyone can see what was agreed and how it’s going.' },
+  { title: 'An AI Project Manager', text: 'Describe the project and who can help. The AI drafts 5 to 20 tasks in areas, with effort and the right person for each, and breaks any task down further when you need it. Dates are worked out around each volunteer’s hours and time away, a week-by-week view warns when someone is over-stretched, and when a date slips, the tasks that wait for it move too (Team and Network plans).' },
 ];
 
 export function OnlyHere() {

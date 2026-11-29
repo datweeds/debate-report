@@ -16,7 +16,8 @@ const CSP = [
   `connect-src 'self' ${livekit}`.trim(),
   "media-src 'self' data: blob:",
   "worker-src 'self' blob:",
-  "frame-src 'self' blob:",
+  // The face check provider's page (k-ID), embedded on the Confirm your age page
+  "frame-src 'self' blob: https://*.k-id.com",
   "frame-ancestors 'self'",
   "object-src 'none'",
   "base-uri 'self'",
@@ -32,7 +33,7 @@ const SECURITY_HEADERS = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-  { key: 'Permissions-Policy', value: 'camera=(self), microphone=(self), display-capture=(self), fullscreen=(self), geolocation=(), payment=(), usb=(), serial=(), bluetooth=()' },
+  { key: 'Permissions-Policy', value: 'camera=(self "https://family.k-id.com" "https://family.test.k-id.com"), microphone=(self), display-capture=(self), fullscreen=(self), geolocation=(), payment=(), usb=(), serial=(), bluetooth=()' },
   { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
   { key: CSP_HEADER, value: CSP },
 ];

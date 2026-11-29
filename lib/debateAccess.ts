@@ -9,7 +9,18 @@ export type VisibilityDebate = {
   customer_id: number | null;
   created_by: string | null;
   debate_visibility: string; // 'public' | 'apply' | 'invite'
+  // A Public debate that visitors who aren't signed in may read too (set by a Society
+  // Admin; read from the database when not passed)
+  visitor_visible?: boolean;
 };
+
+/** A Public debate's text for visitors who aren't signed in: marked by a Society Admin, or the demo Society's. */
+async function openToVisitors(debate: VisibilityDebate, isDemo: boolean): Promise<boolean> {
+  if (isDemo) return true;
+  if (typeof debate.visitor_visible === 'boolean') return debate.visitor_visible;
+  const { rows: [r] } = await pool.query('SELECT visitor_visible FROM statements WHERE id = $1', [debate.id]);
+  return !!r?.visitor_visible;
+}
 
 export type DebateAccess = { listable: boolean; viewable: boolean };
 
@@ -64,7 +75,12 @@ export async function getDebateAccess(
   // Debates in an Apply or Invite Society are only for its members
   if (society && !society.canEnter) return nothing;
 
-  if (debate.debate_visibility === 'public') return everything;
+  if (debate.debate_visibility === 'public') {
+    // Signed in (or a guest previewing with an invitation): every Public debate.
+    // Not signed in: only those a Society Admin has also opened to visitors.
+    if (session || society?.isGuest || await openToVisitors(debate, !!society?.isDemo)) return everything;
+    return nothing;
+  }
 
   if (debate.debate_visibility === 'apply') {
     const isMember = userId && debate.customer_id != null && await isSocietyMember(userId, debate.customer_id);
@@ -109,16 +125,22 @@ function debateMemberSql(res: string, uid: string): string {
                   WHERE dm.resolution_id = ${res}.id AND dm.user_id = ${uid} AND dm.member_status = 'active')`;
 }
 
+/** SQL condition: a Public debate this viewer may read: signed in, or opened to visitors (or the demo Society's). */
+function publicForSql(res: string, uid: string): string {
+  return `(${res}.debate_visibility = 'public' AND (${uid} IS NOT NULL OR ${res}.visitor_visible
+    OR EXISTS (SELECT 1 FROM customers dx WHERE dx.id = ${res}.customer_id AND dx.is_demo)))`;
+}
+
 /** SQL condition: the viewer may open this debate (= getDebateAccess().viewable). */
 export function viewableResolutionSql(res: string, uid: string): string {
   return `(${staffSql(res, uid)} OR (${societyOpenSql(res, uid)} AND (
-    ${res}.debate_visibility = 'public' OR ${debateMemberSql(res, uid)})))`;
+    ${publicForSql(res, uid)} OR ${debateMemberSql(res, uid)})))`;
 }
 
 /** SQL condition: the debate may be listed to the viewer (= getDebateAccess().listable). */
 export function listableResolutionSql(res: string, uid: string): string {
   return `(${staffSql(res, uid)} OR (${societyOpenSql(res, uid)} AND (
-    ${res}.debate_visibility = 'public' OR ${debateMemberSql(res, uid)}
+    ${publicForSql(res, uid)} OR ${debateMemberSql(res, uid)}
     OR (${res}.debate_visibility = 'apply' AND EXISTS (SELECT 1 FROM customer_members cm
          WHERE cm.customer_id = ${res}.customer_id AND cm.user_id = ${uid})))))`;
 }

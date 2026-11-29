@@ -11,18 +11,24 @@ export default function AgeCheckGuide() {
     <LegalPage
       crumbs={[{ href: '/', label: 'Home' }, { href: '/guides', label: 'Guides' }, { label: 'Proving your age' }]}
       title="Proving your age"
-      updated="24 November 2026"
-      intro={<p>Why we sometimes ask you to confirm your age, the ways you can, and what each one means for your privacy.</p>}
+      updated="28 November 2026"
+      intro={<>
+        <p>How age checks on new.vote will work, the ways you’ll be able to prove your age, and what each one means for your privacy.</p>
+        <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
+          <span className={B}>Not switched on yet.</span> We plan to start age checks in 2027. Until then we use the age group
+          you tell us, and nobody is asked to prove their age. We’ll tell members, and update our Privacy Policy, before they start.
+        </p>
+      </>}
     >
       <Card title="Why we ask">
         <Bullets items={[
           <>UK law, the <span className={B}>Online Safety Act</span>, requires sites that young people may use to protect them. new.vote is for people aged 16 and over.</>,
-          <>For features that could put adults and young people in touch locally, such as joining a local Society, saying your age isn’t enough: we have to check it reliably.</>,
-          <>We also ask if you move your age group up to 18 or over, or if something suggests the age group on your account may be wrong.</>,
-          <>Most members are never asked.</>,
+          <>For features that could put adults and young people in touch locally, such as joining a local Society, saying your age won’t be enough: we’ll need to check it reliably.</>,
+          <>We’ll also ask if you move your age group up to 18 or over, or if something suggests the age group on your account may be wrong.</>,
+          <>Most members will never be asked.</>,
         ]} />
       </Card>
-      <Card title="Your choices, most private first">
+      <Card title="Your choices, most private first (planned)">
         <Bullets items={[
           <><span className={B}>A digital wallet on your phone.</span> You share only yes/no answers, such as “over 18”.</>,
           <><span className={B}>A face check on your own device.</span> It estimates your age; your face never leaves your phone or computer.</>,

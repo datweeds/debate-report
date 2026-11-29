@@ -26,6 +26,21 @@ async function folderInSociety(societyId: number, folderId: unknown): Promise<st
 export async function GET(req: NextRequest, { params }: Params) {
   const a = await societyContentAccess(req, (await params).id);
   if (!a) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  // Visitors who aren't signed in: only the documents a Society Admin has marked Public, in one list
+  if (a.publicOnly) {
+    const { rows: items } = await pool.query(
+      `SELECT d.id, d.kind, d.title, d.description, d.url, d.file_name, d.mime_type, d.size_bytes, d.protection, d.is_public,
+              d.created_at, d.open_count, d.download_count, NULL::uuid AS uploaded_by, u.user_handle AS uploader
+       FROM documents d LEFT JOIN users u ON u.id = d.uploaded_by
+       WHERE d.customer_id = $1 AND d.deleted_at IS NULL AND d.is_public AND d.protection IS DISTINCT FROM 'sealed'
+       ORDER BY d.created_at DESC`, [a.societyId]);
+    await openRows(a.societyId, items, ['title', 'description', 'url', 'file_name']);
+    for (const i of items) i.seal_root = null;
+    return NextResponse.json({
+      folderId: null, path: [], folders: [], items, sealed: null, canSeal: false, me: null,
+      canPost: false, canModerate: false, canTakeDown: false, maxBytes: 0, maxLabel: '', publicOnly: true,
+    });
+  }
   // ?all=1 — every document, with its folder path, for pickers (e.g. a project task's document)
   if (req.nextUrl.searchParams.get('all') === '1') {
     const [{ rows: docs }, { rows: folders }] = await Promise.all([
@@ -73,7 +88,7 @@ export async function GET(req: NextRequest, { params }: Params) {
        FROM document_folders f
        WHERE f.customer_id = $1 AND f.parent_id IS NOT DISTINCT FROM $2`, [a.societyId, folderId]),
     pool.query(
-      `SELECT d.id, d.kind, d.title, d.description, d.url, d.file_name, d.mime_type, d.size_bytes, d.protection,
+      `SELECT d.id, d.kind, d.title, d.description, d.url, d.file_name, d.mime_type, d.size_bytes, d.protection, d.is_public,
               d.created_at, d.open_count, d.download_count, d.uploaded_by, u.user_handle AS uploader
        FROM documents d LEFT JOIN users u ON u.id = d.uploaded_by
        WHERE d.customer_id = $1 AND d.folder_id IS NOT DISTINCT FROM $2 AND d.deleted_at IS NULL
@@ -106,6 +121,7 @@ export async function GET(req: NextRequest, { params }: Params) {
     canSeal: a.canModerate && a.isMember && await allowsSealed(a.societyId),
     me: a.session?.sub ?? null,
     canPost: a.canPost, canModerate: a.canModerate, canTakeDown: a.canTakeDown,
+    canMarkPublic: a.canModerate && a.societyPublic,
     maxBytes: limit, maxLabel: formatBytes(limit),
   });
 }

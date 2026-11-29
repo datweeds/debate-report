@@ -17,7 +17,7 @@ export default function AgeChecksCard() {
   async function save(patch: Partial<Data['settings']>) {
     setMsg('');
     const r = await fetch('/api/admin/age-checks', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) });
-    if (r.ok) { setMsg('Saved'); void load(); } else setMsg('Couldn’t save');
+    if (r.ok) { setMsg('Saved'); void load(); } else setMsg((await r.json().catch(() => ({}))).error ?? 'Couldn’t save');
   }
   if (!d) return <div className="h-24 animate-pulse rounded-2xl bg-slate-800/40" />;
   const s = d.settings;
@@ -30,6 +30,14 @@ export default function AgeChecksCard() {
           Highly effective age assurance, used only when a trigger fires: joining a local Society, moving up to 18+, or age signals.
           Wallet proofs are checked on our own server; face checks use the provider chosen here.
         </p>
+        {!s.enabled && (
+          <p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+            Off for go-live, to be reviewed in early 2027. Members are never asked while it’s off: local Societies use the age group
+            members declare. Before switching on: confirm the face check runs on-device (k-ID), add the API key and trusted wallet
+            issuers, agree challenge ages, test on a real phone, update the DPIA and risk assessment, then reword the Privacy Policy
+            (Age checks), Terms §2, the age-check guide, Features and Pricing, which currently say checks start in 2027.
+          </p>
+        )}
       </div>
       <label className="flex items-center gap-2 text-sm text-slate-200">
         <input type="checkbox" checked={s.enabled} onChange={e => save({ enabled: e.target.checked })} className="accent-blue-500" />

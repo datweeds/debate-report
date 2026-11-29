@@ -9,19 +9,23 @@ import { noteAgeSignals } from './ageSignals';
 const SCANNER_URL = process.env.SCANNER_URL ?? '';
 const SCANNER_KEY = process.env.SCANNER_API_KEY ?? '';
 
-type ScanResult = { flagged: boolean; flags: string[] };
+type ScanResult = { flagged: boolean; flags: string[]; matches?: { flag: string; start: number; end: number }[] };
 
-async function callScanner(text: string): Promise<ScanResult | null> {
+// Rich text (notes) is checked as plain words, without its HTML tags
+const plainWords = (text: string) => /^\s*</.test(text)
+  ? text.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim()
+  : text;
+
+async function callScanner(text: string, explain = false): Promise<ScanResult | null> {
   if (!SCANNER_URL) return null;
-  // Rich text (notes) is checked as plain words, without its HTML tags
-  if (/^\s*</.test(text)) text = text.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
   try {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (SCANNER_KEY) headers['X-Api-Key'] = SCANNER_KEY;
     const res = await fetch(`${SCANNER_URL}/moderate`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ text }),
+      body: JSON.stringify(explain ? { text: plainWords(text), explain: true } : { text: plainWords(text) }),
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return null;
@@ -29,6 +33,33 @@ async function callScanner(text: string): Promise<ScanResult | null> {
   } catch {
     return null;
   }
+}
+
+export type FlagExcerpt = { flag: string; before: string; match: string; after: string };
+const EXPLAINED = new Set(['profanity', 'pii', 'hate_speech']);
+
+// For reviewers: the words in a flagged text that caused each flag, with a little
+// of the text either side. null if the scanner can't be reached.
+export async function explainFlags(text: string | null, flags: string[]): Promise<FlagExcerpt[] | null> {
+  if (!text || text.startsWith('sn1:') || text.startsWith('enc') || !flags.some(f => EXPLAINED.has(f))) return null;
+  const plain = plainWords(text);
+  const r = await callScanner(plain, true);
+  if (!r?.matches) return r ? [] : null;
+  const cut = (s: string, fromEnd: boolean) => {
+    if (s.length <= 60) return s;
+    return fromEnd ? '…' + s.slice(-60).replace(/^\S*\s/, '') : s.slice(0, 60).replace(/\s\S*$/, '') + '…';
+  };
+  const out: FlagExcerpt[] = [];
+  const seen = new Set<string>();
+  for (const m of r.matches) {
+    const match = plain.slice(m.start, m.end);
+    const k = `${m.flag}:${match.toLowerCase()}`;
+    if (seen.has(k)) continue;               // the same word once is enough
+    seen.add(k);
+    out.push({ flag: m.flag, before: cut(plain.slice(0, m.start), true), match, after: cut(plain.slice(m.end), false) });
+    if (out.length >= 8) break;
+  }
+  return out;
 }
 
 const hash = (text: string) => crypto.createHash('md5').update(text).digest('hex');
@@ -56,7 +87,7 @@ async function scanItem(item: Item): Promise<boolean | null> {
   );
   if (!result.flagged) return false;
   // One alert per version of the text
-  const flagged = item.text.slice(0, 2000);
+  const flagged = item.text.slice(0, 10000);
   const flaggedHash = hash(flagged);
   const { rows } = await pool.query(
     `SELECT 1 FROM content_alerts WHERE content_type = $1 AND content_key = $2 AND text_hash = $3`,

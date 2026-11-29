@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/components/AuthProvider';
+import CloseButton from '@/components/ui/CloseButton';
 
 // "Report" on any item (an event, a reply, a document…): a reason and an
 // optional note go to the Society's moderators, or to the new.vote team for
@@ -87,11 +88,7 @@ export default function ReportButton({ kind, id, what = 'this', share, shown, se
             className="relative z-10 w-full max-w-md overflow-hidden rounded-2xl border border-slate-700 bg-dr-card text-left shadow-2xl">
             <div className="flex items-start justify-between border-b border-slate-800 px-5 py-4">
               <p className="text-sm font-semibold text-slate-100">Report {what}</p>
-              <button onClick={() => setOpen(false)} aria-label="Close" className="rounded-lg p-1 text-slate-500 hover:bg-slate-800 hover:text-slate-300">
-                <svg className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
-                </svg>
-              </button>
+              <CloseButton onClick={() => setOpen(false)} />
             </div>
 
             <div className="space-y-3 px-5 py-4">

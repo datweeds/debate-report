@@ -10,7 +10,7 @@ type Params = { params: Promise<{ id: string; threadId: string }> };
 async function loadThread(societyId: number, threadId: string) {
   if (!UUID_RE.test(threadId)) return null;
   const { rows: [t] } = await pool.query(
-    `SELECT t.id, t.title, t.created_at, t.pinned, t.locked, t.created_by, t.protection, t.sealed_epoch, u.user_handle AS author
+    `SELECT t.id, t.title, t.created_at, t.pinned, t.locked, t.created_by, t.protection, t.sealed_epoch, t.is_public, u.user_handle AS author
      FROM discussion_threads t LEFT JOIN users u ON u.id = t.created_by
      WHERE t.id = $1 AND t.customer_id = $2 AND t.deleted_at IS NULL`,
     [threadId, societyId],
@@ -23,8 +23,9 @@ async function loadThread(societyId: number, threadId: string) {
 export async function GET(req: NextRequest, { params }: Params) {
   const { id, threadId } = await params;
   const a = await discussionAccess(req, id);
-  if (a && !a.isMember && !a.canModerate && !a.breakGlass && !a.isDemo) return membersOnly(a.societyId, a.session);
   const thread = a ? await loadThread(a.societyId, threadId) : null;
+  // Non-members may read only the discussions a Society Admin has marked Public
+  if (a && a.publicOnly && !thread?.is_public) return membersOnly(a.societyId, a.session);
   if (!a || !thread) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   const me = a.session?.sub ?? null;
@@ -48,11 +49,13 @@ export async function GET(req: NextRequest, { params }: Params) {
      ON CONFLICT (user_id, thread_id) DO UPDATE SET seen_at = now()`, [me, threadId]).catch(() => {});
   return NextResponse.json({
     thread, posts, me,
-    canPost: a.canPost && !thread.locked, canModerate: a.canModerate, canTakeDown: a.canTakeDown,
+    canPost: a.canPost && !a.publicOnly && !thread.locked, canModerate: a.canModerate, canTakeDown: a.canTakeDown,
+    canMarkPublic: a.canModerate && a.societyPublic && thread.protection !== 'sealed', publicOnly: a.publicOnly,
   });
 }
 
-// PATCH { pinned?, locked?, title? } — moderators.
+// PATCH { pinned?, locked?, title?, isPublic? } — moderators. Public: anyone may read it,
+// signed in or not (public Societies only; never a sealed discussion).
 async function handlePATCH(req: NextRequest, { params }: Params) {
   const { id, threadId } = await params;
   const a = await discussionAccess(req, id);
@@ -67,6 +70,14 @@ async function handlePATCH(req: NextRequest, { params }: Params) {
   const set = (c: string, v: unknown) => { vals.push(v); sets.push(`${c} = $${vals.length}`); };
   if (typeof body.pinned === 'boolean') set('pinned', body.pinned);
   if (typeof body.locked === 'boolean') set('locked', body.locked);
+  if (typeof body.isPublic === 'boolean') {
+    if (body.isPublic) {
+      const { rows: [c] } = await pool.query('SELECT visibility FROM customers WHERE id = $1', [a.societyId]);
+      if (c?.visibility !== 'public') return NextResponse.json({ error: 'Only a public Society’s discussions can be made Public' }, { status: 400 });
+      if (thread.protection === 'sealed') return NextResponse.json({ error: 'A sealed discussion can’t be made Public' }, { status: 400 });
+    }
+    set('is_public', body.isPublic);
+  }
   if (typeof body.title === 'string' && body.title.trim()) {
     const t = await threadText(a.societyId, threadId, body.title, 200, 'The title');
     if ('error' in t) return NextResponse.json({ error: t.error }, { status: 400 });

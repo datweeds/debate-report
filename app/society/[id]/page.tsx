@@ -24,7 +24,7 @@ export default async function SocietyDebatesPage({ params }: { params: Promise<{
   const sysAdminSeesAll = isSysAdmin && await sysAdminMayAct(session, society.id);
   const [totals, debates, sealed, allowSealed] = await Promise.all([
     getVisibleSocietyTotals(society.id, session?.sub ?? null, sysAdminSeesAll),
-    getSocietyDebates(society.id, session?.sub ?? null, sysAdminSeesAll),
+    getSocietyDebates(society.id, session?.sub ?? null, sysAdminSeesAll, access.isGuest),
     sealedSection(society.id, 'debates'),
     allowsSealed(society.id),
   ]);

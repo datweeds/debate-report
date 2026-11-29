@@ -21,7 +21,7 @@ CREATE TYPE member_status_t     AS ENUM ('active', 'pending', 'suspended', 'remo
 CREATE TYPE vote_type_t         AS ENUM ('agree', 'disagree');
 CREATE TYPE subject_area_t      AS ENUM (
     'culture', 'economics', 'education', 'environment', 'future',
-    'health', 'history', 'law', 'media', 'philosophy', 'politics', 'science'
+    'health', 'history', 'law', 'media', 'philosophy', 'politics', 'science', 'social', 'community', 'sports'
 );
 CREATE TYPE flag_status_t       AS ENUM ('for_review', 'reviewed', 'dismissed', 'actioned');
 CREATE TYPE sys_alert_type_t    AS ENUM ('offensive', 'spam', 'misinformation', 'other');

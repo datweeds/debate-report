@@ -6,6 +6,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { cleanNoteHtml, noteIsEmpty } from './noteHtml';
 import RefPicker from '@/components/refs/RefPicker';
 import { REF_NAME } from '@/lib/refs';
+import CloseButton from '@/components/ui/CloseButton';
 
 const inputCls = 'w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder-slate-600 focus:border-blue-500 focus:outline-none';
 
@@ -102,7 +103,7 @@ export default function NoteEditor({ society, noteId, initial, isNew, sealed, fo
       <form onSubmit={save} className="dr-panel my-auto flex w-full max-w-3xl flex-col gap-3 rounded-2xl p-4 shadow-2xl sm:p-5">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-base font-semibold text-slate-100">{sealed && <span className="mr-1" title="Sealed: end-to-end encrypted">🔐</span>}{isNew ? 'New note' : 'Edit note'}</h3>
-          <button type="button" onClick={cancel} aria-label="Close" className="rounded-lg px-2 py-1 text-lg leading-none text-slate-400 hover:bg-slate-700/50 hover:text-white">×</button>
+          <CloseButton onClick={cancel} />
         </div>
         <input value={title} onChange={e => setTitle(e.target.value)} maxLength={200} required placeholder="Title" className={inputCls} autoFocus={isNew} />
         <div className="overflow-hidden rounded-lg border border-slate-700 bg-slate-900 focus-within:border-blue-500">

@@ -23,7 +23,9 @@ export async function GET(req: NextRequest) {
   const societyFilter = session.isSysAdmin
     ? `AND (${cid} = ANY($1::int[]) OR ${sysAdminSocietySql(cid, '$2::text')})`
     : `AND ${cid} = ANY($1::int[])`;
-  const params = session.isSysAdmin ? [moderated, session.sub] : [moderated];
+  const params: unknown[] = session.isSysAdmin ? [moderated, session.sub] : [moderated];
+  const onlySociety = parseInt(req.nextUrl.searchParams.get('society') ?? '', 10);
+  const onlyClause = onlySociety > 0 ? ` AND ${cid} = $${params.push(onlySociety)}` : '';
   const cleared = req.nextUrl.searchParams.get('status') === 'cleared';
 
   const { rows } = await pool.query(
@@ -47,7 +49,7 @@ export async function GET(req: NextRequest) {
      LEFT JOIN statements res     ON res.id     = s.resolution_id
      LEFT JOIN users      owner   ON owner.id   = res.created_by
      LEFT JOIN users      resolver ON resolver.id = sf.resolved_by
-     WHERE sf.resolved_at IS ${cleared ? 'NOT NULL' : 'NULL'} ${societyFilter}
+     WHERE sf.resolved_at IS ${cleared ? 'NOT NULL' : 'NULL'} ${societyFilter}${onlyClause}
      ORDER BY ${cleared ? 'sf.resolved_at' : 'sf.created_at'} DESC
      LIMIT 200`,
     params,

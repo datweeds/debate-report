@@ -7,7 +7,10 @@ import Description, { toHtml } from './Description';
 import { plain, RichField } from '@/components/tasks/shared';
 import { Badge, fmtDate, inputCls, openFor, send, Sheet, TASK_STATUS, todayKey, type Member } from './shared';
 import DocViewer from '@/components/documents/DocViewer';
-import { DEP_KINDS, DEP_LABEL, depProblem, earliestStart, family, type Dep, type DepKind } from './deps';
+import { DEP_KINDS, DEP_LABEL, DEP_OPTION, LAG_MAX, depProblem, depWords, earliestEnd, earliestStart, family, lagWords, limitsEnd, type CascadeResult, type Dep, type DepKind } from './deps';
+import { FixClashes, MovesList, previewMoves } from './Moves';
+import Breakdown from './Breakdown';
+import type { PlanPerson } from '@/lib/projectPlan';
 
 export type Report = { body: string; status: string; created_at: string; by: string | null };
 export type Task = {
@@ -20,6 +23,7 @@ export type Task = {
   doc_protection?: 'server' | 'sealed' | null; doc_folder?: string | null;
   dependencies: Dep[];
   group_id: string | null;
+  effort_hours?: number | null; is_milestone?: boolean;
 };
 
 export type TaskGroup = { id: string; name: string; sort_order: number };
@@ -44,14 +48,15 @@ export const allIn = (roots: TreeNode[]) => flatten(roots);
 export function depProblems(t: Task, byId: Map<string, Task>): string[] {
   return (t.dependencies ?? []).flatMap(d => {
     const other = byId.get(d.task_id);
-    const p = other ? depProblem(t, other, d.kind) : null;
+    const p = other ? depProblem(t, other, d.kind, d.lag ?? 0) : null;
     return p ? [p] : [];
   });
 }
 
-// "after X finishes, after Y starts"
+// "Starts after “X” finishes, ends 2 working days after “Y” finishes"
 export function depSummary(t: Task, byId: Map<string, Task>): string {
-  return (t.dependencies ?? []).map(d => `after “${byId.get(d.task_id)?.name ?? '?'}” ${DEP_LABEL[d.kind]}`).join(', ');
+  const s = (t.dependencies ?? []).map(d => depWords(d.kind, d.lag, byId.get(d.task_id)?.name ?? '?')).join(', ');
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 type DocOption = { id: string; kind: 'file' | 'link' | 'note'; title: string; file_name: string | null; mime_type: string | null; folder: string };
@@ -106,8 +111,9 @@ export const isOverdue = (t: Task) => t.status !== 'complete' && !!t.due_date &&
 
 // ── The tree ─────────────────────────────────────────────────────────────────
 
-export default function TaskTree({ base, tasks, groups, me, canManage, onChanged, open, setOpen, shownIds }: {
+export default function TaskTree({ base, tasks, groups, me, canManage, onChanged, open, setOpen, shownIds, team = [], aiOn = false, onTeam }: {
   base: string; tasks: Task[]; groups: TaskGroup[]; me: string | null; canManage: boolean; onChanged: () => void;
+  team?: PlanPerson[]; aiOn?: boolean; onTeam?: () => void;   // the AI Project Planner's breakdown (not for sealed projects)
   open: string | null; setOpen: (id: string | null) => void;   // the task whose sheet is showing
   shownIds?: Set<string> | null;   // filtered: only these (null: all)
 }) {
@@ -115,10 +121,12 @@ export default function TaskTree({ base, tasks, groups, me, canManage, onChanged
   const [creating, setCreating] = useState<{ parentId: string | null; groupId?: string | null } | null>(null);
   const [error, setError] = useState('');
   const [viewing, setViewing] = useState<Task | null>(null);   // a task's document, open in the viewer
+  const [breaking, setBreaking] = useState<Task | null>(null);   // breaking a task down with the AI
   const secs = sections(shownIds ? tasks.filter(t => shownIds.has(t.id)) : tasks, groups)
     .filter(sec => !shownIds || sec.roots.length > 0);   // filtered: hide groups with nothing to show
   const byId = new Map(tasks.map(t => [t.id, t]));
   const openTask = tasks.find(t => t.id === open) ?? null;
+  const clashes = tasks.filter(t => depProblems(t, byId).length > 0).length;
 
   const allocated = (t: Task) => !!me && t.assignees.some(a => a.id === me);
 
@@ -164,10 +172,11 @@ export default function TaskTree({ base, tasks, groups, me, canManage, onChanged
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-slate-500">
-          {canManage ? 'Add tasks and sub-tasks, and allocate members to them.' : 'Tasks allocated to you can be updated and reported on.'}
+          {canManage ? 'Add tasks and sub-tasks, and allocate members to them. A task with sub-tasks takes its dates, effort and status from them.' : 'Tasks allocated to you can be updated and reported on.'}
         </p>
         {canManage && (
-          <span className="flex gap-2">
+          <span className="flex flex-wrap items-center gap-2">
+            {clashes > 0 && <FixClashes base={base} tasks={tasks} count={clashes} onDone={onChanged} />}
             <button onClick={addGroup} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:border-slate-500">+ Add group</button>
             <button onClick={() => setCreating({ parentId: null })} className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-500">+ Add project task</button>
           </span>
@@ -214,13 +223,16 @@ export default function TaskTree({ base, tasks, groups, me, canManage, onChanged
                 className={`w-4 text-xs text-slate-500 ${t.children.length ? 'hover:text-slate-200' : 'invisible'}`} aria-label={collapsed.has(t.id) ? 'Expand' : 'Collapse'}>
                 {collapsed.has(t.id) ? '▸' : '▾'}
               </button>
-              {(canManage || allocated(t)) ? (
+              {t.children.length > 0 ? (
+                <span title="Follows its sub-tasks"><Badge cls={TASK_STATUS[t.status].cls}>{TASK_STATUS[t.status].label}</Badge></span>
+              ) : (canManage || allocated(t)) ? (
                 <select value={t.status} onChange={e => setStatus(t, e.target.value)} aria-label="Status"
                   className={`rounded border px-1 py-0.5 text-[11px] font-semibold ${TASK_STATUS[t.status].cls} bg-transparent`}>
                   {Object.entries(TASK_STATUS).map(([k, v]) => <option key={k} value={k} className="bg-slate-900 text-slate-200">{v.label}</option>)}
                 </select>
               ) : <Badge cls={TASK_STATUS[t.status].cls}>{TASK_STATUS[t.status].label}</Badge>}
               <button onClick={() => setOpen(t.id)} className={`min-w-0 flex-1 truncate text-left text-sm ${t.status === 'complete' ? 'text-slate-500 line-through' : 'text-slate-100'} hover:text-blue-300`}>
+                {t.is_milestone && <span className="mr-1 text-violet-300" title="Milestone">◆</span>}
                 {t.name}
                 {t.children.length > 0 && <span className="ml-1.5 text-[11px] text-slate-500">({t.children.filter(c => c.status === 'complete').length}/{t.children.length})</span>}
               </button>
@@ -229,17 +241,19 @@ export default function TaskTree({ base, tasks, groups, me, canManage, onChanged
                 const problems = depProblems(t, byId);
                 return (
                   <span className={`text-[11px] ${problems.length ? 'font-semibold text-rose-400' : 'text-slate-500'}`}
-                    title={problems.length ? `Dates clash: ${problems.join('; ')}` : `Starts ${depSummary(t, byId)}`}>
+                    title={problems.length ? `Dates clash: ${problems.join('; ')}` : depSummary(t, byId)}>
                     {problems.length ? '⚠' : '⛓'} {t.dependencies.length}
                   </span>
                 );
               })()}
               <span className="text-[11px] text-slate-400">{t.assignees.map(a => `@${a.handle}`).join(', ') || <span className="text-slate-600">Unallocated</span>}</span>
               {t.due_date && <span className={`text-[11px] ${isOverdue(t) ? 'font-semibold text-rose-400' : 'text-slate-500'}`}>Due {fmtDate(t.due_date)}</span>}
+              {t.effort_hours != null && !t.is_milestone && <span className="text-[11px] text-slate-500" title={t.children.length ? 'Effort: its sub-tasks added up' : 'Effort estimate'}>{t.effort_hours}h</span>}
               {t.report_count > 0 && <span className="text-[11px] text-slate-500" title="Status reports">📝 {t.report_count}</span>}
               {canManage && (
                 <span className="flex gap-2 text-[11px]">
-                  <button onClick={() => setCreating({ parentId: t.id })} className="text-blue-400 hover:text-blue-300">+ Sub-task</button>
+                  {!t.is_milestone && <button onClick={() => setCreating({ parentId: t.id })} className="text-blue-400 hover:text-blue-300">+ Sub-task</button>}
+                  {!t.is_milestone && aiOn && <button onClick={() => setBreaking(t)} className="text-violet-300 hover:text-violet-200" title="Break it down with the AI Project Planner">✨ Break down</button>}
                   <button onClick={async () => { await send(`${base}/tasks/${t.id}`, 'PATCH', { move: 'up' }); onChanged(); }} aria-label="Move up" className="text-slate-500 hover:text-slate-200">↑</button>
                   <button onClick={async () => { await send(`${base}/tasks/${t.id}`, 'PATCH', { move: 'down' }); onChanged(); }} aria-label="Move down" className="text-slate-500 hover:text-slate-200">↓</button>
                 </span>
@@ -253,12 +267,16 @@ export default function TaskTree({ base, tasks, groups, me, canManage, onChanged
       )}
 
       {creating && (
-        <Sheet title={creating.parentId ? `New sub-task of “${tasks.find(t => t.id === creating.parentId)?.name}”` : 'New project task'} onClose={() => setCreating(null)}>
+        <Sheet title={creating.parentId ? `New sub-task of “${tasks.find(t => t.id === creating.parentId)?.name}”` : 'New project task'} onClose={() => setCreating(null)} wide>
           <TaskForm base={base} tasks={tasks} groups={groups} parentId={creating.parentId} groupId={creating.groupId} onDone={() => { setCreating(null); onChanged(); }} />
         </Sheet>
       )}
       {openTask && (
         <TaskSheet base={base} task={openTask} tasks={tasks} groups={groups} me={me} canManage={canManage} onClose={() => setOpen(null)} onChanged={onChanged} onOpenDoc={setViewing} setOpen={setOpen} />
+      )}
+      {breaking && (
+        <Breakdown base={base} task={breaking} tasks={tasks} team={team} onClose={() => setBreaking(null)}
+          onDone={() => { setBreaking(null); onChanged(); }} onTeam={() => { setBreaking(null); onTeam?.(); }} />
       )}
       {viewing?.document_id && (
         <DocViewer title={viewing.doc_title || viewing.doc_file_name || 'Document'} fileName={viewing.doc_file_name} mime={viewing.doc_mime}
@@ -274,6 +292,7 @@ function TaskForm({ base, tasks, groups, parentId, groupId, task, onDone }: {
   base: string; tasks: Task[]; groups: TaskGroup[]; parentId?: string | null; groupId?: string | null; task?: Task; onDone: () => void;
 }) {
   const topLevel = task ? !task.parent_id : !parentId;
+  const isParent = !!task && tasks.some(x => x.parent_id === task.id);
   const NEW = '__new';
   const [group, setGroup] = useState<string>(task?.group_id ?? groupId ?? '');
   const [newGroup, setNewGroup] = useState('');
@@ -282,15 +301,22 @@ function TaskForm({ base, tasks, groups, parentId, groupId, task, onDone }: {
     name: task?.name ?? '', description: task?.description ?? '', status: task?.status ?? 'new', comments: task?.comments ?? '',
     startDate: task?.start_date ?? '', endDate: task?.end_date ?? '', dueDate: task?.due_date ?? '',
     documentId: task?.document_id ?? '',
+    effortHours: task?.effort_hours != null ? String(task.effort_hours) : '', isMilestone: !!task?.is_milestone,
   });
-  const [deps, setDeps] = useState<{ taskId: string; kind: DepKind }[]>((task?.dependencies ?? []).map(d => ({ taskId: d.task_id, kind: d.kind })));
+  const [deps, setDeps] = useState<{ taskId: string; kind: DepKind; lag: number }[]>((task?.dependencies ?? []).map(d => ({ taskId: d.task_id, kind: d.kind, lag: d.lag ?? 0 })));
   const byId = new Map(tasks.map(t => [t.id, t]));
   // Not itself, its parent tasks or its sub-tasks
   const excluded = family(task?.id ?? '__new', [...tasks, ...(task ? [] : [{ id: '__new', parent_id: parentId ?? null }])]);
   const choices = flatten(buildTree(tasks)).filter(t => !excluded.has(t.id));
-  const earliest = earliestStart(deps.filter(d => d.taskId).map(d => ({ task_id: d.taskId, kind: d.kind })), byId);
+  const chosenDeps = deps.filter(d => d.taskId).map(d => ({ task_id: d.taskId, kind: d.kind, lag: d.lag }));
+  const earliest = earliestStart(chosenDeps, byId);
+  const earliestFinish = earliestEnd(chosenDeps, byId);
   const begins = f.startDate || f.endDate || f.dueDate;
+  const ends = f.endDate || f.dueDate || f.startDate;
   const tooEarly = !!earliest && !!begins && begins < earliest;
+  const endsTooSoon = !!earliestFinish && !!ends && ends < earliestFinish;
+  // Moving a task's dates: first see which tasks waiting for it would move too
+  const [moves, setMoves] = useState<{ r: CascadeResult; body: Record<string, unknown> } | null>(null);
   const [docs, setDocs] = useState<DocOption[] | null>(null);
   useEffect(() => {
     fetch(`${societyBaseOf(base)}/documents?all=1`).then(r => r.ok ? r.json() : null)
@@ -301,12 +327,24 @@ function TaskForm({ base, tasks, groups, parentId, groupId, task, onDone }: {
   for (const d of docs ?? []) { const k = d.folder || 'Top level'; if (!folders.has(k)) folders.set(k, []); folders.get(k)!.push(d); }
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
+  async function save(e: React.FormEvent | null, moveDependants?: boolean) {
+    e?.preventDefault();
     setSaving(true); setError('');
     const grouping = !topLevel ? {} : group === NEW ? { newGroup: newGroup.trim() } : { groupId: group || null };
     if (group === NEW && !newGroup.trim()) { setSaving(false); setError('Give the new group a name'); return; }
-    const body = { ...f, dependencies: deps.filter(d => d.taskId), ...grouping };
+    const { effortHours, isMilestone, ...rest } = f;
+    const dates = isMilestone ? { startDate: f.dueDate, endDate: f.dueDate, dueDate: f.dueDate } : {};
+    const planning = isParent ? {} : { isMilestone, effortHours: isMilestone ? 0 : effortHours === '' ? null : Number(effortHours) };
+    const body = { ...rest, ...dates, ...planning, dependencies: deps.filter(d => d.taskId), ...grouping };
+    if (isParent) { delete (body as Record<string, unknown>).startDate; delete (body as Record<string, unknown>).endDate; delete (body as Record<string, unknown>).dueDate; delete (body as Record<string, unknown>).status; }
+    const b = body as Record<string, unknown>;
+    const moved = task && !isParent && (b.startDate !== (task.start_date ?? '') || b.endDate !== (task.end_date ?? '') || b.dueDate !== (task.due_date ?? ''));
+    if (moved && moveDependants === undefined) {
+      // Later dates may push the tasks that wait for it: show them before saving
+      const r = await previewMoves(base, { taskId: task!.id, startDate: b.startDate, endDate: b.endDate, dueDate: b.dueDate });
+      if (r && (r.moves.length || r.stuck.length || r.loop)) { setSaving(false); setMoves({ r, body }); return; }
+    }
+    if (moveDependants) b.moveDependants = true;
     const err = task
       ? await send(`${base}/tasks/${task.id}`, 'PATCH', body)
       : await send(`${base}/tasks`, 'POST', { ...body, parentId });
@@ -314,11 +352,47 @@ function TaskForm({ base, tasks, groups, parentId, groupId, task, onDone }: {
     if (err) setError(err); else onDone();
   }
   return (
+    moves ? (
+      <div className="space-y-3">
+        <p className="text-sm text-slate-300">
+          {moves.r.moves.some(m => !m.follows) ? 'With these dates, tasks that wait for this one would start too soon. Move them later too (keeping their length)?' : 'These dates affect tasks that wait for this one.'}
+        </p>
+        <MovesList r={moves.r} tasks={tasks} />
+        {error && <p className="text-sm text-rose-400">{error}</p>}
+        <div className="flex flex-wrap gap-3">
+          {moves.r.moves.some(m => !m.follows) && (
+            <button type="button" onClick={() => save(null, true)} disabled={saving} className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-40">{saving ? 'Saving…' : 'Save and move them'}</button>
+          )}
+          <button type="button" onClick={() => save(null, false)} disabled={saving} className="rounded-xl border border-slate-700 px-4 py-2 text-sm text-slate-200 hover:border-slate-500 disabled:opacity-40">Save this task only</button>
+          <button type="button" onClick={() => setMoves(null)} disabled={saving} className="text-sm text-slate-400 hover:text-slate-200">Back</button>
+        </div>
+      </div>
+    ) :
     <form onSubmit={save} className="space-y-3">
       <input value={f.name} onChange={e => setF(v => ({ ...v, name: e.target.value }))} required maxLength={200} placeholder="Project task name" className={inputCls} autoFocus />
       <RichField society={Number(base.match(/\/societies\/(\d+)/)?.[1])} value={startDesc} label="Description"
         onChange={html => setF(v => ({ ...v, description: html }))} />
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {isParent ? (
+        <p className="rounded-lg border border-slate-800 px-3 py-2 text-xs text-slate-400">
+          This task has sub-tasks, so its dates ({fmtDate(task!.start_date) || '…'} – {fmtDate(task!.end_date) || '…'}), effort{task!.effort_hours != null ? ` (${task!.effort_hours}h)` : ''} and status follow them. Change the sub-tasks to change it.
+        </p>
+      ) : (
+      <>
+      <label className="flex items-center gap-2 text-xs text-slate-300">
+        <input type="checkbox" checked={f.isMilestone} onChange={e => setF(v => ({ ...v, isMilestone: e.target.checked, dueDate: v.dueDate || v.endDate || v.startDate }))} className="accent-violet-500" />
+        Milestone: a point in time (such as “Hall booked” or “Event day”), with one date and no work of its own
+      </label>
+      {f.isMilestone ? (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <label className="text-xs text-slate-400">Date<input type="date" value={f.dueDate} onChange={e => setF(v => ({ ...v, dueDate: e.target.value }))} className={`${inputCls} mt-1`} /></label>
+          <label className="text-xs text-slate-400">Status
+            <select value={f.status} onChange={e => setF(v => ({ ...v, status: e.target.value as Task['status'] }))} className={`${inputCls} mt-1`}>
+              {Object.entries(TASK_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+            </select>
+          </label>
+        </div>
+      ) : (
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         <label className="text-xs text-slate-400">Start<input type="date" value={f.startDate} onChange={e => setF(v => ({ ...v, startDate: e.target.value }))} className={`${inputCls} mt-1`} /></label>
         <label className="text-xs text-slate-400">End<input type="date" value={f.endDate} min={f.startDate || undefined}
           // New tasks: the due date follows the end date until it's set by hand
@@ -330,7 +404,13 @@ function TaskForm({ base, tasks, groups, parentId, groupId, task, onDone }: {
             {Object.entries(TASK_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
           </select>
         </label>
+        <label className="text-xs text-slate-400">Effort (hours)
+          <input type="number" min={0} max={9999} step={0.5} value={f.effortHours} onChange={e => setF(v => ({ ...v, effortHours: e.target.value }))} placeholder="e.g. 4" className={`${inputCls} mt-1`} />
+        </label>
       </div>
+      )}
+      </>
+      )}
       {topLevel ? (
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="text-xs text-slate-400">Task Group
@@ -353,8 +433,7 @@ function TaskForm({ base, tasks, groups, parentId, groupId, task, onDone }: {
         <p className="text-xs text-slate-400">Depends on</p>
         {deps.length === 0 && <p className="mt-1 text-[11px] text-slate-600">No dependencies: this project task can start any time.</p>}
         {deps.map((d, i) => (
-          <div key={i} className="mt-1.5 flex items-center gap-1.5 text-xs">
-            <span className="text-slate-500">Starts after</span>
+          <div key={i} className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
             <select value={d.taskId} onChange={e => setDeps(ds => ds.map((x, j) => j === i ? { ...x, taskId: e.target.value } : x))}
               className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-slate-200" aria-label="Project task it depends on">
               <option value="">Choose a project task…</option>
@@ -365,14 +444,30 @@ function TaskForm({ base, tasks, groups, parentId, groupId, task, onDone }: {
               ))}
             </select>
             <select value={d.kind} onChange={e => setDeps(ds => ds.map((x, j) => j === i ? { ...x, kind: e.target.value as DepKind } : x))}
-              className="rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-slate-200" aria-label="Finishes or starts">
-              {DEP_KINDS.map(k => <option key={k} value={k}>{DEP_LABEL[k]}</option>)}
+              className="rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-slate-200" aria-label="How this task depends on it">
+              {DEP_KINDS.map(k => <option key={k} value={k}>{DEP_OPTION[k]}</option>)}
             </select>
+            <label className="flex items-center gap-1 text-slate-500" title="Working days to wait after it (a lag), or, negative, how many working days sooner this may begin (a lead)">
+              <input type="number" min={-LAG_MAX} max={LAG_MAX} step={1} value={d.lag}
+                onChange={e => setDeps(ds => ds.map((x, j) => j === i ? { ...x, lag: Math.max(-LAG_MAX, Math.min(LAG_MAX, Math.trunc(Number(e.target.value) || 0))) } : x))}
+                className="w-14 rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-slate-200" aria-label="Lag in working days" />
+              days
+            </label>
             <button type="button" onClick={() => setDeps(ds => ds.filter((_, j) => j !== i))} aria-label="Remove dependency" className="px-1 text-slate-500 hover:text-rose-400">✕</button>
           </div>
         ))}
         {choices.length > 0 && (
-          <button type="button" onClick={() => setDeps(ds => [...ds, { taskId: '', kind: 'finish' }])} className="mt-2 text-xs text-blue-400 hover:text-blue-300">+ Add dependency</button>
+          <button type="button" onClick={() => setDeps(ds => [...ds, { taskId: '', kind: 'finish', lag: 0 }])} className="mt-2 text-xs text-blue-400 hover:text-blue-300">+ Add dependency</button>
+        )}
+        {deps.some(d => d.taskId) && <p className="mt-1.5 text-[11px] text-slate-600">Days are working days (Monday to Friday): 2 means wait two days after; −1 means it may begin a day before.</p>}
+        {earliestFinish && (
+          <p className={`mt-2 text-[11px] ${endsTooSoon ? 'text-rose-400' : 'text-slate-500'}`}>
+            {endsTooSoon ? `Ends too soon: its dependencies allow ${fmtDate(earliestFinish)} at the soonest. ` : `Can end from ${fmtDate(earliestFinish)}. `}
+            {endsTooSoon && !f.isMilestone && (
+              <button type="button" className="font-semibold text-blue-400 hover:underline"
+                onClick={() => setF(v => ({ ...v, endDate: earliestFinish, dueDate: !v.dueDate || v.dueDate < earliestFinish ? earliestFinish : v.dueDate }))}>End on {fmtDate(earliestFinish)}</button>
+            )}
+          </p>
         )}
         {earliest && (
           <p className={`mt-2 text-[11px] ${tooEarly ? 'text-rose-400' : 'text-slate-500'}`}>
@@ -456,7 +551,7 @@ function TaskSheet({ base, task, tasks, groups, me, canManage, onClose, onChange
   }
 
   return (
-    <Sheet title={task.name} onClose={onClose}>
+    <Sheet title={task.name} onClose={onClose} wide>
       <div className="mb-2 flex justify-end">
         <ReportButton kind="project_task" id={task.id} what="this project task"
           shown={() => [task.name, plain(task.description)].filter(Boolean).join('\n')} />
@@ -487,6 +582,8 @@ function TaskSheet({ base, task, tasks, groups, me, canManage, onClose, onChange
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <Badge cls={TASK_STATUS[task.status].cls}>{TASK_STATUS[task.status].label}</Badge>
+            {task.is_milestone && <span className="font-semibold text-violet-300">◆ Milestone</span>}
+            {task.effort_hours != null && !task.is_milestone && <span className="text-slate-400">Effort {task.effort_hours}h{tasks.some(x => x.parent_id === task.id) ? ' (its sub-tasks added up)' : ''}</span>}
             {task.start_date && <span className="text-slate-400">Start {fmtDate(task.start_date)}</span>}
             {task.end_date && <span className="text-slate-400">· End {fmtDate(task.end_date)}</span>}
             {task.due_date && <span className={isOverdue(task) ? 'font-semibold text-rose-400' : 'text-slate-400'}>· Due {fmtDate(task.due_date)}{isOverdue(task) ? ' (overdue)' : ''}</span>}
@@ -495,12 +592,13 @@ function TaskSheet({ base, task, tasks, groups, me, canManage, onClose, onChange
           {(task.dependencies?.length > 0 || neededBy.length > 0) && (
             <div className="space-y-1 text-sm">
               {task.dependencies?.length > 0 && (
-                <p><span className="text-slate-500">Starts after: </span>
+                <p><span className="text-slate-500">Depends on: </span>
                   {task.dependencies.map((d, i) => {
                     const other = byId.get(d.task_id);
-                    const problem = other ? depProblem(task, other, d.kind) : null;
+                    const problem = other ? depProblem(task, other, d.kind, d.lag ?? 0) : null;
                     return (
                       <span key={d.task_id}>{i > 0 && ', '}
+                        <span className="text-slate-400">{limitsEnd(d.kind) ? 'ends' : 'starts'} {d.kind === 'start' && !d.lag ? 'once' : lagWords(d.lag)} </span>
                         <button onClick={() => setOpen(d.task_id)} className={`hover:underline ${problem ? 'text-rose-400' : 'text-blue-300'}`} title={problem ?? undefined}>
                           {other?.name ?? 'a deleted task'}
                         </button> <span className="text-slate-400">{DEP_LABEL[d.kind]}</span>{problem && <span className="text-rose-400"> ⚠</span>}

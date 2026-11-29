@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import SuspendedAlert from '@/components/SuspendedAlert';
 import AgeCheckBanner from '@/components/AgeCheckBanner';
 import { Inter } from 'next/font/google';
 import './globals.css';
@@ -54,7 +55,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ThemeProvider>
           <AuthProvider>
             <Header />
-            <main className="dr-pin-main flex-1 pt-16 pb-14 sm:pb-0"><AgeCheckBanner /><SiteBack />{children}</main>
+            <main className="dr-pin-main flex-1 pt-16 pb-14 sm:pb-0"><SuspendedAlert /><AgeCheckBanner /><SiteBack />{children}</main>
             <Footer />
           </AuthProvider>
         </ThemeProvider>

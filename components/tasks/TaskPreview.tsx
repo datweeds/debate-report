@@ -6,6 +6,7 @@ import RefHtml from '@/components/refs/RefHtml';
 import Description from '@/components/projects/Description';
 import RichText from '@/components/discussions/RichText';
 import { Chip, fmtDay, Modal, overdue, send, TASK_STATUS, taskNo, type ProjectTask, type QuickTask, type Swatch } from './shared';
+import CloseButton from '@/components/ui/CloseButton';
 
 // A read-only look at a task (yours, or one shared with you), or at a Project
 // Task (with a link to it in its project). On a Project Task you can set your
@@ -46,7 +47,7 @@ export default function TaskPreview({ society, item, priorities, categories, onC
           {!(item.kind === 'task' && item.t.mine) && (
             <ReportButton kind={item.kind === 'task' ? 'society_task' : 'project_task'} id={t.id} what="this task" />
           )}
-          <button onClick={onClose} aria-label="Close" className="rounded-lg px-2 py-1 text-lg leading-none text-slate-400 hover:bg-slate-700/50 hover:text-white">×</button>
+          <CloseButton onClick={onClose} />
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {st && <span className={`rounded-full border px-2 py-px ${st.cls}`}>{st.label}</span>}

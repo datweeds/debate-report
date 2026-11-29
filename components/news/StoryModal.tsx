@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { type Source, type Story, timeAgo } from './Tiles';
+import CloseButton from '@/components/ui/CloseButton';
 
 // A story in full: summary, why it matters, every outlet that carried it,
 // and what members and moderators can do with it.
@@ -52,9 +53,7 @@ export default function StoryModal({ story, societyId, canPost, canModerate, onC
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 p-4 sm:p-8" onClick={onClose}>
       <article className="relative w-full max-w-3xl rounded-2xl border border-slate-800 bg-slate-950 shadow-2xl" onClick={e => e.stopPropagation()}>
-        <button onClick={onClose} aria-label="Close" className="absolute right-3 top-3 z-10 rounded-full bg-black/50 p-2 text-slate-300 hover:text-white">
-          <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24"><path strokeLinecap="round" d="M6 6l12 12M18 6 6 18" /></svg>
-        </button>
+        <CloseButton onClick={onClose} className="absolute right-3 top-3 z-10 bg-black/50" />
         {story.image_url?.startsWith('https://') && (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={story.image_url} alt="" referrerPolicy="no-referrer" className="aspect-[2/1] w-full rounded-t-2xl object-cover bg-slate-800"

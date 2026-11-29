@@ -295,8 +295,7 @@ export default function AnalyticsView({ stats }: { stats: Stats }) {
             <div><p className="text-slate-500">Database</p><p className="mt-0.5 font-medium text-emerald-400">● Connected</p></div>
             <div><p className="text-slate-500">Server uptime</p><p className="mt-0.5 font-medium text-slate-300">{fmtUptime(stats.server.uptimeSeconds)}</p></div>
             <div><p className="text-slate-500">Memory (RSS)</p><p className="mt-0.5 font-medium text-slate-300">{stats.server.memoryMB} MB</p></div>
-            <BackupStatus b={stats.server.backup ?? null} label="Last full backup" />
-            {stats.server.incremental !== undefined && <BackupStatus b={stats.server.incremental ?? null} label="Last incremental backup (MB added)" />}
+            <BackupStatus b={stats.server.backup ?? null} label="Last backup (MB added)" />
             {stats.server.dependencies !== undefined && <DepsStatus d={stats.server.dependencies ?? null} />}
           </div>
         </div>

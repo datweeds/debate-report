@@ -1,3 +1,4 @@
+import { convertGuest, GUEST_COOKIE } from '@/lib/guestInvites';
 import { NextRequest, NextResponse } from 'next/server';
 import { isAgeBand } from '@/lib/ageBands';
 import { verifyRegistrationResponse } from '@simplewebauthn/server';
@@ -98,6 +99,8 @@ export async function POST(req: NextRequest) {
     });
 
     const res = NextResponse.json({ ok: true, accessCode: plainCode });
+    // A guest with personal invitations in this browser joins those Societies
+    await convertGuest(req.cookies.get(GUEST_COOKIE)?.value, user.id).catch(err => console.error('[guest] convert', err));
     res.cookies.set(sessionCookie(token));
     res.cookies.set(clearChallengeCookie());
     return res;

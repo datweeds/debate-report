@@ -32,7 +32,7 @@ export default async function PrivacyPage() {
             <span className="text-slate-300">Privacy Policy</span>
           </div>
           <h1 className="text-4xl font-bold text-slate-100">Privacy Policy</h1>
-          <p className="mt-2 text-slate-500 text-sm">Last updated: 24 November 2026</p>
+          <p className="mt-2 text-slate-500 text-sm">Last updated: 28 November 2026</p>
         </div>
 
         <div className="space-y-6">
@@ -232,7 +232,8 @@ export default async function PrivacyPage() {
           <Section title="6. Cookies and Local Storage">
             <p>
               We use only strictly necessary cookies, which don&apos;t require consent: one keeps you signed in,
-              one remembers which Society you&apos;re in, one holds a guest access key if you were sent a review link,
+              one remembers which Society you&apos;re in, one holds a guest access key if you were sent a review link, one lets you look around a Society if you were sent a
+              personal invitation,
               and a short-lived one protects passkey sign-in.
             </p>
             <p>
@@ -386,17 +387,17 @@ export default async function PrivacyPage() {
               involving you are reviewed first.
             </p>
             <p>
-              <span className="font-semibold text-slate-200">Age checks.</span> Some features, such as joining a local
-              Society, need your age confirmed. You can prove it with a digital wallet, sharing only yes/no answers such as
-              &quot;over 18&quot;, which we check on our own server; or with a face check that runs on your own device, so
-              your face never leaves it and the provider sends us only a signed result. We keep only your age group, how it
-              was checked, and the date: never a selfie, an ID document or the wallet&apos;s answer.
+              <span className="font-semibold text-slate-200">Age checks.</span> For now we rely on the age group you
+              tell us, and we don&apos;t ask anyone to prove their age. We plan to add age checks in 2027, for example to
+              join a local Society. Before they start we will update this policy, including who provides any check and what
+              they receive, and tell members. When we do, we will keep only your age group, how it was checked, and the
+              date: never a selfie, an ID document or a digital wallet&apos;s answer.
             </p>
             <p>
               <span className="font-semibold text-slate-200">Checking ages.</span> To keep under-16s off new.vote and
               protect 16 and 17-year-olds, we run fixed, published rules over what members write (not sealed content, which
               we can&apos;t read): for example, someone saying they are 14, or mentioning a school year. We also count changes
-              to your age group. These only decide whether we look more closely or ask you to confirm your age; they never
+              to your age group. These only decide whether we look more closely or contact you about your age; they never
               decide anything on their own, except that someone saying they are under 16 has their account put on hold
               while our team looks at it. We keep only which rule matched and when, never the words.
             </p>

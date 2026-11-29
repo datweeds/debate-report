@@ -21,17 +21,17 @@ export async function GET(req: NextRequest, { params }: Params) {
   const from = parseTime(req.nextUrl.searchParams.get('from')) ?? new Date(now.getFullYear(), now.getMonth(), -7);
   const to = parseTime(req.nextUrl.searchParams.get('to')) ?? new Date(now.getFullYear(), now.getMonth() + 1, 7);
   const { rows: events } = await pool.query(
-    `SELECT e.id, e.title, e.description, e.location, e.starts_at, e.ends_at, e.all_day, u.user_handle AS created_by_handle,
+    `SELECT e.id, e.title, e.description, e.location, e.starts_at, e.ends_at, e.all_day, e.is_public, u.user_handle AS created_by_handle,
             e.created_by, e.response_visibility, e.series_id, s.rule AS series_rule
      FROM society_events e LEFT JOIN users u ON u.id = e.created_by LEFT JOIN society_event_series s ON s.id = e.series_id
-     WHERE e.customer_id = $1 AND e.deleted_at IS NULL
+     WHERE e.customer_id = $1 AND e.deleted_at IS NULL${a.publicOnly ? ' AND e.is_public' : ''}
        AND e.starts_at < $3
        -- an all-day event lasts until the end of its last day
        AND COALESCE(e.ends_at, e.starts_at) + CASE WHEN e.all_day THEN interval '1 day' ELSE interval '0' END > $2
      ORDER BY e.starts_at`,
     [a.societyId, from, to],
   );
-  const { rows: tasks } = await pool.query(
+  const { rows: tasks } = a.publicOnly ? { rows: [] as Record<string, unknown>[] } : await pool.query(
     `SELECT t.id, t.name AS title, p.name AS project, p.id AS project_id, t.status,
             to_char(COALESCE(t.due_date, t.end_date), 'YYYY-MM-DD') AS due_at
      FROM project_tasks t JOIN projects p ON p.id = t.project_id
@@ -60,7 +60,10 @@ export async function GET(req: NextRequest, { params }: Params) {
   const STATUS: Record<string, string> = { new: 'New', in_progress: 'In progress', paused: 'Paused', complete: 'Complete' };
   // A sealed calendar's text arrives encrypted; members' browsers open it
   const sealed = await sealedSection(a.societyId, 'calendar');
+  // A sealed calendar's events can't be Public: visitors see none
+  if (sealed && a.publicOnly) events.length = 0;
   return NextResponse.json({
+    publicOnly: a.publicOnly, canMarkPublic: a.canModerate && a.societyPublic && !sealed,
     sealed: sealed ? { id: sealed.id, epoch: sealed.epoch } : null,
     canSeal: a.canModerate && a.isMember && await allowsSealed(a.societyId),
     events,
@@ -94,6 +97,8 @@ async function handlePOST(req: NextRequest, { params }: Params) {
     dates = occ;
   }
   const [title, description, location] = await Promise.all([sealText(a.societyId, e.title), sealText(a.societyId, e.description), sealText(a.societyId, e.location)]);
+  // Public: anyone may see it, signed in or not (public Societies, unsealed calendars)
+  const isPublic = body.isPublic === true && a.societyPublic && !sealed;
   const client = await pool.connect();
   let firstId: string | null = null;
   try {
@@ -102,9 +107,9 @@ async function handlePOST(req: NextRequest, { params }: Params) {
       'INSERT INTO society_event_series (customer_id, rule, created_by) VALUES ($1, $2, $3) RETURNING id', [a.societyId, rule, a.session!.sub])).rows[0].id : null;
     for (const d of dates) {
       const { rows: [row] } = await client.query(
-        `INSERT INTO society_events (customer_id, title, description, location, starts_at, ends_at, all_day, created_by, response_visibility, series_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
-        [a.societyId, title, description, location, d.startsAt, d.endsAt, e.allDay, a.session!.sub, e.responseVisibility, seriesId]);
+        `INSERT INTO society_events (customer_id, title, description, location, starts_at, ends_at, all_day, created_by, response_visibility, series_id, is_public)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+        [a.societyId, title, description, location, d.startsAt, d.endsAt, e.allDay, a.session!.sub, e.responseVisibility, seriesId, isPublic]);
       firstId ??= row.id;
     }
     await client.query('COMMIT');

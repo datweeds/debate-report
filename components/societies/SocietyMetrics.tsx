@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import SectionIcon, { SECTION_TINT } from '@/components/SectionIcon';
 
 type Metrics = Record<string, number>;
 
@@ -31,23 +32,23 @@ export default function SocietyMetrics({ societyId, disabled = [] }: { societyId
   }, [societyId, days]);
 
   const base = `/society/${societyId}`;
-  const tiles: { label: string; href: string; total: number; recent: number; detail?: string }[] = m ? [
-    { label: 'Debates', href: base, total: m.debates, recent: m.debates_recent,
+  const tiles: { k: string; label: string; href: string; total: number; recent: number; detail?: string }[] = m ? [
+    { k: 'debates', label: 'Debates', href: base, total: m.debates, recent: m.debates_recent,
       detail: `${m.arguments} arguments, ${m.arguments_recent} new` },
-    { label: 'Polls', href: `${base}/polls`, total: m.polls, recent: m.polls_recent,
+    { k: 'polls', label: 'Polls', href: `${base}/polls`, total: m.polls, recent: m.polls_recent,
       detail: `${m.polls_open} open, ${m.poll_votes} votes cast` },
-    { label: 'News editions', href: `${base}/news`, total: m.news, recent: m.news_recent },
-    { label: 'Discussions', href: `${base}/discussions`, total: m.threads, recent: m.threads_recent,
+    { k: 'news', label: 'News editions', href: `${base}/news`, total: m.news, recent: m.news_recent },
+    { k: 'discussions', label: 'Discussions', href: `${base}/discussions`, total: m.threads, recent: m.threads_recent,
       detail: `${m.posts} messages, ${m.posts_recent} new` },
-    { label: 'Calls joined', href: `${base}/meet`, total: m.call_joins, recent: m.call_joins_recent },
-    { label: 'Documents', href: `${base}/documents`, total: m.documents, recent: m.documents_recent },
-    { label: 'Events', href: `${base}/events`, total: m.events, recent: m.events_recent,
+    { k: 'meet', label: 'Calls joined', href: `${base}/meet`, total: m.call_joins, recent: m.call_joins_recent },
+    { k: 'documents', label: 'Documents', href: `${base}/documents`, total: m.documents, recent: m.documents_recent },
+    { k: 'events', label: 'Events', href: `${base}/events`, total: m.events, recent: m.events_recent,
       detail: `${m.events_upcoming} upcoming` },
-    { label: 'Projects', href: `${base}/projects`, total: m.projects, recent: m.projects_recent,
+    { k: 'projects', label: 'Projects', href: `${base}/projects`, total: m.projects, recent: m.projects_recent,
       detail: `${m.tasks} tasks, ${m.tasks_recent} new` },
-    { label: 'Principles', href: `${base}/principles`, total: m.principles, recent: m.principle_versions_recent,
+    { k: 'principles', label: 'Principles', href: `${base}/principles`, total: m.principles, recent: m.principle_versions_recent,
       detail: m.principle_versions_recent ? undefined : 'no new versions' },
-    { label: 'Members', href: `${base}/about`, total: m.members, recent: m.members_recent },
+    { k: 'members', label: 'Members', href: `${base}/about`, total: m.members, recent: m.members_recent },
   ] : [];
 
   return (
@@ -80,12 +81,13 @@ export default function SocietyMetrics({ societyId, disabled = [] }: { societyId
             <Link key={t.label} href={t.href}
               className="group rounded-xl border border-slate-800 bg-slate-900/40 px-3 py-2 transition-colors hover:border-blue-500/40 hover:bg-blue-500/5">
               {/* Two lines: "METRIC: N, +N", then its detail */}
-              <p className="flex items-baseline gap-1.5 text-sm">
+              <p className="flex items-center gap-1.5 text-sm">
+                <SectionIcon k={t.k} className={`h-4 w-4 flex-shrink-0 ${SECTION_TINT[t.k] ?? 'text-slate-400'}`} />
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 group-hover:text-blue-300">{t.label}:</span>
                 <span className="font-bold tabular-nums text-slate-100">{t.total},</span>
                 <span className={`tabular-nums ${t.recent > 0 ? 'font-semibold text-emerald-400' : 'text-slate-500'}`}>+{t.recent}</span>
               </p>
-              <p className="mt-0.5 min-h-[1rem] text-[11px] text-slate-500">{t.detail ?? '\u00a0'}</p>
+              <p className="mt-0.5 min-h-[1rem] pl-[22px] text-[11px] text-slate-500">{t.detail ?? '\u00a0'}</p>
             </Link>
           ))}
         </div>

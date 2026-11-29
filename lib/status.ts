@@ -19,7 +19,7 @@ async function probe(url: string, ms = 2500): Promise<boolean> {
 
 function backupOk(): boolean | null {
   try {
-    const s = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.config', 'backup', 'status.json'), 'utf8'));
+    const s = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.config', 'backup', 'restic-status.json'), 'utf8'));
     return !!s.ok && Date.now() - new Date(s.at).getTime() < 36 * 3600e3;
   } catch { return null; }
 }

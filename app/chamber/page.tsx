@@ -136,9 +136,10 @@ type MobileDetailSheetProps = {
   onMetricsRefresh: () => void;
   onOpenFlagModal: () => void;
   onAnalyse?: (id: string) => void;
+  onEdit?: (id: string) => void;
 };
 
-function MobileDetailSheet({ statement, user, rightPanel, flagRefreshSignal, scienceRefreshSignal, canAnalyse, onClose, onMetricsRefresh, onOpenFlagModal, onAnalyse, statements, onSelectStatement }: MobileDetailSheetProps) {
+function MobileDetailSheet({ statement, user, rightPanel, flagRefreshSignal, scienceRefreshSignal, canAnalyse, onClose, onMetricsRefresh, onOpenFlagModal, onAnalyse, onEdit, statements, onSelectStatement }: MobileDetailSheetProps) {
   const [entered,  setEntered]  = useState(false);
   const [leaving,  setLeaving]  = useState(false);
   const [dragY,    setDragY]    = useState(0);
@@ -225,6 +226,7 @@ function MobileDetailSheet({ statement, user, rightPanel, flagRefreshSignal, sci
             onMetricsRefresh={onMetricsRefresh}
             onOpenFlagModal={onOpenFlagModal}
             onAnalyse={canAnalyse ? onAnalyse : undefined}
+            onEdit={onEdit}
             statements={statements}
             onSelectStatement={onSelectStatement}
           />
@@ -298,7 +300,7 @@ function ChamberInner() {
     setMetrics(null); setIsFavourite(false);
     fetchChamber(resolutionParam)
       .then(({ status, data: d, body }) => {
-        if (status === 403 && body.debateVisibility) {
+        if ((status === 403 || status === 401) && body.debateVisibility) {
           setAccess403({ debateVisibility: body.debateVisibility as string });
           return;
         }
@@ -585,6 +587,15 @@ function ChamberInner() {
     ? { resolution: data.resolution, statements: data.statements, relationships: data.relationships }
     : null, [data]);
 
+  // The details panel offers "Edit statement" to its author and to the Society's Admins
+  const canEditPanel = useMemo(() => {
+    const s = (() => {
+      if (!rightPanel || !data) return null;
+      if (rightPanel.id === data.resolution.id) return data.resolution;
+      return data.statements.find(x => x.id === rightPanel.id) ?? null;
+    })();
+    return !!s && !!user && (s.created_by === user.sub || !!data?.resolution.can_set_visibility);
+  }, [rightPanel, data, user]);
   const rightPanelStatement = useMemo<FullStatement | Resolution | null>(() => {
     if (!rightPanel || !data) return null;
     const id = rightPanel.id;
@@ -713,7 +724,16 @@ function ChamberInner() {
             {access403 && (
               <div className="absolute inset-0 flex items-center justify-center px-6">
                 <div className="text-center max-w-xs">
-                  {access403.debateVisibility === 'apply' ? (
+                  {access403.debateVisibility === 'signin' ? (
+                    <>
+                      <p className="text-slate-200 font-semibold text-sm mb-1">Log in to read this debate</p>
+                      <p className="text-slate-500 text-xs mb-4">This Society shows this debate to signed-in people only.</p>
+                      <div className="mb-4 flex justify-center gap-2">
+                        <a href={`/login?next=${encodeURIComponent(`/chamber?resolution=${resolutionParam}`)}`} className="rounded-xl bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-500">Log in</a>
+                        <a href={`/register?next=${encodeURIComponent(`/chamber?resolution=${resolutionParam}`)}`} className="rounded-xl border border-slate-700 px-5 py-2 text-sm font-semibold text-slate-200 hover:bg-slate-800">Sign up</a>
+                      </div>
+                    </>
+                  ) : access403.debateVisibility === 'apply' ? (
                     <>
                       <div className="mx-auto mb-4 h-12 w-12 rounded-full bg-amber-500/10 flex items-center justify-center">
                         <svg className="h-6 w-6 text-amber-400" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
@@ -801,6 +821,7 @@ function ChamberInner() {
                 onArgue={handleArgue}
                 canAnalyse={canAnalyse}
                 onAnalyse={handleAnalyse}
+                canModerate={!!data.resolution.can_set_visibility}
               />
             )}
           </div>
@@ -824,6 +845,7 @@ function ChamberInner() {
                   onMetricsRefresh={refreshMetrics}
                   onOpenFlagModal={() => setShowFlagModal(true)}
                   onAnalyse={canAnalyse ? handleAnalyse : undefined}
+                  onEdit={canEditPanel ? handleUpdateNode : undefined}
                   statements={data?.statements}
                   onSelectStatement={handleNodeClick}
                 />
@@ -890,6 +912,7 @@ function ChamberInner() {
           onMetricsRefresh={refreshMetrics}
           onOpenFlagModal={() => setShowFlagModal(true)}
           onAnalyse={canAnalyse ? handleAnalyse : undefined}
+          onEdit={canEditPanel ? handleUpdateNode : undefined}
           statements={data?.statements}
           onSelectStatement={handleNodeClick}
         />
@@ -1016,7 +1039,6 @@ function ChamberInner() {
           statementId={updateTarget}
           initialTitle={updateModalStatement.stat_title}
           initialDescription={updateModalStatement.stat_description}
-          hasChildren={statementsWithChildren.has(updateTarget)}
           onSave={handleUpdateSave}
           onClose={() => setUpdateTarget(null)}
           debate={qualityDebate}

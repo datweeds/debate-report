@@ -14,6 +14,7 @@ type Params = { params: Promise<{ id: string }> };
 export async function GET(req: NextRequest, { params }: Params) {
   const a = await societyContentAccess(req, (await params).id);
   if (!a) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (a.publicOnly) return NextResponse.json({ folders: [] });   // visitors see Public documents only, not folders
   // ?tree=<id> (moderators, to seal or unseal it): that folder and every folder below it, by name
   const tree = req.nextUrl.searchParams.get('tree');
   if (tree && a.canModerate && /^[0-9a-f-]{36}$/i.test(tree)) {

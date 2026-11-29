@@ -5,15 +5,17 @@ import { checkDeps, projectContext, readDate, readDeps, readDocumentId, readGrou
 import { openText } from '@/lib/societyCrypto';
 import { RICH_MAX } from '@/lib/tasks';
 import { lockSafe } from '@/lib/lockSafe';
+import { hasSubtasks, readEffort, rollUp } from '@/lib/projectRollup';
+import { applyCascade } from '@/lib/projectCascade';
 
 type Params = { params: Promise<{ id: string; pid: string; tid: string }> };
 
 async function loadTask(projectId: string, taskId: string) {
   if (!UUID_RE.test(taskId)) return null;
   const { rows: [t] } = await pool.query(
-    `SELECT t.id, t.parent_id, t.group_id, t.name, to_char(t.start_date, 'YYYY-MM-DD') AS start_date, to_char(t.end_date, 'YYYY-MM-DD') AS end_date,
+    `SELECT t.id, t.parent_id, t.group_id, t.name, t.is_milestone, to_char(t.start_date, 'YYYY-MM-DD') AS start_date, to_char(t.end_date, 'YYYY-MM-DD') AS end_date,
             to_char(t.due_date, 'YYYY-MM-DD') AS due_date,
-            COALESCE((SELECT json_agg(json_build_object('task_id', d.depends_on, 'kind', d.kind)) FROM project_task_deps d WHERE d.task_id = t.id), '[]') AS deps
+            COALESCE((SELECT json_agg(json_build_object('task_id', d.depends_on, 'kind', d.kind, 'lag', d.lag_days)) FROM project_task_deps d WHERE d.task_id = t.id), '[]') AS deps
      FROM project_tasks t WHERE t.id = $1 AND t.project_id = $2`,
     [taskId, projectId],
   );
@@ -32,6 +34,15 @@ async function handlePATCH(req: NextRequest, { params }: Params) {
   if (!c.canManage && !allocated) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
   const b = await req.json().catch(() => ({}));
+  // A task with sub-tasks takes its dates, effort and status from them
+  const parent = await hasSubtasks(tid);
+  if (parent) { delete b.startDate; delete b.endDate; delete b.dueDate; delete b.status; delete b.effortHours; delete b.isMilestone; }
+  const milestone = 'isMilestone' in b ? b.isMilestone === true : !!task.is_milestone;
+  if (milestone && (b.startDate !== undefined || b.endDate !== undefined || b.dueDate !== undefined || 'isMilestone' in b)) {
+    // A milestone is one date
+    const d = readDate(b.dueDate) ?? readDate(b.endDate) ?? readDate(b.startDate) ?? task.due_date ?? task.end_date ?? task.start_date;
+    b.startDate = b.endDate = b.dueDate = d ?? null;
+  }
   const sets: string[] = []; const vals: unknown[] = [];
   const set = (col: string, v: unknown) => { vals.push(v); sets.push(`${col} = $${vals.length}`); };
   if ('status' in b) {
@@ -47,6 +58,9 @@ async function handlePATCH(req: NextRequest, { params }: Params) {
     const doc = await readDocumentId(c.a.societyId, b.documentId);
     if (doc === false) return NextResponse.json({ error: 'That document was not found' }, { status: 404 });
     if (doc !== undefined) set('document_id', doc);
+    if ('isMilestone' in b) set('is_milestone', milestone);
+    const effort = milestone ? ('isMilestone' in b ? 0 : undefined) : readEffort(b.effortHours);
+    if (effort !== undefined) set('effort_hours', effort);
     if (start !== undefined) set('start_date', start);
     if (end !== undefined) set('end_date', end);
     if (due !== undefined) set('due_date', due);
@@ -82,11 +96,18 @@ async function handlePATCH(req: NextRequest, { params }: Params) {
       }
     }
   }
+  let moved = 0;
   if (sets.length) {
     vals.push(tid);
     await pool.query(`UPDATE project_tasks SET ${sets.join(', ')}, updated_at = now() WHERE id = $${vals.length}`, vals);
+    await rollUp(pid);
+    // { moveDependants: true }: push later the tasks that wait for it (see the reschedule preview)
+    if (c.canManage && b.moveDependants === true) {
+      moved = (await applyCascade(pid, tid)).moves.filter(m => !m.follows).length;
+      if (moved) await rollUp(pid);
+    }
   }
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, moved });
 }
 
 // DELETE — the PM or a moderator; its sub-tasks and reports go with it.
@@ -97,6 +118,7 @@ async function handleDELETE(req: NextRequest, { params }: Params) {
   if (!c || !task) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   if (!c.canManage) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   await pool.query('DELETE FROM project_tasks WHERE id = $1', [tid]);
+  await rollUp(pid);
   return NextResponse.json({ ok: true });
 }
 

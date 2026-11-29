@@ -12,13 +12,14 @@ import { useSecureAccess } from '@/components/sealed/useSecureAccess';
 import { keysFor, newItemKeys, openItemText, sealItemText, sealItemTextOrNull, societyMembers, type ItemKeys } from '@/components/sealed/items';
 import { toIcs, type Responses, type ResponseVisibility } from '@/lib/events';
 import EventResponses from './EventResponses';
+import PublicOnlyNote, { PublicBadge } from '@/components/societies/PublicOnlyNote';
 import CalendarTaskPreview from './CalendarTaskPreview';
 
 type Ev = {
   id: string; title: string; description: string | null; location: string | null;
   starts_at: string; ends_at: string | null; all_day: boolean; created_by_handle: string | null;
   response_visibility: ResponseVisibility; responses: Responses | null;
-  series_id: string | null; series_rule: Rule | null;
+  series_id: string | null; series_rule: Rule | null; is_public?: boolean;
 };
 // A project task on its due date ('YYYY-MM-DD', a calendar date with no time zone).
 type Task = { id: string; kind?: 'project' | 'task'; title: string; project: string; due_at: string; status: string; done?: boolean; href: string };
@@ -76,7 +77,7 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
   const [showTasks, setShowTasks] = useState(true);            // your own (and shared) tasks
   const [showProjectTasks, setShowProjectTasks] = useState(true);
   const [showCompleted, setShowCompleted] = useState(false);   // completed tasks stay out unless asked for
-  const [data, setData] = useState<{ events: Ev[]; tasks: Task[]; canModerate: boolean; sealed: { id: string; epoch: number } | null; canSeal: boolean } | null>(null);
+  const [data, setData] = useState<{ events: Ev[]; tasks: Task[]; canModerate: boolean; sealed: { id: string; epoch: number } | null; canSeal: boolean; publicOnly?: boolean; canMarkPublic?: boolean } | null>(null);
   // A sealed calendar: its text is opened and sealed here, with this person's keys
   const societyBase = `/api/societies/${societyId}`;
   const access = useSecureAccess();
@@ -211,6 +212,7 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
 
   return (
     <div className="space-y-4">
+      {data.publicOnly && <PublicOnlyNote what="events" />}
       {dialog && <SecureAccessDialog mode={dialog} onDone={() => setDialog(null)} onClose={() => setDialog(null)} />}
       {sealedId && (
         <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 px-3 py-2 text-xs text-slate-300">
@@ -329,7 +331,7 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
 
       {open && (
         <Modal onClose={() => { setOpen(null); setAskDelete(false); }}>
-          <h3 className="text-lg font-semibold text-slate-100">{open.title}</h3>
+          <h3 className="text-lg font-semibold text-slate-100">{open.title}{open.is_public && !data.publicOnly && <PublicBadge />}</h3>
           <p className="mt-1 text-sm text-blue-300">{rangeLabel(open)}</p>
           {open.series_rule && <p className="mt-1 text-xs text-slate-400">↻ {describe(open.series_rule, new Date(open.starts_at), open.all_day)}</p>}
           {open.location && <div className="mt-3 flex gap-2 text-sm text-slate-300"><span aria-hidden>📍</span><RichText text={open.location} /></div>}
@@ -366,7 +368,7 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
       )}
 
       {editing && (
-        <EventForm society={societyId} initial={editing} base={base} seal={seal} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />
+        <EventForm society={societyId} initial={editing} base={base} seal={seal} canMarkPublic={!!data.canMarkPublic} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />
       )}
     </div>
   );
@@ -445,7 +447,7 @@ function Modal({ children, onClose, keepOpen = false }: { children: React.ReactN
 type Repeat = '' | 'daily' | 'weekly' | 'fortnightly' | 'monthly_date' | 'monthly_weekday';
 type FormState = {
   id?: string; title: string; date: string; startTime: string; endDate: string; endTime: string;
-  allDay: boolean; location: string; description: string; responseVisibility: ResponseVisibility;
+  allDay: boolean; location: string; description: string; responseVisibility: ResponseVisibility; isPublic: boolean;
   seriesId?: string | null; scope: 'one' | 'following' | 'all'; repeat: Repeat; until: string;
 };
 const plusMonths = (key: string, n: number) => { const d = new Date(`${key}T12:00:00`); d.setMonth(d.getMonth() + n); return localKey(d); };
@@ -454,21 +456,21 @@ function toForm(e: Ev): Partial<FormState> {
   const s = new Date(e.starts_at), en = e.ends_at ? new Date(e.ends_at) : null;
   const hm = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   return {
-    id: e.id, title: e.title, allDay: e.all_day, location: e.location ?? '', description: e.description ?? '', responseVisibility: e.response_visibility,
+    id: e.id, title: e.title, allDay: e.all_day, location: e.location ?? '', description: e.description ?? '', responseVisibility: e.response_visibility, isPublic: !!e.is_public,
     seriesId: e.series_id, scope: 'one',
     date: e.all_day ? utcKey(s) : localKey(s), startTime: e.all_day ? '' : hm(s),
     endDate: en ? (e.all_day ? utcKey(en) : localKey(en)) : '', endTime: en && !e.all_day ? hm(en) : '',
   };
 }
 
-function EventForm({ society, initial, base, seal, onClose, onSaved }: {
-  society: number; initial: Partial<FormState>; base: string; seal?: (v: string) => string; onClose: () => void; onSaved: () => void;
+function EventForm({ society, initial, base, seal, canMarkPublic, onClose, onSaved }: {
+  society: number; initial: Partial<FormState>; base: string; seal?: (v: string) => string; canMarkPublic: boolean; onClose: () => void; onSaved: () => void;
 }) {
   // A sealed calendar: the text is encrypted here before it's sent
   const out = (v: string) => (seal ? seal(v.trim()) : v);
   const [f, setF] = useState<FormState>({
     title: '', date: initial.date ?? localKey(new Date()), startTime: '19:00', endDate: '', endTime: '20:00',
-    allDay: false, location: '', description: '', responseVisibility: 'counts', scope: 'one', repeat: '',
+    allDay: false, location: '', description: '', responseVisibility: 'counts', isPublic: false, scope: 'one', repeat: '',
     until: plusMonths(initial.date ?? localKey(new Date()), 3), ...initial,
   });
   const startDate = useRef(initial.date);
@@ -505,6 +507,7 @@ function EventForm({ society, initial, base, seal, onClose, onSaved }: {
       method: f.id ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         title: out(f.title), startsAt, endsAt, allDay: f.allDay, location: out(f.location), description: out(f.description), responseVisibility: f.responseVisibility,
+        ...(canMarkPublic ? { isPublic: f.isPublic } : {}),
         ...(f.id ? { scope: f.scope } : rule ? { repeat: rule, occurrences: series } : {}),
       }),
     });
@@ -591,6 +594,12 @@ function EventForm({ society, initial, base, seal, onClose, onSaved }: {
             <option value="author">Only the event’s author and Society Admins see responses</option>
             <option value="off">Don’t ask for responses</option>
           </select></label>
+        {canMarkPublic && (
+          <label className="flex items-start gap-2 text-xs text-slate-300">
+            <input type="checkbox" checked={f.isPublic} onChange={e => set('isPublic', e.target.checked)} className="mt-0.5 accent-emerald-500" />
+            <span><span className="font-semibold text-slate-100">Public</span>: anyone can see this event, including people who aren’t signed in. Otherwise only signed-in people see it.</span>
+          </label>
+        )}
         {error && <p className="text-xs text-rose-400">{error}</p>}
         <div className="flex gap-2">
           <button type="submit" disabled={saving} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50">{saving ? 'Saving…' : 'Save event'}</button>

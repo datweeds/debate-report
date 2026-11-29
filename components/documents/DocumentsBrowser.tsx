@@ -1,5 +1,6 @@
 'use client';
 
+import PublicOnlyNote, { PublicBadge } from '@/components/societies/PublicOnlyNote';
 import ReportButton from '@/components/ReportButton';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -19,12 +20,13 @@ type Item = {
   id: string; kind: 'file' | 'link' | 'note'; title: string; description: string | null; url: string | null;
   file_name: string | null; mime_type: string | null; size_bytes: number | null; created_at: string;
   open_count: number; download_count: number; uploaded_by: string | null; uploader: string | null;
-  protection: 'server' | 'sealed'; seal_root: string | null;
+  protection: 'server' | 'sealed'; seal_root: string | null; is_public?: boolean;
 };
 type Data = {
   folderId: string | null; path: { id: string; name: string; seal_root: string | null }[]; folders: Folder[]; items: Item[];
   me: string | null; canPost: boolean; canModerate: boolean; canTakeDown: boolean; maxBytes: number; maxLabel: string;
   sealed: { id: string; epoch: number; pending: number } | null; canSeal: boolean;
+  canMarkPublic?: boolean; publicOnly?: boolean;
 };
 const SEALED_FOLDER = 'Sealed folder: its documents (the files themselves, their titles, descriptions and links) and its folder names are end-to-end encrypted, so only members can read them, not new.vote. File types and sizes stay visible. Sealed documents can’t be moved or copied elsewhere, and there is no AI, abuse scanning or Sys Admin emergency access.';
 const aadOf = (rootId: string) => itemAad('folder', rootId);
@@ -439,6 +441,16 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
     if (params.get('note')) router.replace(`/society/${societyId}/documents${folder ? `?folder=${folder}` : ''}`);
   }
 
+  // Society Admins make a document Public (anyone can see it, signed in or not), or private again
+  async function setPublic(item: Item, isPublic: boolean) {
+    if (isPublic && !confirm('Make this document Public? Anyone will be able to see and open it, including people who aren’t signed in.')) return;
+    const r = await fetch(`${base}/documents/${item.id}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ isPublic }),
+    });
+    if (r.ok) void load();
+    else setError((await r.json().catch(() => ({}))).error ?? 'Could not change who can see it');
+  }
+
   async function remove(item: Item) {
     if (!confirm(`Delete "${item.title}"?`)) return;
     await fetch(`${base}/documents/${item.id}`, { method: 'DELETE' });
@@ -617,10 +629,12 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
         </form>
       )}
 
+      {data.publicOnly && <PublicOnlyNote what="documents" />}
+
       {/* Listing */}
       {data.folders.length === 0 && sorted.length === 0 ? (
         <div className="rounded-2xl border border-slate-800 bg-dr-card p-10 text-center text-sm text-slate-500">
-          {data.path.length ? 'This folder is empty.' : 'No documents yet.'}
+          {data.publicOnly ? 'This Society hasn’t made any documents Public.' : data.path.length ? 'This folder is empty.' : 'No documents yet.'}
           {data.canPost ? ' Upload a file, add a link or write a note.' : ''}
         </div>
       ) : (
@@ -690,7 +704,7 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
                             if (i.kind !== 'file' || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
                             e.preventDefault(); setViewing(i);
                           }}
-                          className="block truncate text-sm font-medium text-slate-100 hover:text-blue-300">{i.protection === 'sealed' && <span className="mr-1" title="Sealed: end-to-end encrypted">🔐</span>}{i.title}</a>
+                          className="block truncate text-sm font-medium text-slate-100 hover:text-blue-300">{i.protection === 'sealed' && <span className="mr-1" title="Sealed: end-to-end encrypted">🔐</span>}{i.title}{i.is_public && !data.publicOnly && <PublicBadge />}</a>
                         <p className="truncate text-xs text-slate-500">
                           {i.kind === 'link' ? (i.url?.startsWith('http') ? new URL(i.url).hostname : '') : i.kind === 'note' ? 'Note' : i.file_name}
                           {i.uploader ? ` · @${i.uploader}` : ''}
@@ -714,8 +728,12 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
                         <a href={`${base}/documents/${i.id}/file?download=1`} className="text-blue-400 hover:text-blue-300"
                           title={INLINE.has(i.mime_type ?? '') ? 'Download' : 'Download (opens as a download)'}>Download</a>
                       )}
-                      <button onClick={() => setSharing(i)} className="text-emerald-300 hover:text-emerald-200"
-                        title={shareOutside(i) ? 'Reference it in a note, event or discussion, or make a link for people outside this Society' : 'Reference it in a note, event or discussion'}>Share</button>
+                      {data.canMarkPublic && i.protection !== 'sealed' && (
+                        <button onClick={() => setPublic(i, !i.is_public)} className="text-slate-400 hover:text-emerald-300"
+                          title={i.is_public ? 'Only signed-in people can see it' : 'Let anyone see it, signed in or not'}>{i.is_public ? 'Make private' : 'Make Public'}</button>
+                      )}
+                      {!data.publicOnly && <button onClick={() => setSharing(i)} className="text-emerald-300 hover:text-emerald-200"
+                        title={shareOutside(i) ? 'Reference it in a note, event or discussion, or make a link for people outside this Society' : 'Reference it in a note, event or discussion'}>Share</button>}
                       {canSend && !hereRoot && i.protection !== 'sealed' && <button onClick={() => startSend({ type: 'doc', id: i.id, name: i.title })} className="text-violet-300 hover:text-violet-200">Move / copy</button>}
                       {canEdit(i) && canWriteHere && <button onClick={() => (i.kind === 'note' ? void editNote(i.id) : startEdit(i))} className="text-slate-400 hover:text-slate-200">Edit</button>}
                       {canDelete(i) && <button onClick={() => remove(i)} className="text-rose-400 hover:text-rose-300">Delete</button>}
@@ -734,7 +752,7 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
 
       {sharing && <ShareDialog base={base} society={societyId} outside={shareOutside(sharing)} doc={sharing} plainBytes={() => plainBytes(sharing)} onClose={() => setSharing(null)} />}
 
-      {!data.canPost && (
+      {!data.canPost && !data.publicOnly && (
         <p className="text-xs text-slate-500">
           <Link href="/login" className="text-blue-400 hover:underline">Log in</Link> and join this Society to add documents.
         </p>

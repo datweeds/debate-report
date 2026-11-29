@@ -21,6 +21,8 @@ export async function pollContext(req: NextRequest, rawSocietyId: string, pollId
   if (!a) return null;
   const poll = await loadPoll(a.societyId, pollId);
   if (!poll) return null;
+  // Visitors who aren't signed in see only Public polls (never a sealed one)
+  if (a.publicOnly && (!poll.is_public || poll.sealed_payload)) return null;
   const manager = a.canModerate;
   if (poll.status === 'draft' && !manager) return null;
   const voterKey = a.session && a.isMember ? memberVoter(a.session.sub) : null;
@@ -59,7 +61,7 @@ export function readSettings(b: Record<string, unknown>) {
   pick('question_order', ['all_at_once', 'sequential'] as const);
   pick('result_visibility', ['live', 'after_close', 'never'] as const);
   pick('ballot_mode', ['secret', 'named'] as const);
-  for (const k of ['allow_revote', 'is_quiz', 'allow_codes', 'members_may_vote', 'formal']) if (typeof b[k] === 'boolean') out[k] = b[k];
+  for (const k of ['allow_revote', 'is_quiz', 'allow_codes', 'members_may_vote', 'formal', 'is_public']) if (typeof b[k] === 'boolean') out[k] = b[k];
   pick('majority', ['simple', 'two_thirds', 'three_quarters'] as const);
   if ('quorum_pct' in b) {
     const q = b.quorum_pct === null || b.quorum_pct === '' ? null : Number(b.quorum_pct);

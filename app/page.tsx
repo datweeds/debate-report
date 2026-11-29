@@ -7,23 +7,11 @@ import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
 import SocietyBrowser from '@/components/societies/SocietyBrowser';
 import { AreaLabel, CardStats, PrivacyBadge, TopicLozenge, useTopicCounts, type Kind, type SocietyCard } from '@/components/societies/societyFind';
+import { SUBJECTS } from '@/components/chamber/constants';
 
 type Featured = { public: SocietyCard[]; private: SocietyCard[]; totals: { public: number; private: number } };
 
-const SUBJECT_AREAS = [
-  { label: 'Culture, Identity & Social Issues', emoji: '🎭', slug: 'culture' },
-  { label: 'Economics & Markets',               emoji: '📈', slug: 'economics' },
-  { label: 'Education & Knowledge',             emoji: '📚', slug: 'education' },
-  { label: 'Environment & Energy',              emoji: '🌍', slug: 'environment' },
-  { label: 'Future & Existential Questions',    emoji: '🔮', slug: 'future' },
-  { label: 'Health, Medicine & Bioethics',      emoji: '🏥', slug: 'health' },
-  { label: 'History & Historical Interpretation', emoji: '📜', slug: 'history' },
-  { label: 'Law, Rights & Justice',             emoji: '⚖️',  slug: 'law' },
-  { label: 'Media, Information & Epistemology', emoji: '📡', slug: 'media' },
-  { label: 'Philosophy, Ethics & Religion',     emoji: '🧠', slug: 'philosophy' },
-  { label: 'Politics, Policy & Governance',     emoji: '🏛️', slug: 'politics' },
-  { label: 'Science & Technology',              emoji: '🔬', slug: 'science' },
-];
+const SUBJECT_AREAS = SUBJECTS.map(s => ({ label: s.label, emoji: s.emoji, slug: s.key }));
 
 
 export default function HomePage() {
@@ -54,13 +42,20 @@ export default function HomePage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ customer_id: id }),
       });
-      if (r.ok) window.location.href = `/scotparl?society=${id}`;
+      if (r.ok) window.location.href = `/society/${id}/about`;   // members land on About; others see the join page
     } finally {
       setEntering(null);
     }
   }
 
   const publicSocieties  = featured?.public ?? [];
+  // /#public-societies (e.g. "All societies" on a Society page): the section appears once
+  // the list has loaded, so scroll to it then
+  useEffect(() => {
+    if (publicSocieties.length && window.location.hash === '#public-societies') {
+      document.getElementById('public-societies')?.scrollIntoView({ block: 'start' });
+    }
+  }, [publicSocieties.length]);
   const privateSocieties = featured?.private ?? [];
   const browseAll = (kind: Kind, n: number, what: string) => (
     <div className="flex justify-center">
@@ -153,7 +148,7 @@ export default function HomePage() {
 
           {/* Public Societies */}
           {publicSocieties.length > 0 && (
-            <section aria-labelledby="public-societies-h" className="space-y-4 pt-4">
+            <section id="public-societies" aria-labelledby="public-societies-h" className="scroll-mt-24 space-y-4 pt-4">
               <SectionHead id="public-societies-h" eyebrow="Open to everyone" title="Public Societies" />
               <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {publicSocieties.map(s => (
@@ -184,6 +179,23 @@ export default function HomePage() {
       <div className="bg-dr-base px-4 sm:px-6 pb-4">
         <div className="mx-auto max-w-5xl">
           <PrivacyTile />
+        </div>
+      </div>
+
+      {/* ── New: the AI Project Planner ────────────────────────── */}
+      <div className="bg-dr-base px-4 sm:px-6 pb-4">
+        <div className="mx-auto max-w-5xl">
+          <div className="card-dr flex flex-wrap items-center justify-between gap-4 px-5 py-5">
+            <div className="min-w-0 max-w-2xl">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">New: AI Project Planner</p>
+              <h2 className="mt-1 text-base font-semibold text-slate-100">From an idea to a plan with names and dates</h2>
+              <p className="mt-1 text-sm text-slate-400">
+                Describe your project and who can help, with the hours they have. The AI drafts the areas and tasks, and new.vote
+                schedules them around everyone’s time and what has to come first. You check it, then it becomes a project your group can run.
+              </p>
+            </div>
+            <Link href="/features#projects" className="whitespace-nowrap rounded-lg border border-blue-700/50 px-4 py-2 text-sm font-semibold text-slate-200 hover:bg-blue-500/10">See how it works</Link>
+          </div>
         </div>
       </div>
 
@@ -297,7 +309,7 @@ function SocietyTile({ s, entering, onEnter, chamber }: { s: SocietyCard; enteri
           {entering ? 'Entering…' : `${s.name} house →`}
         </button>
         {chamber && (
-          <Link href="/chamber" className="rounded-lg border border-blue-700/40 px-3 py-1.5 text-center text-xs font-medium text-blue-400 hover:bg-blue-500/10 transition-colors">
+          <Link href={`/society/${s.slug || s.id}`} className="rounded-lg border border-blue-700/40 px-3 py-1.5 text-center text-xs font-medium text-blue-400 hover:bg-blue-500/10 transition-colors">
             Debate Chamber
           </Link>
         )}

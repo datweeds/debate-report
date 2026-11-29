@@ -46,7 +46,7 @@ export async function areaById(id: unknown) {
 export async function societyAreaIndex(viewer: string) {
   const { rows } = await pool.query(
     `SELECT c.id, a.path, a.level FROM customers c JOIN areas a ON a.id = c.area_id
-     WHERE (c.status = 'active' OR c.status IS NULL)
+     WHERE (c.status = 'active' OR c.status IS NULL) AND c.suspended_at IS NULL
        AND (c.visibility <> 'invite'
             OR EXISTS (SELECT 1 FROM customer_members m WHERE m.customer_id = c.id AND m.user_id = $1)
             OR EXISTS (SELECT 1 FROM customer_roles r WHERE r.tenant_id = c.id AND r.user_id = $1 AND r.role = 'customer_admin'))`,

@@ -5,7 +5,7 @@ import pool from './db';
 import { pushToUsers, type PushKind } from './push';
 
 const NOUN: Record<PushKind, string> = {
-  discussions: 'discussion', messages: 'message', documents: 'document', events: 'event', projects: 'project',
+  discussions: 'discussion', messages: 'message', reminders: 'reminder', documents: 'document', events: 'event', projects: 'project',
   polls: 'poll', debates: 'debate', news: 'News edition', principles: 'principles version',
 };
 

@@ -45,6 +45,7 @@ export type Props = {
   onMetricsRefresh?: () => void;
   onOpenFlagModal?:  () => void;
   onAnalyse?:        (id: string) => void;
+  onEdit?:           (id: string) => void;   // given when you may edit it (its author, or a Society Admin)
   // Debate's statements, so references in the text (CF2, RB1, E14…) can link to them
   statements?:       FullStatement[];
   onSelectStatement?: (id: string) => void;
@@ -236,7 +237,7 @@ function SectionHeader({
 export default function DetailPanel({
   statement, userId, userHandle, userTier,
   openSection, openSectionV, flagRefreshSignal, scienceRefreshSignal,
-  onClose, onMetricsRefresh, onOpenFlagModal, onAnalyse,
+  onClose, onMetricsRefresh, onOpenFlagModal, onAnalyse, onEdit,
   statements, onSelectStatement,
 }: Props) {
 
@@ -548,6 +549,16 @@ export default function DetailPanel({
                 </button>
               )}
             </div>
+          )}
+
+          {onEdit && !isRetracted && (
+            <button onClick={() => onEdit(statement.id)}
+              className="inline-flex items-center gap-1.5 self-start text-xs font-semibold text-blue-400 hover:text-blue-300">
+              <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Z" />
+              </svg>
+              Edit statement
+            </button>
           )}
 
           {/* Meta */}

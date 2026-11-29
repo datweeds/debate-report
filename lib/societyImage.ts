@@ -45,7 +45,7 @@ export async function saveSocietyImage(id: number, file: File | null, userId: st
   await writeFile(path.join(uploadsDir, filename), bytes);
 
   const imagePath = `${UPLOAD_PREFIX}${filename}`;
-  await pool.query('UPDATE customers SET hero_image = $1, updated_at = now() WHERE id = $2', [imagePath, id]);
+  await pool.query('UPDATE customers SET hero_image = $1, hero_image_credit = NULL, updated_at = now() WHERE id = $2', [imagePath, id]);
   await removeOld(current.image);
   return { ok: true, imagePath };
 }
@@ -53,7 +53,7 @@ export async function saveSocietyImage(id: number, file: File | null, userId: st
 export async function clearSocietyImage(id: number): Promise<boolean> {
   const current = await currentImage(id);
   if (!current.found) return false;
-  await pool.query('UPDATE customers SET hero_image = NULL, updated_at = now() WHERE id = $1', [id]);
+  await pool.query('UPDATE customers SET hero_image = NULL, hero_image_credit = NULL, updated_at = now() WHERE id = $1', [id]);
   await removeOld(current.image);
   return true;
 }

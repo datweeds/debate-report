@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import MyFlags from '@/components/dashboard/MyFlags';
 import { CONTENT_LABELS as SCAN_LABELS } from '@/lib/scanTargets';
+import FlaggedText, { type Excerpt } from '@/components/alerts/FlaggedText';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -17,6 +18,7 @@ type MyAlert = {
   content_id: string | null;
   resolution_id: string | null;
   flagged_text: string;
+  excerpts?: Excerpt[] | null;
   flags: string[];
   status: 'pending' | 'passed' | 'masked';
   created_at: string;
@@ -199,9 +201,7 @@ function MyAlertCard({ alert, onAppealed }: { alert: MyAlert; onAppealed: (id: s
         <span className="text-[11px] text-slate-600 whitespace-nowrap flex-shrink-0">{timeAgo(alert.created_at)}</span>
       </div>
 
-      <blockquote className="rounded-lg border-l-2 border-slate-700 bg-slate-900/50 px-3 py-2 text-sm text-slate-300 leading-relaxed italic">
-        {truncate(alert.flagged_text)}
-      </blockquote>
+      <FlaggedText text={alert.flagged_text} excerpts={alert.excerpts} />
 
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
         {alert.resolution_title && (

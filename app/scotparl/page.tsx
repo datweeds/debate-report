@@ -1,5 +1,10 @@
 import Link from 'next/link';
 import JoinSocietyButton from '@/components/societies/JoinSocietyButton';
+import NewsHeadlines from '@/components/news/NewsHeadlines';
+import { latestNews } from '@/lib/news';
+import ContactAdminsLink from '@/components/societies/ContactAdminsLink';
+import { societyContact } from '@/lib/adminObligations';
+import { lastActivity, memberCounts } from '@/lib/societyActivity';
 import { getSocietyAccess } from '@/lib/societies';
 import { notFound, redirect } from 'next/navigation';
 import type { Metadata } from 'next';
@@ -185,7 +190,14 @@ export default async function ScotparlPage({
     const access = await getSocietyAccess(session, activeSociety.id);
     if (!access?.canSeeTeaser) notFound();
     const { hero_text, hero_image, description } = activeSociety;
-    const hasAside = !!(hero_image || description);
+    const news = !access.canEnter && !access.disabled.includes('news')
+      ? await latestNews(activeSociety.id, activeSociety.name).catch(() => null) : null;
+    const hasAside = !!(hero_image || news);
+    const [members, active] = access.canEnter ? [null, null]
+      : await Promise.all([memberCounts([activeSociety.id]), lastActivity([activeSociety.id])]);
+    const lastActive = active?.get(activeSociety.id);
+    const canContact = !access.canEnter && !!(await societyContact(activeSociety.id)).email;
+    const accountEmail = session && !access.canEnter ? (await pool.query('SELECT email FROM users WHERE id = $1', [session.sub])).rows[0]?.email ?? null : null;
     const visibilityLabel = activeSociety.visibility === 'public' ? 'Public society'
       : activeSociety.visibility === 'apply' ? 'Private society · members only' : 'Private society · by invitation';
 
@@ -193,17 +205,34 @@ export default async function ScotparlPage({
       return (
         <div className="space-y-8">
           <div>
-            <Link href="/scotparl" className="text-xs text-slate-500 hover:text-slate-300 transition-colors">← All societies</Link>
+            <Link href="/#public-societies" className="text-xs text-slate-500 hover:text-slate-300 transition-colors">← All societies</Link>
             <h1 className="text-3xl sm:text-4xl font-bold text-slate-100 mt-2">{activeSociety.name}</h1>
             {hero_text && <p className="text-lg text-slate-300 mt-2 max-w-3xl leading-relaxed">{hero_text}</p>}
             <p className="text-slate-500 mt-2 text-xs uppercase tracking-wider font-semibold">{visibilityLabel}</p>
           </div>
           <div className={hasAside ? 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] items-start' : ''}>
+            <div className="space-y-4">
+            {description && (
+              <div className="rounded-2xl border border-slate-800 bg-dr-card p-5">
+                <p className="text-sm leading-relaxed text-slate-300 whitespace-pre-line">{description}</p>
+              </div>
+            )}
             <div className="rounded-2xl border border-slate-800 bg-dr-card p-6 space-y-4">
               <p className="text-sm text-slate-300">
                 This Society&apos;s discussions, events, projects, documents and debates are open to its members. Ask to join and a Society Admin will review your request.
               </p>
-              <JoinSocietyButton societyId={activeSociety.id} loggedIn={!!session} pending={access.pendingRequest} />
+              <div className="flex flex-wrap items-center gap-3">
+                {members && (
+                  <dl className="flex flex-wrap gap-3 text-sm">
+                    <div className="rounded-xl border border-slate-800 bg-slate-900/40 px-3 py-1.5"><dt className="text-[11px] uppercase tracking-wider text-slate-500">Members</dt><dd className="mt-0.5 text-slate-200">{members.get(activeSociety.id) ?? 0}</dd></div>
+                    <div className="rounded-xl border border-slate-800 bg-slate-900/40 px-3 py-1.5"><dt className="text-[11px] uppercase tracking-wider text-slate-500">Most recent activity</dt>
+                      <dd className="mt-0.5 text-slate-200">{lastActive ? new Date(lastActive).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/London' }) : 'None yet'}</dd></div>
+                  </dl>
+                )}
+                <JoinSocietyButton societyId={activeSociety.id} loggedIn={!!session} pending={access.pendingRequest} />
+              </div>
+              {canContact && <ContactAdminsLink societyId={activeSociety.id} societyName={activeSociety.name} loggedIn={!!session} accountEmail={accountEmail} />}
+            </div>
             </div>
             {hasAside && (
               <aside className="space-y-4 order-first lg:order-none">
@@ -211,11 +240,7 @@ export default async function ScotparlPage({
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={hero_image} alt={activeSociety.name} className="w-full max-h-[28rem] rounded-2xl border border-slate-800 object-cover" />
                 )}
-                {description && (
-                  <div className="rounded-2xl border border-slate-800 bg-dr-card p-5">
-                    <p className="text-sm leading-relaxed text-slate-300 whitespace-pre-line">{description}</p>
-                  </div>
-                )}
+                {news && <NewsHeadlines news={news} locked={{ loggedIn: !!session, here: `/scotparl?society=${activeSociety.id}` }} />}
               </aside>
             )}
           </div>

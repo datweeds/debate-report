@@ -6,6 +6,8 @@ import { moderatedSocietyIds } from '@/lib/roles';
 import { openDeep } from '@/lib/societyCrypto';
 import { sealNewDebate } from '@/lib/debateCrypto';
 import { lockSafe } from '@/lib/lockSafe';
+import { SUBJECT_KEYS } from '@/components/chamber/constants';
+import { readTopics } from '@/lib/societyTopics';
 
 
 export async function GET() {
@@ -15,8 +17,8 @@ export async function GET() {
   // Manage Debates: only debates in Societies this user moderates
   const mine = await moderatedSocietyIds(session.sub);
   const { rows } = await pool.query(
-    `SELECT s.id, s.stat_title, s.stat_description, s.subject_area,
-            s.debate_visibility, s.image_path, s.created_at,
+    `SELECT s.id, s.stat_title, s.stat_description, s.subject_area, s.topics,
+            s.debate_visibility, s.visitor_visible, s.image_path, s.created_at,
             s.stat_status, s.resolution_decision,
             s.vote_total_for, s.vote_total_against,
             s.created_by, s.customer_id,
@@ -41,16 +43,15 @@ export async function GET() {
   return NextResponse.json(rows.map(r => ({ ...r, can_set_visibility: true })));
 }
 
-const VALID_SUBJECTS = new Set([
-  'culture', 'economics', 'education', 'environment', 'future',
-  'health', 'history', 'law', 'media', 'philosophy', 'politics', 'science',
-]);
+const VALID_SUBJECTS = new Set(SUBJECT_KEYS);
 
 async function handlePOST(req: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
 
-  const { title, description, subjectArea, societyId } = await req.json();
+  const { title, description, subjectArea, topics, societyId } = await req.json();
+  // Up to three topics (the first is the main one); older clients send one subjectArea
+  const chosen = readTopics(topics) ?? (typeof subjectArea === 'string' ? [subjectArea] : []);
 
   // New debates go into a Society this user moderates: the one chosen, else the current one
   const mine = await moderatedSocietyIds(session.sub);
@@ -69,16 +70,16 @@ async function handlePOST(req: NextRequest) {
   if (title.trim().length > 500 && !title.startsWith('sn1:')) {
     return NextResponse.json({ error: 'Title must be 500 characters or fewer' }, { status: 400 });
   }
-  if (!subjectArea || !VALID_SUBJECTS.has(subjectArea)) {
+  if (!chosen.length || !chosen.every(t => VALID_SUBJECTS.has(t))) {
     return NextResponse.json({ error: 'Please select a valid topic' }, { status: 400 });
   }
 
   const { rows } = await pool.query(
     `INSERT INTO statements
-       (stat_type, stat_title, stat_description, subject_area, created_by, customer_id)
-     VALUES ('resolution', $1, $2, $3, $4, $5)
+       (stat_type, stat_title, stat_description, subject_area, topics, created_by, customer_id)
+     VALUES ('resolution', $1, $2, $3, $6::text[], $4, $5)
      RETURNING id`,
-    [await sealNewDebate(customerId, title.trim()), await sealNewDebate(customerId, description?.trim() || null), subjectArea, session.sub, customerId]
+    [await sealNewDebate(customerId, title.trim()), await sealNewDebate(customerId, description?.trim() || null), chosen[0], session.sub, customerId, chosen]
   );
 
   // New debates start open to all (Public), so every member can be told

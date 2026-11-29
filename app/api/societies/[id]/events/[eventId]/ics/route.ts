@@ -15,7 +15,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   const { rows: [e] } = await pool.query(
     `SELECT e.id, e.title, e.description, e.location, e.starts_at, e.ends_at, e.all_day, c.name AS society
      FROM society_events e JOIN customers c ON c.id = e.customer_id
-     WHERE e.id = $1 AND e.customer_id = $2 AND e.deleted_at IS NULL`,
+     WHERE e.id = $1 AND e.customer_id = $2 AND e.deleted_at IS NULL${a.publicOnly ? ' AND e.is_public' : ''}`,
     [eventId, a.societyId],
   );
   if (!e) return NextResponse.json({ error: 'Not found' }, { status: 404 });

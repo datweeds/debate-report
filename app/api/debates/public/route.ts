@@ -16,7 +16,7 @@ export async function GET() {
   const isSysAdmin = !!session?.isSysAdmin;
 
   const { rows } = await pool.query(
-    `SELECT s.id, s.stat_title, s.subject_area, s.customer_id, s.debate_visibility,
+    `SELECT s.id, s.stat_title, s.subject_area, s.topics, s.customer_id, s.debate_visibility,
             s.vote_for, s.vote_against,
             c.name AS society_name, ss.item_id AS sealed_id,
             COUNT(DISTINCT ch.id)::int AS child_count,

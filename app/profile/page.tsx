@@ -40,6 +40,7 @@ interface Profile {
   user_bio: string | null;
   bio_public: boolean;
   email: string | null;
+  email_verified_at?: string | null;
   newsletter: boolean;
   user_tier: string;
   passkeys: Passkey[];
@@ -48,7 +49,7 @@ interface Profile {
 function AreaSection() {
   const idx = useAreaIndex();
   if (!idx?.adult) return null;
-  return <Section title="My area"><MyAreaCard /></Section>;
+  return <Section title="My areas"><MyAreaCard /></Section>;
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -418,7 +419,7 @@ export default function ProfilePage() {
           <form onSubmit={saveAccount} className="space-y-4">
             <div>
               <label className="block text-xs font-medium text-slate-400 mb-1">
-                Email <span className="text-slate-600">(optional — newsletter only)</span>
+                Email <span className="text-slate-600">(optional)</span>
               </label>
               <input
                 type="email"
@@ -429,6 +430,10 @@ export default function ProfilePage() {
                 className="w-full rounded-lg border border-slate-700 bg-dr-surface px-3 py-2.5 text-sm text-slate-100 placeholder-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               />
             </div>
+            <p className="-mt-2 text-[11px] text-slate-500">
+              Needed for the newsletter. If you run Societies, the new.vote team reaches you here about reports or safety, unless a Society has its own contact email (Manage society).
+            </p>
+            <EmailStatus email={profile?.email ?? null} verified={!!profile?.email_verified_at} />
             <Toggle
               checked={newsletter}
               onChange={setNewsletter}
@@ -547,5 +552,24 @@ export default function ProfilePage() {
 
       </div>
     </div>
+  );
+}
+
+// Whether the saved email is confirmed, and sending the link again
+function EmailStatus({ email, verified }: { email: string | null; verified: boolean }) {
+  const [msg, setMsg] = useState('');
+  if (!email) return null;
+  if (verified) return <p className="-mt-2 text-[11px] text-emerald-400">✓ {email} is confirmed</p>;
+  async function resend() {
+    setMsg('');
+    const r = await fetch('/api/profile/verify-email', { method: 'POST' });
+    const d = await r.json().catch(() => ({}));
+    setMsg(r.ok ? 'Sent: check your inbox (and spam folder).' : d.error ?? 'Couldn’t send');
+  }
+  return (
+    <p className="-mt-2 text-[11px] text-amber-300">
+      {email} isn&apos;t confirmed yet: we emailed you a link. <button type="button" onClick={resend} className="text-blue-400 underline hover:text-blue-300">Send it again</button>
+      {msg && <span className="ml-2 text-slate-400">{msg}</span>}
+    </p>
   );
 }

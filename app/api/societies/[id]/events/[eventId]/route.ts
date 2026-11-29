@@ -27,6 +27,8 @@ async function handlePATCH(req: NextRequest, { params }: Params) {
   const e = readEvent(body, sealed ? v => sealedFor(sealed, v, 30000) : undefined);
   if (!e.ok) return NextResponse.json({ error: e.error }, { status: 400 });
   const { rows: [old] } = await pool.query('SELECT series_id, starts_at, all_day FROM society_events WHERE id = $1', [eventId]);
+  // Public (anyone may see it, signed in or not): public Societies, unsealed calendars. Unsent: unchanged.
+  const isPublic = typeof body.isPublic === 'boolean' ? body.isPublic && a.societyPublic && !sealed : null;
   if (old.series_id && (body.scope === 'following' || body.scope === 'all')) {
     if (e.allDay !== old.all_day) return NextResponse.json({ error: 'Change “all day” for one event at a time' }, { status: 400 });
     const shift = (e.startsAt.getTime() - new Date(old.starts_at).getTime()) / 1000;
@@ -36,16 +38,17 @@ async function handlePATCH(req: NextRequest, { params }: Params) {
       `UPDATE society_events SET title = $1, description = $2, location = $3, response_visibility = $4,
               starts_at = starts_at + make_interval(secs => $5),
               ends_at = CASE WHEN $6::float8 IS NULL THEN NULL ELSE starts_at + make_interval(secs => $5) + make_interval(secs => $6::float8) END,
-              updated_at = now()
+              is_public = COALESCE($11::boolean, is_public), updated_at = now()
        WHERE series_id = $7 AND customer_id = $8 AND deleted_at IS NULL AND ($9 = 'all' OR starts_at >= $10)`,
       [await sealText(a.societyId, e.title), await sealText(a.societyId, e.description), await sealText(a.societyId, e.location), e.responseVisibility,
-       shift, length, old.series_id, a.societyId, body.scope, old.starts_at]);
+       shift, length, old.series_id, a.societyId, body.scope, old.starts_at, isPublic]);
     return NextResponse.json({ ok: true });
   }
   await pool.query(
-    `UPDATE society_events SET title = $1, description = $2, location = $3, starts_at = $4, ends_at = $5, all_day = $6, response_visibility = $8, updated_at = now()
+    `UPDATE society_events SET title = $1, description = $2, location = $3, starts_at = $4, ends_at = $5, all_day = $6, response_visibility = $8,
+            is_public = COALESCE($9::boolean, is_public), updated_at = now()
      WHERE id = $7`,
-    [await sealText(a.societyId, e.title), await sealText(a.societyId, e.description), await sealText(a.societyId, e.location), e.startsAt, e.endsAt, e.allDay, eventId, e.responseVisibility],
+    [await sealText(a.societyId, e.title), await sealText(a.societyId, e.description), await sealText(a.societyId, e.location), e.startsAt, e.endsAt, e.allDay, eventId, e.responseVisibility, isPublic],
   );
   return NextResponse.json({ ok: true });
 }

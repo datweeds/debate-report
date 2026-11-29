@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { makeShareCopy } from '@/lib/sealed/shareLink';
 import { refUrl, REF_NAME } from '@/lib/refs';
+import CloseButton from '@/components/ui/CloseButton';
 
 type Share = {
   id: string; mode: 'public' | 'private'; created_at: string; expires_at: string | null;
@@ -93,7 +94,7 @@ export default function ShareDialog({ base, society, doc, outside, plainBytes, o
       <div className="w-full max-w-lg space-y-4 rounded-2xl border border-slate-700 bg-dr-card p-5" onClick={e => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <h2 className="min-w-0 text-base font-semibold text-slate-100 break-words">Share “{doc.title}”</h2>
-          <button onClick={onClose} className="text-slate-500 hover:text-slate-300" aria-label="Close">✕</button>
+          <CloseButton onClick={onClose} />
         </div>
         {/* Inside new.vote */}
         <div className="space-y-2 rounded-xl border border-slate-800 p-3">

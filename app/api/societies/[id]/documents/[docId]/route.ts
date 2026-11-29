@@ -29,7 +29,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   const count = req.nextUrl.searchParams.get('edit') === '1' ? 0 : 1;
   const { rows: [d] } = await pool.query(
     `UPDATE documents SET open_count = open_count + $3
-     WHERE id = $1 AND customer_id = $2 AND kind = 'note' AND deleted_at IS NULL
+     WHERE id = $1 AND customer_id = $2 AND kind = 'note' AND deleted_at IS NULL${a.publicOnly ? " AND is_public AND protection IS DISTINCT FROM 'sealed'" : ''}
      RETURNING id, kind, title, body, folder_id, protection, uploaded_by, created_at, updated_at`,
     [docId, a.societyId, count]);
   if (!d) return NextResponse.json({ error: 'Not found' }, { status: 404 });
@@ -40,7 +40,8 @@ export async function GET(req: NextRequest, { params }: Params) {
   return res;
 }
 
-// PATCH { title?, description?, body? (notes), folderId? } — the uploader or a moderator.
+// PATCH { title?, description?, body? (notes), folderId?, isPublic? } — the uploader or a moderator.
+// isPublic (Society Admins, public Societies, not sealed): anyone may see it, signed in or not.
 async function handlePATCH(req: NextRequest, { params }: Params) {
   const { id, docId } = await params;
   const a = await societyContentAccess(req, id);
@@ -51,6 +52,12 @@ async function handlePATCH(req: NextRequest, { params }: Params) {
   const body = await req.json().catch(() => ({}));
   const sets: string[] = []; const vals: unknown[] = [];
   const set = (c: string, v: unknown) => { vals.push(v); sets.push(`${c} = $${vals.length}`); };
+  if (typeof body.isPublic === 'boolean') {
+    if (!a.canModerate) return NextResponse.json({ error: 'Only a Society Admin can make a document Public' }, { status: 403 });
+    if (body.isPublic && !a.societyPublic) return NextResponse.json({ error: 'Only a public Society’s documents can be made Public' }, { status: 400 });
+    if (body.isPublic && doc.protection === 'sealed') return NextResponse.json({ error: 'A sealed document can’t be made Public' }, { status: 400 });
+    set('is_public', body.isPublic);
+  }
   // A sealed document's details arrive sealed; others must be plain
   const root = doc.protection === 'sealed' ? await sealRootOf(a.societyId, doc.folder_id) : null;
   const ok = (v: unknown) => root ? sealedFor(root, v, 30000) : !(typeof v === 'string' && v.startsWith('sn1:'));

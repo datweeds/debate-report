@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import pool from '@/lib/db';
 import { getSession } from '@/lib/auth';
 import { aiComplete, AiUnavailable } from '@/lib/ai/gateway';
+import { isSocietyModerator } from '@/lib/roles';
 import { getDebateAccess, statementAccess } from '@/lib/debateAccess';
 import { openDeep } from '@/lib/societyCrypto';
 import { AI_OFF, debateE2E, openDebateJson, sealDebateJson } from '@/lib/debateCrypto';
@@ -163,6 +164,8 @@ Rules:
     // The Society's chosen AI (new.vote's, its own, or none)
     const { text } = await aiComplete({
       task: 'debate.argue', tier: 'standard', societyId: stmt.customer_id ?? null,
+      // On Team and Network plans; a Sys Admin may use it in any Society they run
+      planExempt: !!session.isSysAdmin && await isSocietyModerator(session, stmt.customer_id ?? null),
       system: 'You are an expert debate analyst. Reply with JSON only.', user: prompt, maxTokens: 8000,
     });
     // Extract JSON object — strip any markdown fences and leading/trailing text

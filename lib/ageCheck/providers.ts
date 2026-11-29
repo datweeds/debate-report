@@ -42,5 +42,46 @@ const test: FaceProvider = {
   },
 };
 
-export const PROVIDERS: FaceProvider[] = [test];
+// k-ID (k-id.com) facial age estimation. Set the product to ON-DEVICE estimation in
+// k-ID's Compliance Studio (Assurance and Verification): the image then never leaves the
+// member's device. The check runs in k-ID's own page, embedded on ours (not through our
+// relay); we send it no name, email or account id. The result is fetched from k-ID's
+// server with our secret key, so a tampered browser can't fake a pass.
+//   .env.local: KID_API_KEY=…   KID_ENV=test|live (default test)
+//               KID_JURISDICTION=GB (default)   KID_CRITERIA={"ageCategory":"ADULT"} (default)
+const kidBase = () => process.env.KID_ENV === 'live' ? 'https://game-api.k-id.com/api/v1' : 'https://game-api.test.k-id.com/api/v1';
+const kidHeaders = () => ({ Authorization: `Bearer ${process.env.KID_API_KEY}`, 'Content-Type': 'application/json' });
+const kid: FaceProvider = {
+  id: 'kid',
+  label: 'k-ID (face check on the device)',
+  ready: () => !!process.env.KID_API_KEY,
+  start: async () => {
+    let criteria: unknown = { ageCategory: 'ADULT' };
+    try { if (process.env.KID_CRITERIA) criteria = JSON.parse(process.env.KID_CRITERIA); } catch { /* keep the default */ }
+    const r = await fetch(`${kidBase()}/age-verification/perform-facial-age-estimation`, {
+      method: 'POST', headers: kidHeaders(), signal: AbortSignal.timeout(15000),
+      // No subject: k-ID gets no name, email or account id from us
+      body: JSON.stringify({ jurisdiction: process.env.KID_JURISDICTION ?? 'GB', criteria, options: { locale: 'en-GB' } }),
+    });
+    if (!r.ok) throw new Error(`k-ID start failed: ${r.status}`);
+    const d = await r.json() as { id: string; url: string };
+    if (!d?.id || !/^https:\/\/[a-z0-9.-]+\.k-id\.com\//.test(d.url ?? '')) throw new Error('k-ID returned an unexpected page');
+    return { ref: d.id, client: { kind: 'iframe', url: d.url, origin: '.k-id.com', doneEvent: 'Verification.Result' } };
+  },
+  result: async (session) => {
+    // Authoritative: k-ID's server, with our key (the page's own message is only a hint)
+    const r = await fetch(`${kidBase()}/age-verification/get-status?id=${encodeURIComponent(session.ref)}`, { headers: kidHeaders(), signal: AbortSignal.timeout(15000) });
+    if (!r.ok) throw new Error(`k-ID status failed: ${r.status}`);
+    const d = await r.json() as { id: string; status: string; method?: string; provider?: string; ageCategory?: string; age?: { low?: number; high?: number }; failureReason?: string };
+    if (d.id !== session.ref) throw new Error('k-ID answered for another check');
+    if (d.status === 'PENDING' || d.status === 'IN_PROGRESS') throw new Error('The check isn’t finished yet');
+    if (d.failureReason === 'fraudulent-activity-detected') return { estimatedAge: 0, live: false };
+    // The low end of the estimated range, so the estimate never flatters
+    const low = typeof d.age?.low === 'number' ? d.age.low : d.status === 'PASS' && d.ageCategory === 'adult' ? 18 : 0;
+    console.log(`[age-check] k-ID ${d.status} method=${d.method} provider=${d.provider} category=${d.ageCategory} low=${low}`);
+    return { estimatedAge: low, live: true };
+  },
+};
+
+export const PROVIDERS: FaceProvider[] = [kid, test];
 export const providerById = (id: string) => PROVIDERS.find(p => p.id === id) ?? null;

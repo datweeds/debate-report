@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Chip, inputCls, Modal, RichField, send, TASK_STATUS, taskNo, type Person, type QuickTask, type Swatch } from './shared';
+import CloseButton from '@/components/ui/CloseButton';
 
 type Sharing = 'me' | 'all' | 'some';
 
@@ -67,7 +68,7 @@ export default function TaskEditor({ society, me, task, priorities, categories, 
       <form onSubmit={save} className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-base font-semibold text-slate-100">{task ? <><span className="mr-2 font-mono text-sm text-slate-500">{taskNo(task.number)}</span>Edit task</> : 'New task'}</h3>
-          <button type="button" onClick={cancel} aria-label="Close" className="rounded-lg px-2 py-1 text-lg leading-none text-slate-400 hover:bg-slate-700/50 hover:text-white">×</button>
+          <CloseButton onClick={cancel} />
         </div>
         <input value={f.name} onChange={e => set('name', e.target.value)} maxLength={300} placeholder="Title" aria-label="Title" className={inputCls} autoFocus={!task} />
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">

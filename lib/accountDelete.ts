@@ -20,7 +20,7 @@ export const accountSentenceMatches = (v: unknown) =>
 const UNLINKED: [string, string][] = [
   ['customer_members', 'user_id'], ['customer_roles', 'user_id'], ['debate_join_requests', 'user_id'], ['debate_members', 'user_id'],
   ['nsp_principle_favs', 'user_id'], ['nsp_review_requests', 'user_id'], ['proposal_favs', 'user_id'], ['sp_bill_favs', 'user_id'],
-  ['topic_owners', 'user_id'], ['society_join_requests', 'user_id'],
+  ['topic_owners', 'user_id'], ['society_join_requests', 'user_id'], ['project_task_reminders', 'user_id'],
 ];
 // Rows found by email address
 const BY_EMAIL: [string, string][] = [['debate_invitations', 'invitee_email'], ['blog_subscribers', 'email']];

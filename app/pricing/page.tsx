@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { NvMark } from '@/components/NvMark';
 import PricingActions from '@/components/pricing/PricingActions';
 import { PLANS, enforcementOn, formatBytes, plansOnSale, type PlanKey } from '@/lib/plans';
 
@@ -20,7 +21,7 @@ const TAGLINE: Record<PlanKey, string> = {
 };
 const HIGHLIGHTS: Record<PlanKey, string[]> = {
   free: ['Up to 3 Societies, free', 'Unlimited members', '500 MB of storage, shared', 'Video calls up to 30 minutes, 10 people', 'Live AI quality checks on debates', 'Everything in “On every plan” below'],
-  society: ['Everything in Pod', 'Up to 10 Societies', '5 GB of storage, shared', 'Video calls up to 90 minutes, 25 people', 'Debate Quality Reports and the AI helper', 'Voting codes for people without an account', 'Repeating events'],
+  society: ['Everything in Pod', 'Up to 10 Societies', '5 GB of storage, shared', 'Video calls up to 90 minutes, 25 people', 'Debate Quality Reports, the AI debate helper and the AI Project Planner', 'Voting codes for people without an account', 'Repeating events'],
   society_plus: ['Everything in Team', 'Up to 25 Societies', '15 GB of storage, shared', 'Video calls of any length, 50 people', 'Three times the AI allowance', 'Formal ballots for AGMs and elections, with a certified result', 'Email support within 2 working days'],
 };
 
@@ -33,7 +34,7 @@ const ROWS: [string, (k: PlanKey) => string][] = [
   ['Largest file', k => formatBytes(PLANS[k].limits.maxFileBytes)],
   ['Video calls (Meet)', k => { const l = PLANS[k].limits; return `${l.meetMinutes ? `${l.meetMinutes} min` : 'Any length'}, ${l.meetParticipants} people`; }],
   ['Live AI quality checks, shared', k => `About ${(Math.round(PLANS[k].limits.aiUsdMonth / 0.0009 / 50) * 50).toLocaleString('en-GB')} a month`],
-  ['Debate Quality Reports and AI helper', k => (PLANS[k].limits.aiStandard ? `About ${Math.round(PLANS[k].limits.aiUsdMonth / 0.12)} a month` : no)],
+  ['Quality Reports, AI debate helper, AI Project Planner', k => (PLANS[k].limits.aiStandard ? `About ${Math.round(PLANS[k].limits.aiUsdMonth / 0.12)} a month` : no)],
   ['Your own AI provider', () => 'Unlimited'],
   ['Voting codes for people without an account', k => (PLANS[k].limits.votingCodes ? yes : no)],
   ['Repeating events', k => (PLANS[k].limits.recurringEvents ? yes : no)],
@@ -49,7 +50,7 @@ const SELF: Record<string, string> = {
   'Largest file': 'You decide',
   'Video calls (Meet)': 'Your server',
   'Live AI quality checks, shared': 'Your AI, or our AI add-on',
-  'Debate Quality Reports and AI helper': 'Your AI, or our AI add-on',
+  'Quality Reports, AI debate helper, AI Project Planner': 'Your AI, or our AI add-on',
   'Your own AI provider': 'Unlimited',
   'Voting codes for people without an account': '✓',
   'Repeating events': '✓',
@@ -58,7 +59,7 @@ const SELF: Record<string, string> = {
 };
 
 const ADDONS = [
-  ['AI', 'Quality checks, Debate Quality Reports and the AI helper on new.vote’s AI, for servers without an AI account of their own. Pay for what you use, with a cap you set.'],
+  ['AI', 'Quality checks, Debate Quality Reports, the AI debate helper and the AI Project Planner on new.vote’s AI, for servers without an AI account of their own. Pay for what you use, with a cap you set.'],
   ['News', 'Your Societies’ News, gathered from many sources and summarised, delivered to your server: no news pipeline to run.'],
   ['Safety scanning', 'The same image and text scanning as new.vote, for new posts and uploads, with alerts to your Society Admins: help with your Online Safety Act duties.'],
   ['Age assurance', 'Age checks for your server without a contract of your own: wallet proofs checked against an up-to-date list of trusted issuers, and a certified face check that runs on members’ own devices, with our updated age-signal rules.'],
@@ -79,7 +80,7 @@ const EVERY_PLAN = [
   'News for your Society’s topics',
   'Analytics, and a full export of everything, any time',
   'Safety built in: image and text scanning, reporting, appeals',
-  'Child safety: 16+ sign-up, protections for 16 and 17-year-olds, no private messages, age concerns with outcomes, and age checks for local Societies at no cost to you',
+  'Child safety: 16+ sign-up, protections for 16 and 17-year-olds, no private messages, age concerns with outcomes, and (from 2027) age checks for local Societies at no cost to you',
 ];
 
 const TRUST = [
@@ -97,7 +98,7 @@ const FAQ = [
   ['When does billing start?', 'The day you choose a paid plan. You pay in advance, monthly or yearly, through Stripe, and the plan renews until you downgrade. If prices change, we tell you at least 30 days before your next payment. Taking a plan as a consumer? Cancel within 14 days of your first payment for a full refund. Details are in the Terms, section 9.'],
   ['What happens if we stop paying?', 'Your plan carries on for 30 days, then moves to Pod. If you run more than 3 Societies, you choose which stay active; the rest become read-only. Nothing is deleted: everything stays readable and exportable, and you can pick up a paid plan again at any time.'],
   ['What if I lose access to my account?', 'Sign in with your recovery code, or a passkey on another device. If you signed up with only a username and lose both your passkey and your recovery code, we can’t restore the account, so keep the code somewhere safe. Society Admins: add a second admin, so a Society never depends on one account.'],
-  ['Do we pay for child safety or age checks?', 'No. Every child safety protection is on every plan, Pod included, and age checks cost you and your members nothing. We pay for them, and they’re only used when needed, such as joining a local Society.'],
+  ['Do we pay for child safety or age checks?', 'No. Every child safety protection is on every plan, Pod included, and age checks, when they start in 2027, will cost you and your members nothing. We’ll pay for them, and they’ll only be used when needed, such as joining a local Society.'],
   ['Can we use our own AI?', 'Yes, on every plan. Connect your own AI provider in your Society’s settings and you pay it directly, with no limit from us.'],
   ['Discounts?', 'Pay yearly and get two months free. Charities, community groups and student societies: contact us for a discount.'],
   ['Can we run it ourselves?', 'From 2027, yes: on your own server, free, connected to new.vote. Your identity is yours, so no server can lock you out. Add AI, News, safety scanning, age checks, a safety review desk or backups from us if you want them. See “Run new.vote on your own server” below.'],
@@ -125,7 +126,9 @@ export default async function PricingPage() {
         <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
           {ORDER.map(k => (
             <div key={k} className={`card-dr flex flex-col p-6 ${k === 'society' ? 'border-emerald-500/40' : ''}`}>
-              <p className={`text-sm font-semibold uppercase tracking-widest ${k === 'free' ? 'text-blue-300' : k === 'society' ? 'text-emerald-300' : 'text-amber-300'}`}>{PLANS[k].name}</p>
+              <p className={`flex items-center gap-2 text-sm font-semibold uppercase tracking-widest ${k === 'free' ? 'text-blue-300' : k === 'society' ? 'text-emerald-300' : 'text-amber-300'}`}>
+                <NvMark className="h-4 w-auto" title="" />{PLANS[k].name}
+              </p>
               <p className="mt-2 text-4xl font-bold text-slate-100">
                 {PLANS[k].month ? <>£{PLANS[k].month}<span className="text-base font-medium text-slate-400"> / month</span></> : 'Free'}
               </p>
@@ -143,7 +146,7 @@ export default async function PricingPage() {
             </div>
           ))}
           <div className="card-dr flex flex-col border-dashed border-violet-500/40 p-6">
-            <p className="text-sm font-semibold uppercase tracking-widest text-violet-300">Your own server</p>
+            <p className="flex items-center gap-2 text-sm font-semibold uppercase tracking-widest text-violet-300"><NvMark className="h-4 w-auto" title="" />Your own server</p>
             <p className="mt-2 text-4xl font-bold text-slate-100">Free</p>
             <p className="mt-1 text-xs text-slate-500">add-ons from us as you need them</p>
             <p className="mt-3 inline-block self-start rounded-full border border-violet-500/40 bg-violet-500/10 px-2.5 py-0.5 text-xs font-semibold text-violet-200">Coming 2027</p>

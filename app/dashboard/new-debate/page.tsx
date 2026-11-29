@@ -5,24 +5,21 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
 import { societyDebateSealer } from '@/components/chamber/sealedDebate';
+import { SUBJECTS } from '@/components/chamber/constants';
+import StockImagePicker from '@/components/societies/StockImagePicker';
 
-const SUBJECT_AREAS = [
-  { value: 'culture',     label: 'Culture, Identity & Social Issues' },
-  { value: 'economics',   label: 'Economics & Markets' },
-  { value: 'education',   label: 'Education & Knowledge' },
-  { value: 'environment', label: 'Environment & Energy' },
-  { value: 'future',      label: 'Future & Existential Questions' },
-  { value: 'health',      label: 'Health, Medicine & Bioethics' },
-  { value: 'history',     label: 'History & Historical Interpretation' },
-  { value: 'law',         label: 'Law, Rights & Justice' },
-  { value: 'media',       label: 'Media, Information & Epistemology' },
-  { value: 'philosophy',  label: 'Philosophy, Ethics & Religion' },
-  { value: 'politics',    label: 'Politics, Policy & Governance' },
-  { value: 'science',     label: 'Science & Technology' },
-];
+const SUBJECT_AREAS = SUBJECTS.map(s => ({ value: s.key, label: s.label }));
 
 const TITLE_MAX = 500;
 const DESC_MAX  = 2000;
+
+// A picture chosen with "Find an image", as a file for the upload on save
+async function stockFile(id: number): Promise<File | string> {
+  const r = await fetch(`/api/stock-images/full/${id}`);
+  if (!r.ok) return (await r.json().catch(() => ({}))).error ?? 'Couldn’t fetch that picture';
+  const blob = await r.blob();
+  return new File([blob], `pixabay-${id}.${blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg'}`, { type: blob.type });
+}
 
 export default function NewDebatePage() {
   const { user, loading } = useAuth();
@@ -30,7 +27,7 @@ export default function NewDebatePage() {
 
   const [title,       setTitle]       = useState('');
   const [description, setDescription] = useState('');
-  const [subjectArea, setSubjectArea] = useState('');
+  const [topics,      setTopics]      = useState<string[]>([]);
   const [imageFile,   setImageFile]   = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [error,       setError]       = useState('');
@@ -86,7 +83,7 @@ export default function NewDebatePage() {
     setError('');
 
     if (!title.trim())      { setError('Resolution title is required'); return; }
-    if (!subjectArea)       { setError('Please select a topic'); return; }
+    if (!topics.length)     { setError('Please choose at least one topic'); return; }
     if (title.length > TITLE_MAX) { setError('Title is too long'); return; }
 
     setSubmitting(true);
@@ -96,7 +93,7 @@ export default function NewDebatePage() {
       const res = await fetch('/api/debates', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ title: seal(title.trim()), description: description.trim() ? seal(description.trim()) : undefined, subjectArea, societyId }),
+        body:    JSON.stringify({ title: seal(title.trim()), description: description.trim() ? seal(description.trim()) : undefined, subjectArea: topics[0], topics, societyId }),
       });
       const data = await res.json();
       if (!res.ok) { setError(data.error || 'Failed to create debate'); return; }
@@ -183,16 +180,17 @@ export default function NewDebatePage() {
           {/* Topic */}
           <div className="card-dr p-5">
             <label className="block text-xs font-semibold uppercase tracking-widest text-slate-500 mb-3">
-              Topic <span className="text-red-400">*</span>
+              Topics <span className="text-red-400">*</span> <span className="normal-case tracking-normal text-slate-600">(up to 3: the first is the main one)</span>
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {SUBJECT_AREAS.map(s => (
                 <button
                   key={s.value}
                   type="button"
-                  onClick={() => setSubjectArea(s.value)}
-                  className={`rounded-lg border px-3 py-2 text-xs font-medium text-left transition-colors ${
-                    subjectArea === s.value
+                  onClick={() => setTopics(ts => ts.includes(s.value) ? ts.filter(t => t !== s.value) : ts.length < 3 ? [...ts, s.value] : ts)}
+                  disabled={!topics.includes(s.value) && topics.length >= 3}
+                  className={`rounded-lg border px-3 py-2 text-xs font-medium text-left transition-colors disabled:opacity-40 ${
+                    topics.includes(s.value)
                       ? 'border-blue-500 bg-blue-500/10 text-blue-300'
                       : 'border-slate-700 text-slate-400 hover:border-slate-600 hover:text-slate-300'
                   }`}
@@ -262,6 +260,14 @@ export default function NewDebatePage() {
               onChange={onImageChange}
               className="hidden"
             />
+            <div className="mt-3">
+              <StockImagePicker creditNote="" initialText={`${title} ${description.replace(/<[^>]+>/g, ' ')}`} onPick={async h => {
+                const f = await stockFile(h.id);
+                if (typeof f === 'string') return f;
+                setImageFile(f); setImagePreview(URL.createObjectURL(f));
+                return null;
+              }} />
+            </div>
           </div>
 
           {error && (

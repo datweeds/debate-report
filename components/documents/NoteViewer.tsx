@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import RefHtml from '@/components/refs/RefHtml';
+import CloseButton from '@/components/ui/CloseButton';
 
 // A note opened to read. Escape or a click outside closes it.
 export default function NoteViewer({ title, html, byline, sealed, onClose, onEdit }: {
@@ -24,7 +25,7 @@ export default function NoteViewer({ title, html, byline, sealed, onClose, onEdi
             {byline && <p className="text-[11px] text-slate-500">{byline}</p>}
           </div>
           {onEdit && <button onClick={onEdit} className="rounded-lg border border-slate-600 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-blue-500/60 hover:bg-blue-500/10">Edit</button>}
-          <button onClick={onClose} aria-label="Close" className="rounded-lg px-2 py-1 text-lg leading-none text-slate-400 hover:bg-slate-700/50 hover:text-white">×</button>
+          <CloseButton onClick={onClose} />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
           <RefHtml html={html} empty="This note is empty." />

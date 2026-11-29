@@ -12,7 +12,7 @@ type Settings = Omit<PollSettings, 'status' | 'questions_revealed'>;
 
 const DEFAULTS: Settings = {
   close_mode: 'manual', closes_at: null, question_order: 'all_at_once', result_visibility: 'after_close',
-  ballot_mode: 'secret', allow_revote: true, is_quiz: false, allow_codes: false, members_may_vote: true,
+  ballot_mode: 'secret', allow_revote: true, is_quiz: false, allow_codes: false, members_may_vote: true, is_public: false,
   formal: false, quorum_pct: null, majority: 'simple',
 };
 
@@ -38,6 +38,9 @@ export default function PollEditor({ societyId, pollId }: { societyId: number; p
   const [dialog, setDialog] = useState<'setup' | 'unlock' | null>(null);
   const sp = useSealedPoll(societyId, pollId ?? null, !!sealedPayload);
   useEffect(() => { if (!pollId) societyMembers(`/api/societies/${societyId}`).then(m => setAllowSealed(m.allowSealed)); }, [societyId, pollId]);
+  // Public (anyone may see it, signed in or not): Society Admins of a public Society
+  const [canMarkPublic, setCanMarkPublic] = useState(false);
+  useEffect(() => { fetch(`/api/societies/${societyId}/polls`).then(r => r.ok ? r.json() : null).then(d => setCanMarkPublic(!!d?.canMarkPublic)); }, [societyId]);
 
   useEffect(() => {
     if (!pollId) return;
@@ -200,6 +203,11 @@ export default function PollEditor({ societyId, pollId }: { societyId: number; p
             {!sealed && <Check label="People without an account vote with one-use access codes" on={settings.allow_codes} set={v => setS({ allow_codes: v })} />}
           </div>
         </fieldset>
+        {canMarkPublic && !sealed && (
+          <div className="text-xs text-slate-300">
+            <Check label="Public: anyone can see this poll, including people who aren’t signed in (only members vote)" on={settings.is_public} set={v => setS({ is_public: v })} />
+          </div>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <Choice label="Who sees results" value={settings.result_visibility} set={v => setS({ result_visibility: v as Settings['result_visibility'] })} options={[
             ['live', 'Voters, as votes come in'], ['after_close', 'Voters, once it closes'], ['never', 'Only Society Admins']]} />

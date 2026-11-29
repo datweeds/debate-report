@@ -12,7 +12,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   if (!a || !/^[0-9a-f-]{36}$/i.test(docId)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   const { rows: [d] } = await pool.query(
     `UPDATE documents SET open_count = open_count + 1
-     WHERE id = $1 AND customer_id = $2 AND kind = 'link' AND deleted_at IS NULL RETURNING url`,
+     WHERE id = $1 AND customer_id = $2 AND kind = 'link' AND deleted_at IS NULL${a.publicOnly ? " AND is_public AND protection IS DISTINCT FROM 'sealed'" : ''} RETURNING url`,
     [docId, a.societyId],
   );
   if (!d) return NextResponse.json({ error: 'Not found' }, { status: 404 });

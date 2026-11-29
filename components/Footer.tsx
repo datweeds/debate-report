@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { NvLogo } from './NvLogo';
+import { NvMark } from './NvMark';
 import { useAuth } from './AuthProvider';
 import { COMPANY } from '@/lib/company';
 
@@ -41,8 +41,8 @@ export default function Footer() {
 
             {/* Brand */}
             <div className="col-span-2 sm:col-span-3 lg:col-span-1 max-w-xs">
-              <Link href="/" className="flex items-center gap-2 mb-4">
-                <NvLogo className="w-8 h-8" />
+              <Link href="/" className="mb-4 flex items-center gap-3" aria-label="new.vote home">
+                <NvMark className="h-9 w-auto" />
                 <span className="font-bold text-slate-100 text-base">
                   new<span className="text-blue-400">.vote</span>
                 </span>

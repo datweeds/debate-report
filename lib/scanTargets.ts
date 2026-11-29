@@ -54,7 +54,7 @@ export const SCAN_TARGETS: ScanTarget[] = [
     type: `document_${c}`, label: c === 'body' ? 'Note text' : `Document ${c}`, table: 'documents', column: c, idColumn: 'id',
     from: 'documents t', where: 't.deleted_at IS NULL',
     society: 't.customer_id', author: 't.uploaded_by',
-    href: `'/society/' || t.customer_id || '/documents' || COALESCE('?folder=' || t.folder_id, '')`,
+    href: `'/society/' || t.customer_id || '/documents?' || COALESCE('folder=' || t.folder_id || '&', '') || CASE WHEN t.kind = 'note' THEN 'note=' ELSE 'doc=' END || t.id`,
   })),
   {
     type: 'folder_name', label: 'Document folder name', table: 'document_folders', column: 'name', idColumn: 'id',
@@ -72,7 +72,7 @@ export const SCAN_TARGETS: ScanTarget[] = [
   ...(['title', 'description', 'location'] as const).map(c => ({
     type: `event_${c}`, label: `Event ${c}`, table: 'society_events', column: c, idColumn: 'id',
     from: 'society_events t', where: 't.deleted_at IS NULL',
-    society: 't.customer_id', author: 't.created_by', href: society('t.customer_id', '/events'),
+    society: 't.customer_id', author: 't.created_by', href: society('t.customer_id', `/events?event=' || t.id || '`),
   })),
   ...(['title', 'body', 'grounding'] as const).map(c => ({
     type: `principle_${c}`, label: `Principle ${c === 'grounding' ? 'reasoning' : c}`, table: 'society_principles', column: c, idColumn: 'id',

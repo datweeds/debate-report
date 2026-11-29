@@ -73,8 +73,7 @@ export default async function BlogPage() {
               <Link
                 key={post.slug}
                 href={`/blog/${post.slug}`}
-                className={`group card-dr p-6 transition-all ${i === 0 ? 'sm:col-span-2' : ''}`}
-                style={{ backgroundColor: '#1a2438', borderColor: 'rgba(59,130,246,0.28)' }}
+                className={`group card-dr dr-post p-6 transition-all ${i === 0 ? 'sm:col-span-2' : ''}`}
               >
                 {post.image && i === 0 && (
                   // eslint-disable-next-line @next/next/no-img-element

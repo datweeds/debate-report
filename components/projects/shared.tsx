@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import CloseButton from '@/components/ui/CloseButton';
 
 // Shared bits for the Projects screens.
 
@@ -116,14 +117,14 @@ export function ProgressBar({ done, total }: { done: number; total: number }) {
 // A bottom sheet on phones, a centred dialog elsewhere.
 // A pop-up for project forms. Only its ✕ button closes it: a stray click
 // outside mustn't throw away what someone is typing.
-export function Sheet({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
+export function Sheet({ title, children, onClose, wide }: { title: string; children: React.ReactNode; onClose: () => void; wide?: boolean }) {
   return (
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm sm:p-4">
       <div role="dialog" aria-modal="true" aria-label={title}
-        className="max-h-[92vh] w-full overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-slate-700 bg-dr-card p-5 sm:max-w-xl shadow-2xl">
+        className={`max-h-[92vh] w-full overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-slate-700 bg-dr-card p-5 ${wide ? 'sm:max-w-4xl' : 'sm:max-w-xl'} shadow-2xl`}>
         <div className="mb-3 flex items-center justify-between gap-3">
           <h3 className="text-lg font-semibold text-slate-100">{title}</h3>
-          <button onClick={onClose} aria-label="Close" className="rounded-lg p-1 text-slate-500 hover:bg-slate-800 hover:text-slate-200">✕</button>
+          <CloseButton onClick={onClose} />
         </div>
         {children}
       </div>
@@ -140,6 +141,19 @@ export function registerSealer(base: string, s: Sealer | null) { if (s) sealers.
 const sealerFor = (url: string) => [...sealers.entries()].find(([b]) => url === b || url.startsWith(`${b}/`))?.[1];
 /** Open text from a sealed project (unchanged elsewhere; null if it can't be opened). */
 export const openFor = (url: string, v: string | null | undefined) => { const s = sealerFor(url); return s ? s.open(v) : v ?? null; };
+
+// A project's baseline: each task's dates when it was saved
+export type Baseline = { saved_at: string; saved_by: string | null; end_date: string | null; tasks: Record<string, { s: string | null; e: string | null; d: string | null }> };
+const dayNo = (d: string) => Math.round(Date.parse(`${d}T00:00:00Z`) / 86400000);
+/** How many days later (or, negative, sooner) a task now ends than in the baseline; null if it can't be compared. */
+export function slip(b: Baseline | null | undefined, t: { id: string; start_date: string | null; end_date: string | null; due_date: string | null }): number | null | 'new' {
+  if (!b) return null;
+  const was = b.tasks[t.id];
+  if (!was) return 'new';
+  const then = was.e ?? was.d ?? was.s, now = t.end_date ?? t.due_date ?? t.start_date;
+  return then && now ? dayNo(now) - dayNo(then) : null;
+}
+export const slipText = (n: number) => n === 0 ? 'on baseline' : `${n > 0 ? '+' : '−'}${Math.abs(n)} day${Math.abs(n) === 1 ? '' : 's'}`;
 
 export async function send(url: string, method: string, body?: unknown): Promise<string | null> {
   const sealer = sealerFor(url);

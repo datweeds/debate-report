@@ -1,24 +1,27 @@
-export const SUBJECT_LABELS: Record<string, string> = {
-  culture: 'Culture', economics: 'Economics', education: 'Education',
-  environment: 'Environment & Energy', future: 'Future', health: 'Health',
-  history: 'History', law: 'Law', media: 'Media',
-  philosophy: 'Philosophy', politics: 'Politics', science: 'Science',
-};
+// The topics, for debates and Societies: the one list (keys are stored in
+// statements.subject_area, an enum, and customers.topics). 'future' was folded
+// into Science & Technology; it stays in the enum but is no longer offered.
+export const SUBJECTS = [
+  { key: 'politics',    label: 'Politics & Government', emoji: '🏛️', colour: 'bg-blue-500/15 text-blue-300 border-blue-500/30' },
+  { key: 'law',         label: 'Law & Rights',          emoji: '⚖️', colour: 'bg-slate-500/15 text-slate-300 border-slate-500/30' },
+  { key: 'economics',   label: 'Economy & Work',        emoji: '📈', colour: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
+  { key: 'social',      label: 'Social Issues',         emoji: '🤝', colour: 'bg-orange-500/15 text-orange-300 border-orange-500/30' },
+  { key: 'community',   label: 'Community & Local',     emoji: '🏘️', colour: 'bg-lime-500/15 text-lime-300 border-lime-500/30' },
+  { key: 'environment', label: 'Environment & Energy',  emoji: '🌍', colour: 'bg-green-500/15 text-green-300 border-green-500/30' },
+  { key: 'health',      label: 'Health & Care',         emoji: '🏥', colour: 'bg-rose-500/15 text-rose-300 border-rose-500/30' },
+  { key: 'education',   label: 'Education',             emoji: '📚', colour: 'bg-sky-500/15 text-sky-300 border-sky-500/30' },
+  { key: 'science',     label: 'Science & Technology',  emoji: '🔬', colour: 'bg-teal-500/15 text-teal-300 border-teal-500/30' },
+  { key: 'culture',     label: 'Arts & Culture',        emoji: '🎭', colour: 'bg-pink-500/15 text-pink-300 border-pink-500/30' },
+  { key: 'media',       label: 'Media',                 emoji: '📡', colour: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30' },
+  { key: 'history',     label: 'History & Heritage',    emoji: '📜', colour: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
+  { key: 'philosophy',  label: 'Philosophy & Belief',   emoji: '🧠', colour: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30' },
+  { key: 'sports',      label: 'Sport & Leisure',       emoji: '⚽', colour: 'bg-yellow-500/15 text-yellow-300 border-yellow-500/30' },
+] as const;
 
-export const SUBJECT_COLOURS: Record<string, string> = {
-  culture:     'bg-pink-500/15 text-pink-300 border-pink-500/30',
-  economics:   'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-  education:   'bg-sky-500/15 text-sky-300 border-sky-500/30',
-  environment: 'bg-green-500/15 text-green-300 border-green-500/30',
-  future:      'bg-violet-500/15 text-violet-300 border-violet-500/30',
-  health:      'bg-rose-500/15 text-rose-300 border-rose-500/30',
-  history:     'bg-amber-500/15 text-amber-300 border-amber-500/30',
-  law:         'bg-slate-500/15 text-slate-300 border-slate-500/30',
-  media:       'bg-cyan-500/15 text-cyan-300 border-cyan-500/30',
-  philosophy:  'bg-indigo-500/15 text-indigo-300 border-indigo-500/30',
-  politics:    'bg-blue-500/15 text-blue-300 border-blue-500/30',
-  science:     'bg-teal-500/15 text-teal-300 border-teal-500/30',
-};
+export const SUBJECT_KEYS: string[] = SUBJECTS.map(s => s.key);
+export const SUBJECT_LABELS: Record<string, string> = Object.fromEntries(SUBJECTS.map(s => [s.key, s.label]));
+export const SUBJECT_COLOURS: Record<string, string> = Object.fromEntries(SUBJECTS.map(s => [s.key, s.colour]));
+
 
 export const STAT_BADGE: Record<string, string> = {
   resolution: 'bg-amber-400/20 text-amber-200 border-amber-500/40',

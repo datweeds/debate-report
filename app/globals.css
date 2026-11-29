@@ -176,6 +176,34 @@
 [data-theme="light"] :is(.bg-emerald-900\/50, .hover\:bg-emerald-900\/40:hover) { background-color: #d1fae5; }
 /* White text sitting on a fill that just turned light */
 [data-theme="light"] :is([class^="bg-[#0"], [class*=" bg-[#0"], [class^="bg-[#1"], [class*=" bg-[#1"], [class^="bg-slate-"], [class*=" bg-slate-"]).text-white:not(footer *, .dr-dark *) { color: #0f172a; }
+/* Newsletter post cards */
+.dr-post { background-color: #1a2438; border-color: rgba(59,130,246,0.28); }
+[data-theme="light"] .dr-post { background-color: #ffffff; border-color: rgba(59,130,246,0.2); }
+[data-theme="light"] .dr-post:hover { border-color: rgba(59,130,246,0.4); }
+/* Sys Admin side menu: dark red → pale red */
+[data-theme="light"] .dr-sysnav { background-color: #fef2f2; border-color: #fecaca; }
+[data-theme="light"] .dr-sysnav .border-red-900\/30 { border-color: #fecaca; }
+[data-theme="light"] .dr-sysnav .text-red-200\/80 { color: #b91c1c; }
+[data-theme="light"] .dr-sysnav .hover\:text-white:hover { color: #7f1d1d; }
+/* Deep coloured tints → pastels */
+[data-theme="light"] :is(.bg-red-900\/40, .bg-red-950\/20, .bg-rose-950\/60, .bg-rose-950\/30, .bg-rose-950\/20, .bg-rose-950\/10) { background-color: #fff1f2; }
+[data-theme="light"] :is(.hover\:bg-red-900\/30, .hover\:bg-red-900\/40, .hover\:bg-red-900\/60, .hover\:bg-red-950\/40, .hover\:bg-rose-900\/60, .hover\:bg-rose-950\/40):hover { background-color: #ffe4e6; }
+[data-theme="light"] :is(.bg-violet-900\/30, .bg-violet-950\/20) { background-color: #f5f3ff; }
+[data-theme="light"] :is(.bg-amber-950\/10, .bg-amber-950\/20, .bg-amber-900\/10) { background-color: #fffbeb; }
+[data-theme="light"] .hover\:bg-amber-950\/40:hover { background-color: #fef3c7; }
+[data-theme="light"] :is(.bg-emerald-950\/20, .bg-emerald-950\/30, .bg-emerald-900\/10) { background-color: #ecfdf5; }
+[data-theme="light"] .hover\:bg-emerald-950\/40:hover { background-color: #d1fae5; }
+/* Pop-up close button (components/ui/CloseButton) */
+.dr-close { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 2.5rem; height: 2.5rem; border-radius: 0.6rem; font-size: 1.15rem; line-height: 1;
+  color: #94a3b8; background: transparent; border: 1px solid transparent; cursor: pointer;
+  transition: background-color .15s, color .15s, border-color .15s; }
+.dr-close:hover, .dr-close:focus-visible { background: #dc2626; border-color: #dc2626; color: #fff; }
+.dr-close:focus-visible { outline: 2px solid #fca5a5; outline-offset: 2px; }
+.dr-close:active { background: #b91c1c; }
+[data-theme="light"] .dr-close { color: #64748b; }
+[data-theme="light"] .dr-close:hover, [data-theme="light"] .dr-close:focus-visible { background: #dc2626; border-color: #dc2626; color: #fff; }
+
 /* Borders */
 [data-theme="light"] .border-slate-800 { border-color: #e2e8f0; }
 [data-theme="light"] .border-slate-600 { border-color: #94a3b8; }
@@ -397,3 +425,8 @@
 [data-theme="light"] .ref-chip, [data-theme="light"] .note-html a.ref-chip { color: rgb(29 78 216); background: rgb(59 130 246 / 0.08); }
 [data-theme="light"] .ref-chip:hover, [data-theme="light"] .note-html a.ref-chip:hover { color: rgb(30 64 175); background: rgb(59 130 246 / 0.16); }
 [data-theme="light"] .ref-chip[data-gone] { color: rgb(100 116 139); background: transparent; }
+
+/* The n.v mark on light backgrounds (components/NvMark.tsx) */
+[data-theme="light"] .nv-s1 { stop-color: #1d4ed8; }
+[data-theme="light"] .nv-s2 { stop-color: #0891b2; }
+[data-theme="light"] .nv-dot { fill: #d97706; }

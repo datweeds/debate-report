@@ -21,12 +21,14 @@ export type SocietyAccess = {
   isDemo: boolean;           // the demo Society: everything readable, even without an account
   closed: boolean;           // closed by its moderators: only they can open it (to reopen it)
   held: boolean;             // read-only: its paid plan ended and it isn't one of its owner's 3 free Societies (lib/holds.ts)
+  isGuest: boolean;          // previewing with a personal invitation (no account: read-only)
+  suspended: { at: string; reason: string | null; hidden: boolean } | null;   // by the new.vote team
 };
 
 export async function getSocietyAccess(session: SessionPayload | null, customerId: number): Promise<SocietyAccess | null> {
   const uid = session?.sub ?? null;
   const { rows: [row] } = await pool.query(
-    `SELECT c.visibility, c.disabled_sections, c.is_demo, c.status, c.held_at,
+    `SELECT c.visibility, c.disabled_sections, c.is_demo, c.status, c.held_at, c.suspended_at, c.suspended_reason, c.suspended_hidden,
             EXISTS (SELECT 1 FROM customer_members m WHERE m.customer_id = c.id AND m.user_id = $2) AS is_member,
             EXISTS (SELECT 1 FROM customer_roles r WHERE r.tenant_id = c.id AND r.user_id = $2 AND r.role = 'customer_admin') AS is_moderator,
             EXISTS (SELECT 1 FROM society_join_requests j WHERE j.customer_id = c.id AND j.user_id = $2 AND j.status = 'pending') AS pending,
@@ -42,18 +44,28 @@ export async function getSocietyAccess(session: SessionPayload | null, customerI
   // A SysAdmin may only look inside a private Society during a logged
   // emergency ("break-glass") grant: see lib/breakGlass.ts
   const breakGlass = row.visibility !== 'public' && !inside && row.break_glass ? new Date(row.break_glass).toISOString() : null;
+  // A guest with a personal invitation (not signed in) may look around, read-only
+  let isGuest = false;
+  if (!session && row.status !== 'closed' && !row.suspended_at) {
+    const { guestSocietyIds } = await import('./guestInvites');
+    isGuest = (await guestSocietyIds()).includes(customerId);
+  }
   return {
     visibility: row.visibility,
     isMember: row.is_member,
     isModerator: row.is_moderator,
-    canEnter: row.visibility === 'public' || inside || !!breakGlass,
-    canSeeTeaser: row.visibility !== 'invite' || inside || !!breakGlass,
+    // Suspended and hidden: only its Society Admins (and the new.vote team, as for any private Society)
+    canEnter: row.suspended_at && row.suspended_hidden && !row.is_moderator && !breakGlass && !session?.isSysAdmin ? false
+      : row.visibility === 'public' || inside || !!breakGlass || isGuest,
+    canSeeTeaser: row.visibility !== 'invite' || inside || !!breakGlass || isGuest,
     pendingRequest: row.pending,
     breakGlass,
     disabled: row.disabled_sections ?? [],
     isDemo: !!row.is_demo,
     closed: row.status === 'closed',
     held: !!row.held_at,
+    isGuest,
+    suspended: row.suspended_at ? { at: new Date(row.suspended_at).toISOString(), reason: row.suspended_reason, hidden: !!row.suspended_hidden } : null,
   };
 }
 
@@ -127,7 +139,16 @@ export type SocietyContentAccess = {
   isMember: boolean;     // a member or moderator of this Society
   isDemo: boolean;       // the demo Society: discussions readable by anyone
   breakGlass: boolean;   // the viewer is a SysAdmin under emergency access
+  isGuest: boolean;      // previewing with a personal invitation: reads what members read, changes nothing
+  // Sees only the items a Society Admin has marked Public (Documents, Events, Polls:
+  // visitors who aren't signed in; Discussions: anyone who isn't a member). Not the demo
+  // Society or guests, who see everything. Public marks only count in a public Society.
+  publicOnly: boolean;
+  societyPublic: boolean; // a public Society: the only kind whose items can be marked Public
 };
+
+/** The content areas whose items are private unless a Society Admin marks them Public. */
+export const PUBLIC_MARK_FEATURES = ['discussions', 'documents', 'events', 'polls'] as const;
 
 export async function societyContentAccess(req: NextRequest, rawId: string): Promise<SocietyContentAccess | null> {
   const societyId = parseInt(rawId, 10);
@@ -139,8 +160,11 @@ export async function societyContentAccess(req: NextRequest, rawId: string): Pro
   const feature = featureOfApiPath(req.nextUrl.pathname);
   if (feature && access.disabled.includes(feature)) return null;
   const inside = access.isMember || access.isModerator;
+  const seesAll = access.isDemo || access.isGuest || !!access.breakGlass;
+  const publicOnly = !seesAll && (feature === 'discussions' ? !inside
+    : (PUBLIC_MARK_FEATURES as readonly string[]).includes(feature ?? '') ? !session : false);
   return {
-    session, societyId,
+    session, societyId, publicOnly, societyPublic: access.visibility === 'public',
     canRead: true,
     canPost: !!session && (access.visibility === 'public' || inside),
     canModerate: access.isModerator,
@@ -148,5 +172,6 @@ export async function societyContentAccess(req: NextRequest, rawId: string): Pro
     isMember: inside,
     breakGlass: !!access.breakGlass,
     isDemo: access.isDemo,
+    isGuest: access.isGuest,
   };
 }

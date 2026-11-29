@@ -1,5 +1,8 @@
 'use client';
 
+import SuspendPanel from '@/components/admin/SuspendPanel';
+import AlertRemindersCard from '@/components/admin/AlertRemindersCard';
+import InviteTemplatesCard from '@/components/admin/InviteTemplatesCard';
 import PlansTab from '@/components/admin/PlansTab';
 import AiSpendCard from '@/components/admin/AiSpendCard';
 import ApiParties from '@/components/admin/ApiParties';
@@ -20,6 +23,7 @@ interface CustomerRow {
   hero_text: string | null; contact_email: string | null;
   hero_image: string | null; description: string | null;
   platform_contact_email: string | null; created_at: string;
+  suspended_at: string | null; suspended_reason: string | null; suspended_hidden: boolean; overdue_count: number;
   alert_count: number; debate_count: number;
   is_public: boolean; visibility: 'public' | 'apply' | 'invite'; is_default: boolean; is_demo: boolean;
 }
@@ -305,7 +309,7 @@ function CustomersTab() {
             {editing?.id === c.id ? (
               <div className="space-y-3">
                 <div className="flex gap-2 flex-wrap">
-                  {(['active', 'paused', 'closed'] as const).map(s => (
+                  {(['active', 'closed'] as const).map(s => (
                     <button
                       key={s}
                       onClick={() => setEditing(e => e ? { ...e, status: s } : e)}
@@ -421,6 +425,7 @@ function CustomersTab() {
                 </div>
               </div>
             )}
+            <SuspendPanel c={c} onChanged={() => void load()} />
             <CustomerAdminsPanel customerId={c.id} />
             {!c.is_public && <SocietyMembersPanel customerId={c.id} />}
           </div>
@@ -949,7 +954,7 @@ export default function AdminPage() {
         )}
 
 
-        {tab === 'customers' && <CustomersTab />}
+        {tab === 'customers' && <div className="space-y-6"><AlertRemindersCard /><CustomersTab /><InviteTemplatesCard /></div>}
         {tab === 'keys'      && <AccessKeysTab />}
         {tab === 'moderators' && <ModeratorRequestsTab />}
         {tab === 'library'    && <PrinciplesLibraryTab />}

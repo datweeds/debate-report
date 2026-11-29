@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import pool from '@/lib/db';
 import { generateInviteToken, hashInviteToken, moderatedSociety } from '@/lib/societies';
+import { composeInvitation } from '@/lib/guestInvites';
+import { PRODUCT_URL } from '@/lib/postmark';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -20,7 +22,11 @@ export async function POST(req: NextRequest, { params }: Params) {
      VALUES ($1, $2, $3, $4, CASE WHEN $5::int IS NULL THEN NULL ELSE now() + make_interval(days => $5::int) END)`,
     [ctx.id, hashInviteToken(raw), typeof label === 'string' && label.trim() ? label.trim().slice(0, 120) : null, ctx.session.sub, days],
   );
-  return NextResponse.json({ path: `/join/${raw}` }, { status: 201 });
+  const { rows: [c] } = await pool.query('SELECT name, invite_message FROM customers WHERE id = $1', [ctx.id]);
+  const { rows: [me] } = await pool.query('SELECT user_full_name, user_handle FROM users WHERE id = $1', [ctx.session.sub]);
+  const msg = await composeInvitation('shared', { society: c.name, inviter: me?.user_full_name || `@${me?.user_handle}`,
+    message: c.invite_message, link: `${PRODUCT_URL}/join/${raw}` });
+  return NextResponse.json({ path: `/join/${raw}`, ...msg }, { status: 201 });
 }
 
 // PATCH { inviteId } — revoke a link (already-joined members stay members).

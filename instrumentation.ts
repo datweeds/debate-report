@@ -32,6 +32,12 @@ export async function register() {
   // Plan limits: warnings at 80% / 100%, and holding Societies past an owner's 3 free ones (hourly)
   const { planLimitsPass } = await import('./lib/holds');
   setInterval(() => void planLimitsPass().catch(err => console.error('[plans] hourly', err)), 4 * QUARTER_HOUR).unref();
+  // Alerts a Society hasn't dealt with: reminders, then escalation (if switched on)
+  const { alertReminderPass } = await import('./lib/suspension');
+  setInterval(() => void alertReminderPass().catch(err => console.error('[alerts] reminders', err)), 4 * QUARTER_HOUR).unref();
+  // Project task reminders (due soon, overdue), by push and email (hourly, sent 08:00 to 20:00 UK time)
+  const { taskReminderPass } = await import('./lib/taskReminders');
+  setInterval(() => void taskReminderPass().catch(err => console.error('[reminders] pass', err)), 4 * QUARTER_HOUR).unref();
   // Quarantined images past their time (30 days, or a year after an NCA report)
   const { purgeQuarantine } = await import('./lib/quarantine');
   setInterval(() => void purgeQuarantine().catch(err => console.error('[quarantine] purge', err)), 4 * QUARTER_HOUR).unref();

@@ -4,42 +4,16 @@ import pool from '@/lib/db';
 import { getSession } from '@/lib/auth';
 import { getDebateAccess } from '@/lib/debateAccess';
 import { openDeep } from '@/lib/societyCrypto';
+import { SUBJECT_LABELS, SUBJECT_COLOURS } from '@/components/chamber/constants';
 
-const SUBJECT_LABELS: Record<string, string> = {
-  culture:     'Culture, Identity & Social Issues',
-  economics:   'Economics & Markets',
-  education:   'Education & Knowledge',
-  environment: 'Environment & Energy',
-  future:      'Future & Existential Questions',
-  health:      'Health, Medicine & Bioethics',
-  history:     'History & Historical Interpretation',
-  law:         'Law, Rights & Justice',
-  media:       'Media, Information & Epistemology',
-  philosophy:  'Philosophy, Ethics & Religion',
-  politics:    'Politics, Policy & Governance',
-  science:     'Science & Technology',
-};
 
-const SUBJECT_COLOURS: Record<string, string> = {
-  culture:     'bg-pink-500/10 text-pink-300 border-pink-800/30',
-  economics:   'bg-emerald-500/10 text-emerald-300 border-emerald-800/30',
-  education:   'bg-sky-500/10 text-sky-300 border-sky-800/30',
-  environment: 'bg-green-500/10 text-green-300 border-green-800/30',
-  future:      'bg-violet-500/10 text-violet-300 border-violet-800/30',
-  health:      'bg-rose-500/10 text-rose-300 border-rose-800/30',
-  history:     'bg-amber-500/10 text-amber-300 border-amber-800/30',
-  law:         'bg-slate-500/10 text-slate-300 border-slate-600/30',
-  media:       'bg-cyan-500/10 text-cyan-300 border-cyan-800/30',
-  philosophy:  'bg-indigo-500/10 text-indigo-300 border-indigo-800/30',
-  politics:    'bg-blue-500/10 text-blue-300 border-blue-800/30',
-  science:     'bg-teal-500/10 text-teal-300 border-teal-800/30',
-};
 
 type Debate = {
   id: string;
   stat_title: string;
   stat_description: string | null;
   subject_area: string;
+  topics?: string[];
   image_path: string | null;
   debate_visibility: string;
   customer_id: number | null;
@@ -50,7 +24,7 @@ type Debate = {
 
 async function getDebate(id: string): Promise<Debate | null> {
   const { rows } = await pool.query<Debate>(
-    `SELECT s.id, s.stat_title, s.stat_description, s.subject_area,
+    `SELECT s.id, s.stat_title, s.stat_description, s.subject_area, s.topics,
             s.image_path, s.debate_visibility, s.customer_id, s.created_by, s.created_at,
             u.user_handle AS creator_handle
      FROM   statements s
@@ -70,13 +44,18 @@ export default async function DebatePage({
   const debate = await getDebate(id);
 
   // Same gate as the Chamber — Apply/Invite debates 404 for anyone who can't open them.
-  if (!debate || !(await getDebateAccess(await getSession(), debate)).viewable) notFound();
+  const session = await getSession();
+  if (!debate) notFound();
+  if (!(await getDebateAccess(session, debate)).viewable) {
+    // A Public debate that isn't open to visitors: log in to read it
+    if (!session && debate.debate_visibility === 'public') redirect(`/login?next=${encodeURIComponent(`/debates/${id}`)}`);
+    notFound();
+  }
   // Sealed debates can only be read in members' browsers: straight to the Chamber, which opens them
   if (debate.stat_title.startsWith('sn1:')) redirect(`/chamber?resolution=${debate.id}`);
   await openDeep(debate);
 
-  const subjectLabel  = SUBJECT_LABELS[debate.subject_area]  ?? debate.subject_area;
-  const subjectColour = SUBJECT_COLOURS[debate.subject_area] ?? 'bg-slate-500/10 text-slate-300 border-slate-600/30';
+  const topics = debate.topics?.length ? debate.topics : [debate.subject_area];
 
   const createdDate = new Date(debate.created_at).toLocaleDateString('en-GB', {
     day: 'numeric', month: 'long', year: 'numeric',
@@ -108,9 +87,11 @@ export default async function DebatePage({
 
         {/* Topic badge */}
         <div className="mb-4">
-          <span className={`inline-block rounded-full border px-3 py-0.5 text-xs font-semibold ${subjectColour}`}>
-            {subjectLabel}
-          </span>
+          {topics.map(t => (
+            <span key={t} className={`mr-1.5 inline-block rounded-full border px-3 py-0.5 text-xs font-semibold ${SUBJECT_COLOURS[t] ?? 'bg-slate-500/10 text-slate-300 border-slate-600/30'}`}>
+              {SUBJECT_LABELS[t] ?? t}
+            </span>
+          ))}
         </div>
 
         {/* Resolution */}

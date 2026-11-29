@@ -19,7 +19,7 @@ async function handleGET(req: NextRequest, { params }: Params) {
   if (!a || !/^[0-9a-f-]{36}$/i.test(docId)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   const { rows: [d] } = await pool.query(
     `SELECT stored_name, file_name, mime_type, protection FROM documents
-     WHERE id = $1 AND customer_id = $2 AND kind = 'file' AND deleted_at IS NULL`,
+     WHERE id = $1 AND customer_id = $2 AND kind = 'file' AND deleted_at IS NULL${a.publicOnly ? " AND is_public AND protection IS DISTINCT FROM 'sealed'" : ''}`,
     [docId, a.societyId],
   );
   if (!d?.stored_name) return NextResponse.json({ error: 'Not found' }, { status: 404 });

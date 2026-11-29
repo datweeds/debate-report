@@ -7,8 +7,10 @@ export type Resolution = {
   stat_title: string;
   stat_description: string | null;
   subject_area: string;
+  topics?: string[];
   customer_id: number | null;
   debate_visibility: string; // 'public' | 'apply' | 'invite'
+  visitor_visible?: boolean;  // a Public debate visitors who aren't signed in may read too
   society_is_public: boolean | null;
   society_name: string | null;
   society_slug: string | null;
@@ -47,6 +49,7 @@ export type PublicDebate = {
   id: string;
   stat_title: string;
   subject_area: string;
+  topics?: string[];
   debate_visibility: string; // 'public' | 'apply' | 'invite'
   vote_for: number;
   vote_against: number;

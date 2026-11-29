@@ -19,5 +19,16 @@ export async function GET(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   const s = await getSessionFromRequest(req);
   if (!s?.isSysAdmin) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  return NextResponse.json({ settings: await saveAgeCheckSettings(await req.json().catch(() => ({})), s.sub) });
+  const body = await req.json().catch(() => ({}));
+  if (body?.enabled === true) {
+    // Switching on needs a real way to check: wallet proofs with trusted issuers, or a configured face-check provider
+    const cur = await ageCheckSettings();
+    const wallet = (typeof body.wallet === 'boolean' ? body.wallet : cur.wallet) && trustedIssuers().length > 0;
+    const faceId = typeof body.faceProvider === 'string' ? body.faceProvider : cur.faceProvider;
+    const face = PROVIDERS.find(p => p.id === faceId && p.id !== 'test')?.ready() ?? false;
+    if (!wallet && !face) return NextResponse.json({
+      error: 'Add trusted wallet issuers or configure a face-check provider first, then update the Privacy Policy, Terms and age-check guide before switching checks on.',
+    }, { status: 409 });
+  }
+  return NextResponse.json({ settings: await saveAgeCheckSettings(body, s.sub) });
 }

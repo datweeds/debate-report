@@ -5,22 +5,9 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
 import { openDebateTitles, societyDebateSealer } from '@/components/chamber/sealedDebate';
+import { SUBJECT_LABELS, SUBJECT_COLOURS } from '@/components/chamber/constants';
 
-const SUBJECT_LABELS: Record<string, string> = {
-  culture: 'Culture', economics: 'Economics', education: 'Education',
-  environment: 'Environment', future: 'Future', health: 'Health',
-  history: 'History', law: 'Law', media: 'Media',
-  philosophy: 'Philosophy', politics: 'Politics', science: 'Science',
-};
 
-const SUBJECT_COLOURS: Record<string, string> = {
-  culture: 'bg-pink-500/10 text-pink-300', economics: 'bg-emerald-500/10 text-emerald-300',
-  education: 'bg-sky-500/10 text-sky-300', environment: 'bg-green-500/10 text-green-300',
-  future: 'bg-violet-500/10 text-violet-300', health: 'bg-rose-500/10 text-rose-300',
-  history: 'bg-amber-500/10 text-amber-300', law: 'bg-slate-500/10 text-slate-300',
-  media: 'bg-cyan-500/10 text-cyan-300', philosophy: 'bg-indigo-500/10 text-indigo-300',
-  politics: 'bg-blue-500/10 text-blue-300', science: 'bg-teal-500/10 text-teal-300',
-};
 
 const DECISION_LABEL: Record<string, string> = {
   for:     'For wins',
@@ -32,7 +19,9 @@ type Debate = {
   id: string;
   stat_title: string;
   subject_area: string;
+  topics?: string[];
   debate_visibility: string;
+  visitor_visible?: boolean;
   image_path: string | null;
   created_at: string;
   creator_handle: string | null;
@@ -239,7 +228,8 @@ export default function ListDebatesPage() {
       });
       const data = await res.json();
       if (!res.ok) { setVisError(data.error ?? 'Update failed'); return; }
-      setDebates(prev => prev.map(d => d.id === debate.id ? { ...d, debate_visibility: visibility } : d));
+      setDebates(prev => prev.map(d => d.id === debate.id
+        ? { ...d, debate_visibility: visibility === 'signed_in' ? 'public' : visibility, visitor_visible: visibility === 'public' } : d));
     } catch {
       setVisError('Network error');
     } finally {
@@ -346,9 +336,11 @@ export default function ListDebatesPage() {
                       )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 mt-1">
-                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${SUBJECT_COLOURS[debate.subject_area] ?? 'bg-slate-700 text-slate-400'}`}>
-                        {SUBJECT_LABELS[debate.subject_area] ?? debate.subject_area}
-                      </span>
+                      {(debate.topics?.length ? debate.topics : [debate.subject_area]).map(t => (
+                        <span key={t} className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${SUBJECT_COLOURS[t] ?? 'bg-slate-700 text-slate-400'}`}>
+                          {SUBJECT_LABELS[t] ?? t}
+                        </span>
+                      ))}
                       <span className="text-xs text-slate-500">
                         {new Date(debate.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
                       </span>
@@ -367,7 +359,7 @@ export default function ListDebatesPage() {
                           ? 'bg-amber-500/10 text-amber-400'
                           : 'bg-violet-500/10 text-violet-400'
                       }`}>
-                        {debate.debate_visibility}
+                        {visChoice(debate) === 'signed_in' ? 'signed-in' : debate.debate_visibility}
                       </span>
                       {debate.child_count > 0 && (
                         <span className="text-xs text-amber-400/80">
@@ -663,6 +655,9 @@ function ClosePanel({
   );
 }
 
+/** The visibility choice shown: a Public debate not open to visitors is "signed_in". */
+const visChoice = (d: Debate) => (d.debate_visibility === 'public' && !d.visitor_visible ? 'signed_in' : d.debate_visibility);
+
 function VisibilityPanel({
   debate, inviteHandle, onInviteHandleChange, onSetVisibility, onInvite, onCancel, submitting, error, notice,
 }: {
@@ -677,7 +672,8 @@ function VisibilityPanel({
   notice: string;
 }) {
   const OPTIONS = [
-    { value: 'public', label: 'Public', hint: 'Visible to everyone.', disabled: !debate.society_is_public },
+    { value: 'public', label: 'Public', hint: 'Anyone can read it, including people who aren’t signed in.', disabled: !debate.society_is_public },
+    { value: 'signed_in', label: 'Signed-in', hint: 'Anyone signed in can read it.', disabled: !debate.society_is_public },
     { value: 'apply',  label: 'Apply',  hint: 'Society members can see it listed and request access.' },
     { value: 'invite', label: 'Invite', hint: "Only visible to members who've been invited." },
   ];
@@ -687,7 +683,7 @@ function VisibilityPanel({
       <p className="text-sm font-semibold text-slate-200 mb-1">Debate visibility</p>
       <p className="text-xs text-slate-500 mb-4">
         {debate.society_is_public
-          ? 'This debate’s Society is public — all three options are available.'
+          ? 'This debate’s Society is public — every option is available.'
           : 'This debate’s Society is private — it can only ever be Apply or Invite.'}
       </p>
 
@@ -699,7 +695,7 @@ function VisibilityPanel({
             disabled={submitting || opt.disabled}
             title={opt.disabled ? 'Not available — this Society is private' : opt.hint}
             className={`flex-1 rounded-xl border px-3 py-2.5 text-sm font-semibold transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${
-              debate.debate_visibility === opt.value
+              visChoice(debate) === opt.value
                 ? 'border-amber-500 bg-amber-500/10 text-amber-300'
                 : 'border-slate-700 text-slate-500 hover:border-slate-600 hover:text-slate-400'
             }`}

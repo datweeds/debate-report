@@ -11,6 +11,11 @@ export async function GET(req: NextRequest) {
       c.id, c.name, c.subdomain, c.status, c.hero_image, c.hero_text, c.description,
       c.contact_email, c.platform_contact_email, c.created_at, c.updated_at,
       c.is_public, c.visibility, c.is_default, c.is_demo,
+      COALESCE(c.contact_email, (SELECT u.email FROM users u WHERE u.id = c.owner_id)) AS effective_contact,
+      CASE WHEN c.contact_email IS NOT NULL THEN c.contact_email_verified_at IS NOT NULL
+           ELSE EXISTS (SELECT 1 FROM users u WHERE u.id = c.owner_id AND u.email_verified_at IS NOT NULL) END AS contact_verified,
+      c.suspended_at, c.suspended_reason, c.suspended_hidden,
+      (SELECT COUNT(*)::int FROM content_alerts oa WHERE oa.customer_id = c.id AND oa.status = 'pending' AND oa.escalated_at IS NOT NULL) AS overdue_count,
       -- Open alerts/flags: scan alerts awaiting review, plus user flags not yet cleared
       ((SELECT COUNT(*) FROM content_alerts ca LEFT JOIN statements ar ON ar.id = ca.resolution_id
         WHERE ca.status = 'pending' AND COALESCE(ca.customer_id, ar.customer_id) = c.id)

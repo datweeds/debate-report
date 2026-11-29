@@ -19,5 +19,6 @@ export async function loadSocietyPage(rawId: string) {
     'SELECT id, name, subdomain AS slug, hero_text, hero_image, visibility FROM customers WHERE id = $1', [id],
   );
   if (!society) notFound();
+  if (access.isGuest) { const { noteGuestView } = await import('./guestInvites'); await noteGuestView(id); }
   return { society, access, session };
 }

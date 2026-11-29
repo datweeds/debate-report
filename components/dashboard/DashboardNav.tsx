@@ -153,7 +153,7 @@ export default function DashboardNav() {
   }, [user]);
 
   return (
-    <nav className="w-56 flex-shrink-0 border-r border-red-900/40 bg-[#3d0b0b] flex flex-col">
+    <nav className="dr-sysnav w-56 flex-shrink-0 border-r border-red-900/40 bg-[#3d0b0b] flex flex-col">
       <div className="px-4 py-4 border-b border-red-900/30">
         <p className="text-xs font-bold text-slate-100 tracking-wide">Dashboard</p>
         {user && (

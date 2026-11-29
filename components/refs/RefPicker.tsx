@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { REF_ICON, REF_NAME, refUrl, type Ref, type RefInfo, type RefKind } from '@/lib/refs';
 import { openInfo } from './resolve';
+import CloseButton from '@/components/ui/CloseButton';
 
 export type Picked = { ref: Ref; url: string; title: string; sealed: boolean };
 type Row = RefInfo & { locked: boolean };
@@ -68,7 +69,7 @@ export default function RefPicker({ society, exclude, onPick, onClose }: {
         <div className="space-y-2 border-b border-slate-700/60 px-4 py-3">
           <div className="flex items-center gap-2">
             <p className="flex-1 text-sm font-semibold text-slate-100">Reference another item</p>
-            <button onClick={onClose} aria-label="Close" className="rounded-lg px-2 py-0.5 text-lg leading-none text-slate-400 hover:bg-slate-700/50 hover:text-white">×</button>
+            <CloseButton onClick={onClose} />
           </div>
           <input ref={search} value={q} onChange={e => setQ(e.target.value)} placeholder="Search by name…"
             onKeyDown={e => { if (e.key === 'Enter' && shown[0]) { e.preventDefault(); pick(shown[0]); } }}

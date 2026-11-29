@@ -95,12 +95,12 @@ export function RichField({ society, value, onChange, label }: {
     immediatelyRender: false,
     shouldRerenderOnTransaction: true,
     onUpdate: ({ editor: e }) => onChange(noteIsEmpty(e.getHTML()) ? '' : e.getHTML()),
-    editorProps: { attributes: { class: 'note-html tiptap min-h-[5rem] px-3 py-2 text-sm text-slate-100 focus:outline-none', 'aria-label': label } },
+    editorProps: { attributes: { class: 'note-html tiptap min-h-[8rem] px-3 py-2 text-sm text-slate-100 focus:outline-none', 'aria-label': label } },
   });
   return (
     <div className="overflow-hidden rounded-lg border border-slate-700 bg-slate-900 focus-within:border-blue-500">
       {editor && <Toolbar editor={editor} onRef={() => setPicking(true)} />}
-      <div className="max-h-[32vh] overflow-y-auto"><EditorContent editor={editor} /></div>
+      <div className="max-h-[55vh] overflow-y-auto"><EditorContent editor={editor} /></div>
       {picking && editor && (
         <RefPicker society={society} onClose={() => setPicking(false)} onPick={p => {
           setPicking(false);

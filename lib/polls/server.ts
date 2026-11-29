@@ -28,7 +28,7 @@ export const pollItem = (p: PollRow): SealedItem | null =>
 
 const COLS = `id, customer_id, payload, status, close_mode, closes_at, opened_at, closed_at, question_order, questions_revealed,
   result_visibility, ballot_mode, allow_revote, is_quiz, allow_codes, members_may_vote, vote_count, created_at, created_by,
-  protection, sealed_epoch, question_count, formal, quorum_pct, majority`;
+  protection, sealed_epoch, question_count, formal, quorum_pct, majority, is_public`;
 
 async function hydrate(r: Record<string, unknown>): Promise<PollRow> {
   // Sealed: the questions can only be read in members' browsers

@@ -5,21 +5,10 @@ import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
 import { societyDebateSealer } from '@/components/chamber/sealedDebate';
+import { SUBJECTS } from '@/components/chamber/constants';
+import StockImagePicker from '@/components/societies/StockImagePicker';
 
-const SUBJECT_AREAS = [
-  { value: 'culture',     label: 'Culture, Identity & Social Issues' },
-  { value: 'economics',   label: 'Economics & Markets' },
-  { value: 'education',   label: 'Education & Knowledge' },
-  { value: 'environment', label: 'Environment & Energy' },
-  { value: 'future',      label: 'Future & Existential Questions' },
-  { value: 'health',      label: 'Health, Medicine & Bioethics' },
-  { value: 'history',     label: 'History & Historical Interpretation' },
-  { value: 'law',         label: 'Law, Rights & Justice' },
-  { value: 'media',       label: 'Media, Information & Epistemology' },
-  { value: 'philosophy',  label: 'Philosophy, Ethics & Religion' },
-  { value: 'politics',    label: 'Politics, Policy & Governance' },
-  { value: 'science',     label: 'Science & Technology' },
-];
+const SUBJECT_AREAS = SUBJECTS.map(s => ({ value: s.key, label: s.label }));
 
 const TITLE_MAX = 500;
 const DESC_MAX  = 2000;
@@ -29,10 +18,19 @@ type Debate = {
   stat_title: string;
   stat_description: string | null;
   subject_area: string;
+  topics?: string[];
   image_path: string | null;
   debate_visibility: string;
   child_count: number;
 };
+
+// A picture chosen with "Find an image", as a file for the upload on save
+async function stockFile(id: number): Promise<File | string> {
+  const r = await fetch(`/api/stock-images/full/${id}`);
+  if (!r.ok) return (await r.json().catch(() => ({}))).error ?? 'Couldn’t fetch that picture';
+  const blob = await r.blob();
+  return new File([blob], `pixabay-${id}.${blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg'}`, { type: blob.type });
+}
 
 export default function EditDebatePage() {
   const { user, loading } = useAuth();
@@ -43,7 +41,7 @@ export default function EditDebatePage() {
   const [fetching,    setFetching]    = useState(true);
   const [title,       setTitle]       = useState('');
   const [description, setDescription] = useState('');
-  const [subjectArea, setSubjectArea] = useState('');
+  const [topics,      setTopics]      = useState<string[]>([]);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [newImageFile, setNewImageFile] = useState<File | null>(null);
   const [removeImage,  setRemoveImage]  = useState(false);
@@ -73,7 +71,7 @@ export default function EditDebatePage() {
         setDebate(d);
         setTitle(d.stat_title);
         setDescription(d.stat_description ?? '');
-        setSubjectArea(d.subject_area);
+        setTopics(d.topics?.length ? d.topics : d.subject_area ? [d.subject_area] : []);
         setImagePreview(d.image_path);
       })
       .catch(e => setError(e?.message === 'sealed' ? 'This Society’s debates are sealed: unlock secure access (from the Chamber or the Society’s Debate tab) to edit them here.' : 'Could not load debate.'))
@@ -101,7 +99,7 @@ export default function EditDebatePage() {
     setSaved(false);
 
     if (!title.trim())  { setError('Resolution title is required'); return; }
-    if (!subjectArea)   { setError('Please select a topic'); return; }
+    if (!topics.length) { setError('Please choose at least one topic'); return; }
     if (title.length > TITLE_MAX) { setError('Title is too long'); return; }
 
     setSaving(true);
@@ -113,7 +111,7 @@ export default function EditDebatePage() {
         body: JSON.stringify({
           title: sealer.current(title.trim()),
           description: description.trim() ? sealer.current(description.trim()) : '',
-          subjectArea,
+          topics,
           removeImage,
         }),
       });
@@ -206,16 +204,17 @@ export default function EditDebatePage() {
           {/* Topic */}
           <div className="card-dr p-5">
             <label className="block text-xs font-semibold uppercase tracking-widest text-slate-500 mb-3">
-              Topic <span className="text-red-400">*</span>
+              Topics <span className="text-red-400">*</span> <span className="normal-case tracking-normal text-slate-600">(up to 3: the first is the main one)</span>
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {SUBJECT_AREAS.map(s => (
                 <button
                   key={s.value}
                   type="button"
-                  onClick={() => setSubjectArea(s.value)}
-                  className={`rounded-lg border px-3 py-2 text-xs font-medium text-left transition-colors ${
-                    subjectArea === s.value
+                  onClick={() => setTopics(ts => ts.includes(s.value) ? ts.filter(t => t !== s.value) : ts.length < 3 ? [...ts, s.value] : ts)}
+                  disabled={!topics.includes(s.value) && topics.length >= 3}
+                  className={`rounded-lg border px-3 py-2 text-xs font-medium text-left transition-colors disabled:opacity-40 ${
+                    topics.includes(s.value)
                       ? 'border-blue-500 bg-blue-500/10 text-blue-300'
                       : 'border-slate-700 text-slate-400 hover:border-slate-600 hover:text-slate-300'
                   }`}
@@ -276,6 +275,14 @@ export default function EditDebatePage() {
             )}
             <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp"
               onChange={onImageChange} className="hidden" />
+            <div className="mt-3">
+              <StockImagePicker creditNote="" initialText={`${title} ${description.replace(/<[^>]+>/g, ' ')}`} onPick={async h => {
+                const f = await stockFile(h.id);
+                if (typeof f === 'string') return f;
+                setNewImageFile(f); setRemoveImage(false); setImagePreview(URL.createObjectURL(f));
+                return null;
+              }} />
+            </div>
           </div>
 
           <div className="flex items-center gap-3">

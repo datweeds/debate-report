@@ -164,7 +164,7 @@ type DocRow = { id: string; customer_id: number; kind: string; stored_name: stri
 async function transferDoc(client: PoolClient, doc: DocRow, target: number, folderId: string | null, mode: 'move' | 'copy') {
   if (mode === 'move') {
     // Update the row first: if moving the file then fails, the transaction rolls back
-    await client.query('UPDATE documents SET customer_id = $1, folder_id = $2, updated_at = now() WHERE id = $3', [target, folderId, doc.id]);
+    await client.query('UPDATE documents SET customer_id = $1, folder_id = $2, is_public = (is_public AND customer_id = $1), updated_at = now() WHERE id = $3', [target, folderId, doc.id]);
     if (doc.kind === 'file' && doc.stored_name && doc.customer_id !== target) {
       await mkdir(path.dirname(storedPath(target, doc.stored_name)), { recursive: true });
       await rename(storedPath(doc.customer_id, doc.stored_name), storedPath(target, doc.stored_name));

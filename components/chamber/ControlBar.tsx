@@ -228,17 +228,18 @@ export default function ControlBar({
             <span className="flex items-center gap-1.5">
               <span>Visibility:</span>
               <select
-                value={res.debate_visibility}
+                value={res.debate_visibility === 'public' && !res.visitor_visible ? 'signed_in' : res.debate_visibility}
                 onChange={e => onSetVisibility(e.target.value)}
                 className="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-slate-300 text-xs capitalize focus:outline-none focus:border-blue-500/50"
               >
-                {res.society_is_public && <option value="public">Public</option>}
+                {res.society_is_public && <option value="public">Public: anyone</option>}
+                {res.society_is_public && <option value="signed_in">Signed-in users</option>}
                 <option value="apply">Apply</option>
                 <option value="invite">Invite</option>
               </select>
             </span>
           ) : (
-            <span>Visibility: <span className="text-slate-400 capitalize">{res.debate_visibility}</span></span>
+            <span>Visibility: <span className="text-slate-400 capitalize">{res.debate_visibility === 'public' && !res.visitor_visible ? 'Signed-in users' : res.debate_visibility}</span></span>
           )}
         </div>
       )}

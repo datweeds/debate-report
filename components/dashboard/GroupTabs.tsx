@@ -20,6 +20,10 @@ export const DASH_GROUPS: { title: string; tabs: Tab[] }[] = [
     { href: '/dashboard/quality',      label: 'Debate quality' },
     { href: 'https://debate.support',  label: 'Debating guide', external: true },
   ] },
+  { title: 'Projects', tabs: [
+    { href: '/dashboard/projects',    label: 'Manage' },
+    { href: '/dashboard/new-project', label: 'New project' },
+  ] },
   { title: 'Users', tabs: [
     { href: '/dashboard/join-requests', label: 'Join requests' },
     { href: '/dashboard/invitations',   label: 'Invitations' },

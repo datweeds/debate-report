@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Chip, Modal, send, smallInput, type Swatch } from './shared';
+import CloseButton from '@/components/ui/CloseButton';
 
 const PALETTE = ['#ef4444', '#f59e0b', '#eab308', '#22c55e', '#14b8a6', '#3b82f6', '#8b5cf6', '#ec4899', '#64748b'];
 
@@ -52,7 +53,7 @@ export default function SwatchManager({ title, intro, url, items, onChanged, onC
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-base font-semibold text-slate-100">{title}</h3>
-          <button onClick={onClose} aria-label="Close" className="rounded-lg px-2 py-1 text-lg leading-none text-slate-400 hover:bg-slate-700/50 hover:text-white">×</button>
+          <CloseButton onClick={onClose} />
         </div>
         <p className="text-xs text-slate-400">{intro}</p>
         {counts && <p className="text-[11px] text-slate-500">Numbers: tasks using each one · of those, not complete{countNote ? ` (${countNote})` : ''}.</p>}

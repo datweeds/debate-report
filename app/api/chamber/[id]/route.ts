@@ -12,8 +12,8 @@ export async function GET(_req: NextRequest, { params }: Params) {
   const { id } = await params;
 
   const { rows: resRows } = await pool.query(
-    `SELECT s.id, s.stat_title, s.stat_description, s.subject_area,
-            s.customer_id, s.debate_visibility, s.image_path, s.created_at, s.created_by,
+    `SELECT s.id, s.stat_title, s.stat_description, s.subject_area, s.topics,
+            s.customer_id, s.debate_visibility, s.visitor_visible, s.image_path, s.created_at, s.created_by,
             s.stat_status, s.resolution_decision, s.closing_statement,
             s.vote_total_for, s.vote_total_against,
             u.user_handle AS creator_handle,
@@ -30,7 +30,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
   const session = await getSession();
   const access = await getDebateAccess(session, resolution);
   if (!access.viewable) {
-    if (!session) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
+    if (!session) return NextResponse.json({ error: 'Log in to read this debate', debateVisibility: 'signin' }, { status: 401 });
     return NextResponse.json({
       error: 'Access denied',
       debateVisibility: resolution.debate_visibility,

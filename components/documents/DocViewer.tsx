@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import CloseButton from '@/components/ui/CloseButton';
 
 const PREVIEW = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'text/plain']);
 
@@ -38,7 +39,7 @@ export default function DocViewer({ title, fileName, mime, src, onClose, localFi
           </div>
           <a href={src} target="_blank" rel="noopener noreferrer" className={btn}>Open in new tab ↗</a>
           <a href={download.href} download={download.name} className={btn}>Download</a>
-          <button onClick={onClose} aria-label="Close" className="rounded-lg px-2 py-1 text-lg leading-none text-slate-400 hover:bg-slate-700/50 hover:text-white">×</button>
+          <CloseButton onClick={onClose} />
         </div>
         <div className="min-h-0 flex-1 bg-slate-950/60">
           {!canPreview ? (

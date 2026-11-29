@@ -58,6 +58,7 @@ type Props = {
   onArgue?: (id: string) => void;
   canArgue?: boolean;
   onAnalyse?: (id: string) => void;
+  canModerate?: boolean;   // a Society Admin of the debate's Society: may edit any statement
   canAnalyse?: boolean;
   onMounted?: (handle: ChamberGraphHandle) => void;
 };
@@ -260,6 +261,7 @@ function buildGraph(
       direction: s.stat_direction as 'for' | 'against' | null,
       isRetracted: !!s.retracted_at,
       isOwner: false,
+      canEdit: false,
       hasChildren: false,
       canCreate: false,
       allowedChildren: [],
@@ -396,6 +398,7 @@ function decorateNodes(
   onDescriptionPopup: (id: string) => void,
   onArgue: ((id: string) => void) | undefined,
   onAnalyse: ((id: string) => void) | undefined,
+  canModerate = false,
 ): Node<StatementNodeData>[] {
   const stmtMap    = new Map(statements.map(s => [s.id, s]));
   const parentIds  = new Set(relationships.map(r => r.stat_id_supported));
@@ -418,6 +421,7 @@ function decorateNodes(
         description:     desc,
         isRetracted:     isRes ? false : !!stmt?.retracted_at,
         isOwner:         userId != null && createdBy === userId,
+        canEdit:         (userId != null && createdBy === userId) || canModerate,
         hasChildren:     parentIds.has(n.id),
         canCreate:       userId != null,
         allowedChildren: PF_ALLOWED_CHILDREN[statType] ?? [],
@@ -446,7 +450,7 @@ function decorateNodes(
 export default function ChamberGraph({
   resolution, statements, relationships, selectedId, userId, metrics,
   onNodeClick, onUpdateNode, onRetractNode, onCreateChild, onChat, onVote, onDescriptionPopup,
-  onArgue, canArgue, onAnalyse, canAnalyse,
+  onArgue, canArgue, onAnalyse, canAnalyse, canModerate,
   onMounted,
 }: Props) {
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<StatementNodeData>>([]);
@@ -465,6 +469,7 @@ export default function ChamberGraph({
   const userIdRef           = useRef(userId);
   const metricsRef          = useRef(metrics);
   const canArgueRef         = useRef(canArgue);
+  const canModerateRef      = useRef(!!canModerate);
   const canAnalyseRef       = useRef(canAnalyse);
   onUpdateRef.current       = onUpdateNode;
   onRetractRef.current      = onRetractNode;
@@ -477,6 +482,7 @@ export default function ChamberGraph({
   userIdRef.current         = userId;
   metricsRef.current        = metrics;
   canArgueRef.current       = canArgue;
+  canModerateRef.current    = !!canModerate;
   canAnalyseRef.current     = canAnalyse;
 
   const stableUpdate        = useCallback((id: string) => onUpdateRef.current(id), []);
@@ -578,7 +584,7 @@ export default function ChamberGraph({
       const laid = (dx || dy)
         ? laidRaw.map(n => ({ ...n, position: { x: n.position.x + dx, y: n.position.y + dy } }))
         : laidRaw;
-      const decorated = decorateNodes(laid, statements, relationships, resolution, userIdRef.current, metricsRef.current, stableUpdate, stableRetract, stableCreateChild, stableChat, stableVote, stableDescPopup, canArgueRef.current ? stableArgue : undefined, canAnalyseRef.current ? stableAnalyse : undefined);
+      const decorated = decorateNodes(laid, statements, relationships, resolution, userIdRef.current, metricsRef.current, stableUpdate, stableRetract, stableCreateChild, stableChat, stableVote, stableDescPopup, canArgueRef.current ? stableArgue : undefined, canAnalyseRef.current ? stableAnalyse : undefined, canModerateRef.current);
       // Re-apply selection here too, not just in the separate selection-sync
       // effect below — this rebuild is async, so without this the
       // highlight set by a toggle would get wiped the instant layout lands.
@@ -656,10 +662,10 @@ export default function ChamberGraph({
   // Data-sync: update labels/ownership/retracted/metrics/callbacks without re-layout
   useEffect(() => {
     setNodes(prev =>
-      decorateNodes(prev, statements, relationships, resolution, userId, metrics, stableUpdate, stableRetract, stableCreateChild, stableChat, stableVote, stableDescPopup, canArgue ? stableArgue : undefined, canAnalyse ? stableAnalyse : undefined),
+      decorateNodes(prev, statements, relationships, resolution, userId, metrics, stableUpdate, stableRetract, stableCreateChild, stableChat, stableVote, stableDescPopup, canArgue ? stableArgue : undefined, canAnalyse ? stableAnalyse : undefined, !!canModerate),
     );
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statements, relationships, userId, metrics, canArgue, canAnalyse]);
+  }, [statements, relationships, userId, metrics, canArgue, canAnalyse, canModerate]);
 
   // Selection-sync
   useEffect(() => {

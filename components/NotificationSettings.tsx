@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 type Settings = {
   publicKey: string | null; kinds: { id: string; label: string }[]; societies: { id: number; name: string }[];
   mutedKinds: string[]; mutedSocieties: number[]; devices: number;
+  emailReminders: boolean; verifiedEmail: boolean;
 };
 
 // The site's public push key, in the form browsers want
@@ -175,6 +176,22 @@ export default function NotificationSettings() {
                 ))}
               </ul>
             )}
+          </div>
+          <div className="sm:col-span-2 rounded-xl border border-slate-800 p-3">
+            <label className="flex items-start gap-2 text-sm text-slate-300">
+              <input type="checkbox" checked={s.emailReminders} className="mt-1 accent-blue-500"
+                onChange={async () => {
+                  const on = !s.emailReminders;
+                  setS(v => v ? { ...v, emailReminders: on } : v);
+                  await fetch('/api/push', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ emailReminders: on }) });
+                }} />
+              <span>Email me reminders about my project tasks (due soon or overdue), and, for projects I manage, what’s overdue
+                <span className="block text-xs text-slate-500">
+                  {s.verifiedEmail ? 'Sent to your verified email address, at most once a day. Emails about private Societies don’t include task names. Societies switched off above aren’t included.'
+                    : 'You don’t have a verified email address, so these come only as notifications. Add and verify one in your profile to get them by email.'}
+                </span>
+              </span>
+            </label>
           </div>
         </div>
       )}

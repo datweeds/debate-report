@@ -12,7 +12,7 @@ import { allThreadKeys, newSealedThread, openThreadText, type SealedMember } fro
 
 type Thread = {
   id: string; title: string; created_at: string; last_post_at: string;
-  pinned: boolean; locked: boolean; author: string | null; post_count: number; last_author: string | null; new_count: number;
+  pinned: boolean; locked: boolean; is_public?: boolean; author: string | null; post_count: number; last_author: string | null; new_count: number;
   protection: 'server' | 'sealed';
 };
 
@@ -35,7 +35,7 @@ export function timeAgo(iso: string) {
 // A Society's discussions: the list, and a form to start a new one.
 export default function ThreadList({ societyId }: { societyId: number }) {
   const router = useRouter();
-  const [data, setData] = useState<{ threads: Thread[]; canPost: boolean; canModerate?: boolean; allowSealed?: boolean } | null>(null);
+  const [data, setData] = useState<{ threads: Thread[]; canPost: boolean; canModerate?: boolean; canMarkPublic?: boolean; allowSealed?: boolean; publicOnly?: { visibility: string; pending: boolean } | null } | null>(null);
   const access = useSecureAccess();
   const [sealedKeys, setSealedKeys] = useState<{ byThread: Map<string, Map<number, Uint8Array>>; members: SealedMember[] } | null>(null);
   const [sealIt, setSealIt] = useState(false);
@@ -118,6 +118,16 @@ export default function ThreadList({ societyId }: { societyId: number }) {
     else setError((await r.json().catch(() => ({}))).error ?? 'Could not change the pin');
   }
 
+  // Society Admins make a discussion Public (anyone can read it, signed in or not), or private again
+  async function setPublic(t: Thread, isPublic: boolean) {
+    if (isPublic && !confirm('Make this discussion Public? Anyone will be able to read it, including people who aren’t signed in. Only members can reply.')) return;
+    const r = await fetch(`/api/societies/${societyId}/threads/${t.id}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ isPublic }),
+    });
+    if (r.ok) load();
+    else setError((await r.json().catch(() => ({}))).error ?? 'Could not change who can read it');
+  }
+
   const row = (t: Thread) => (
     <li key={t.id} className="flex items-stretch">
       <Link href={`/society/${societyId}/discussions/${t.id}`} className="flex min-w-0 flex-1 items-start gap-3 px-4 py-3.5 hover:bg-slate-800/40 transition-colors">
@@ -127,6 +137,7 @@ export default function ThreadList({ societyId }: { societyId: number }) {
             {t.locked && <span className="mr-1.5" title="Locked">🔒</span>}
             {t.protection === 'sealed' && <span className="mr-1.5" title="Sealed: end-to-end encrypted">🔐</span>}
             {titleOf(t)}
+            {t.is_public && !data?.publicOnly && <span className="ml-2 rounded-full border border-emerald-500/30 px-1.5 py-px text-[10px] font-semibold text-emerald-300" title="Anyone can read this, signed in or not">Public</span>}
           </p>
           <p className="mt-0.5 text-xs text-slate-500">
             Started by @{t.author ?? 'unknown'}
@@ -143,6 +154,12 @@ export default function ThreadList({ societyId }: { societyId: number }) {
         <button onClick={() => setPinned(t, !t.pinned)} title={t.pinned ? 'Unpin from the top of the board' : 'Pin to the top of the board'}
           className="flex-shrink-0 px-3 text-xs text-slate-500 hover:bg-slate-800/40 hover:text-amber-300 transition-colors">
           {t.pinned ? 'Unpin' : 'Pin'}
+        </button>
+      )}
+      {data?.canMarkPublic && t.protection !== 'sealed' && (
+        <button onClick={() => setPublic(t, !t.is_public)} title={t.is_public ? 'Make it members-only again' : 'Let anyone read it, signed in or not'}
+          className="flex-shrink-0 px-3 text-xs text-slate-500 hover:bg-slate-800/40 hover:text-emerald-300 transition-colors">
+          {t.is_public ? 'Make private' : 'Make Public'}
         </button>
       )}
     </li>
@@ -212,7 +229,9 @@ export default function ThreadList({ societyId }: { societyId: number }) {
         </form>
       )}
 
-      {!data.canPost && (
+      {data.publicOnly ? (
+        <MembersOnly societyId={societyId} visibility={data.publicOnly.visibility} pending={data.publicOnly.pending} someVisible />
+      ) : !data.canPost && (
         <p className="text-xs text-slate-500">Log in and join this Society to take part.</p>
       )}
 

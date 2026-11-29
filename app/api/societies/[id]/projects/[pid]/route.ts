@@ -4,6 +4,8 @@ import pool from '@/lib/db';
 import { openRows, sealText } from '@/lib/societyCrypto';
 import { isSocietyMember, projectContext, PROJECT_STATUSES, readDate, text, UUID_RE, ptext } from '@/lib/projects';
 import { lockSafe } from '@/lib/lockSafe';
+import { loadTeam, saveTeam } from '@/lib/projectRollup';
+import { readPeople } from '@/lib/projectPlan';
 
 type Params = { params: Promise<{ id: string; pid: string }> };
 
@@ -16,7 +18,7 @@ export async function GET(req: NextRequest, { params }: Params) {
 
   const [{ rows: tasks }, { rows: raid }, { rows: [mgr] }, { rows: groups }] = await Promise.all([
     pool.query(
-      `SELECT t.id, t.parent_id, t.group_id, t.sort_order, t.name, t.description, t.status, t.comments,
+      `SELECT t.id, t.parent_id, t.group_id, t.sort_order, t.name, t.description, t.status, t.comments, t.effort_hours::float AS effort_hours, t.is_milestone,
               to_char(t.start_date, 'YYYY-MM-DD') AS start_date, to_char(t.end_date, 'YYYY-MM-DD') AS end_date,
               to_char(t.due_date, 'YYYY-MM-DD') AS due_date,
               COALESCE((SELECT json_agg(json_build_object('id', u.id, 'handle', u.user_handle, 'name', u.user_full_name) ORDER BY u.user_handle)
@@ -25,7 +27,7 @@ export async function GET(req: NextRequest, { params }: Params) {
                FROM project_status_reports r LEFT JOIN users ru ON ru.id = r.user_id
                WHERE r.task_id = t.id ORDER BY r.created_at DESC LIMIT 1) AS latest_report,
               (SELECT COUNT(*)::int FROM project_status_reports r WHERE r.task_id = t.id) AS report_count,
-              COALESCE((SELECT json_agg(json_build_object('task_id', dp.depends_on, 'kind', dp.kind) ORDER BY dp.created_at)
+              COALESCE((SELECT json_agg(json_build_object('task_id', dp.depends_on, 'kind', dp.kind, 'lag', dp.lag_days) ORDER BY dp.created_at)
                         FROM project_task_deps dp WHERE dp.task_id = t.id), '[]') AS dependencies,
               d.id AS document_id, d.kind AS doc_kind, d.title AS doc_title, d.file_name AS doc_file_name, d.mime_type AS doc_mime,
               d.protection AS doc_protection, d.folder_id AS doc_folder
@@ -57,8 +59,13 @@ export async function GET(req: NextRequest, { params }: Params) {
       `SELECT r.id, r.body FROM project_status_reports r JOIN project_tasks t ON t.id = r.task_id WHERE t.project_id = $1`, [pid]));
     await openRows(sid, reports!, ['body']);
   }
+  const { rows: [baseline] } = await pool.query(
+    `SELECT b.saved_at, to_char(b.end_date, 'YYYY-MM-DD') AS end_date, b.tasks, u.user_handle AS saved_by
+     FROM project_baselines b LEFT JOIN users u ON u.id = b.saved_by WHERE b.project_id = $1`, [pid]);
   return NextResponse.json({
     project: { ...c.project, manager: mgr ?? null },
+    baseline: baseline ?? null,
+    team: c.sealed ? [] : await loadTeam(sid, pid),
     tasks, raid, groups, reports,
     canSeal: c.canManage && c.a.isMember && await allowsSealed(sid),
     me: c.me,
@@ -86,6 +93,16 @@ async function handlePATCH(req: NextRequest, { params }: Params) {
     }
   }
   if ('description' in b) set('description', await sealText(c.a.societyId, ptext(c, b.description, 5000)));
+  // The team (roles, hours, time away), for the AI Project Planner and the workload view
+  if ('team' in b) {
+    if (c.sealed) return NextResponse.json({ error: 'A sealed project doesn’t keep a team list' }, { status: 400 });
+    const team = readPeople(b.team);
+    for (const p of team) {
+      if (p.key.startsWith('R')) p.userId = null;
+      else if (!p.userId || !await isSocietyMember(c.a.societyId, p.userId)) return NextResponse.json({ error: 'Everyone on the team must be a member of this Society' }, { status: 400 });
+    }
+    await saveTeam(c.a.societyId, pid, team);
+  }
   if ('status' in b) {
     if (!(PROJECT_STATUSES as readonly string[]).includes(b.status)) return NextResponse.json({ error: 'Unknown status' }, { status: 400 });
     set('status', b.status);

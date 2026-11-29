@@ -14,7 +14,8 @@ type Params = { params: Promise<{ id: string }> };
 export async function GET(req: NextRequest, { params }: Params) {
   const a = await societyContentAccess(req, (await params).id);
   if (!a) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  const polls = await listPolls(a.societyId, a.canModerate);
+  // Visitors who aren't signed in: Public polls only
+  const polls = (await listPolls(a.societyId, a.canModerate)).filter(p => !a.publicOnly || (p.is_public && !p.sealed_payload));
   const mine = a.session && a.isMember
     ? new Set((await pool.query('SELECT poll_id FROM poll_participants WHERE voter_key = $1', [memberVoter(a.session.sub)])).rows.map(r => r.poll_id))
     : new Set();
@@ -26,8 +27,9 @@ export async function GET(req: NextRequest, { params }: Params) {
       status: p.status, closes_at: p.closes_at, opened_at: p.opened_at, closed_at: p.closed_at, created_at: p.created_at,
       vote_count: p.vote_count, ballot_mode: p.ballot_mode, is_quiz: p.is_quiz, result_visibility: p.result_visibility,
       members_may_vote: p.members_may_vote, member_votes: split.get(p.id)?.members ?? 0, code_votes: split.get(p.id)?.codes ?? 0,
-      voted: mine.has(p.id),
+      voted: mine.has(p.id), is_public: p.is_public,
     })),
+    publicOnly: a.publicOnly, canMarkPublic: a.canModerate && a.societyPublic,
     members: await memberCount(a.societyId),
     canCreate: a.canModerate, isMember: a.isMember, allowSealed: a.isMember && await allowsSealed(a.societyId),
   });
@@ -51,7 +53,7 @@ async function handlePOST(req: NextRequest, { params }: Params) {
     const s = readSettings(b);
     if ('error' in s) return NextResponse.json({ error: s.error }, { status: 400 });
     // Every member holds the key, so a quiz's answers couldn't be hidden; and code voters have no key
-    const settings = { ...s.settings, is_quiz: false, allow_codes: false, members_may_vote: true, formal: false };
+    const settings = { ...s.settings, is_quiz: false, allow_codes: false, members_may_vote: true, formal: false, is_public: false };
     const cols = Object.keys(settings);
     const client = await pool.connect();
     try {
@@ -71,6 +73,7 @@ async function handlePOST(req: NextRequest, { params }: Params) {
   if (JSON.stringify(payload).length > 3_000_000) return NextResponse.json({ error: 'The poll is too large (images?)' }, { status: 400 });
   const s = readSettings(b);
   if ('error' in s) return NextResponse.json({ error: s.error }, { status: 400 });
+  if (s.settings.is_public === true && !a.societyPublic) return NextResponse.json({ error: 'Only a public Society’s polls can be made Public' }, { status: 400 });
   const problem = await formalProblem(a.societyId, { formal: s.settings.formal === true, is_quiz: s.settings.is_quiz === true, sealed: false });
   if (problem) return problem;
   const cols = Object.keys(s.settings);

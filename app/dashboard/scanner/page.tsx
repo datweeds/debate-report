@@ -4,6 +4,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { CONTENT_LABELS as SCAN_LABELS } from '@/lib/scanTargets';
+import FlaggedText, { type Excerpt } from '@/components/alerts/FlaggedText';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -15,6 +16,7 @@ type ContentAlert = {
   content_id: string | null;
   resolution_id: string | null;
   flagged_text: string | null;
+  excerpts?: Excerpt[] | null;
   flags: string[];
   status: string;
   content_hidden?: boolean;      // private Society, no break-glass: Sys Admin sees only that it exists
@@ -444,9 +446,7 @@ function ScannerCard({ alert, onAction }: { alert: ContentAlert; onAction: (id: 
           to see the content itself in an emergency, use Admin → Privacy.
         </p>
       ) : (
-        <blockquote className="rounded-lg border-l-2 border-slate-700 bg-slate-900/50 px-3 py-2 text-sm text-slate-300 leading-relaxed italic">
-          {truncate(alert.flagged_text)}
-        </blockquote>
+        <FlaggedText text={alert.flagged_text} excerpts={alert.excerpts} />
       )}
       {alert.flags.includes('reported') && (
         <p className="text-xs text-amber-300">
@@ -617,6 +617,15 @@ export default function ScannerPage() {
   const [flagsLoading,  setFlagsLoading]  = useState(false);
   const [error,         setError]         = useState('');
   const [accessDenied,  setAccessDenied]  = useState(false);
+  // ?society=<id> (from Manage society): just that Society's alerts
+  const [onlySociety,   setOnlySociety]   = useState<{ id: string; name: string | null } | null | undefined>(undefined);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('society');
+    if (!id || !/^\d+$/.test(id)) { setOnlySociety(null); return; }
+    setOnlySociety({ id, name: null });
+    fetch(`/api/manage/societies/${id}`).then(async r => r.ok && setOnlySociety({ id, name: (await r.json()).society?.name ?? null })).catch(() => {});
+  }, []);
+  const sq = onlySociety ? `&society=${onlySociety.id}` : '';
 
   useEffect(() => {
     if (!loading && !user) router.push('/login?next=/dashboard/scanner');
@@ -628,7 +637,7 @@ export default function ScannerPage() {
   const loadAlerts = useCallback(async (status: AlertStatus) => {
     setAlertsLoading(true); setError('');
     try {
-      const res = await fetch(`/api/alerts?status=${status}`);
+      const res = await fetch(`/api/alerts?status=${status}${sq}`);
       if (res.status === 403) { setAccessDenied(true); return; }
       if (!res.ok) throw new Error('Failed');
       const d = await res.json();
@@ -639,40 +648,40 @@ export default function ScannerPage() {
     } finally {
       setAlertsLoading(false);
     }
-  }, []);
+  }, [sq]);
 
   // Load pending appeals (masked items with appeal_status = 'sent')
   const loadAppeals = useCallback(async () => {
     try {
-      const res = await fetch('/api/alerts?status=masked');
+      const res = await fetch(`/api/alerts?status=masked${sq}`);
       if (!res.ok) return;
       const d = await res.json();
       setAppeals((d.alerts ?? []).filter((a: ContentAlert) => a.appeal_status === 'sent'));
     } catch { /* silent */ }
-  }, []);
+  }, [sq]);
 
   const loadFlags = useCallback(async (status: 'open' | 'cleared' = 'open') => {
     setFlagsLoading(true);
     try {
-      const res = await fetch(`/api/alerts/flags?status=${status}`);
+      const res = await fetch(`/api/alerts/flags?status=${status}${sq}`);
       if (!res.ok) throw new Error('Failed');
       const d = await res.json();
       setStatFlags(d.flags ?? []);
       if (status === 'open') setFlagsTotal(d.total ?? 0);   // the tab's badge counts open flags
     } catch { /* silent */ }
     finally { setFlagsLoading(false); }
-  }, []);
+  }, [sq]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || onlySociety === undefined) return;
     loadAlerts(alertStatus);
     loadAppeals();
-  }, [user, alertStatus, loadAlerts, loadAppeals]);
+  }, [user, alertStatus, loadAlerts, loadAppeals, onlySociety]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || onlySociety === undefined) return;
     loadFlags(flagStatus);
-  }, [user, loadFlags, flagStatus]);
+  }, [user, loadFlags, flagStatus, onlySociety]);
 
   const handleAlertAction = (id: string) => {
     const left = alerts.filter(a => a.id !== id);
@@ -708,6 +717,13 @@ export default function ScannerPage() {
           Reports from members and visitors, the abuse scanner’s alerts, and debate statement flags, for your current Society
           {user.isSysAdmin ? ' — showing all Societies as SysAdmin' : ''}.
         </p>
+        {onlySociety && (
+          <p className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-1.5 text-xs text-blue-200">
+            Showing only {onlySociety.name ?? 'one Society'}.
+            <a href="/dashboard/scanner" className="font-semibold text-blue-300 hover:underline">Show all my Societies</a>
+            <a href={`/dashboard/societies?society=${onlySociety.id}`} className="text-blue-300 hover:underline">← Back to Manage society</a>
+          </p>
+        )}
       </div>
 
       {/* Pending appeals — always shown at top */}

@@ -27,7 +27,7 @@ export async function GET(req: NextRequest, { params }: Params) {
     voted,
     myBallot: voted && c.voterKey ? await myBallot(poll, c.voterKey) : null,
     canVote: c.canVote && (!voted || poll.allow_revote),
-    isMember: c.a.isMember, manager,
+    isMember: c.a.isMember, manager, publicOnly: c.a.publicOnly,
     members: manager ? await memberCount(c.a.societyId) : null,
     voters: manager ? (await voterSplit([poll.id])).get(poll.id) ?? { members: 0, codes: 0 } : null,
     results: res,
@@ -98,7 +98,7 @@ async function handlePATCH(req: NextRequest, { params }: Params) {
   const set: Record<string, unknown> = { ...s.settings };
   if (poll.status !== 'draft') {
     // Once voting starts, only timing and who sees results can change: the rest would change what voters agreed to
-    for (const k of Object.keys(set)) if (!['closes_at', 'close_mode', 'result_visibility'].includes(k)) delete set[k];
+    for (const k of Object.keys(set)) if (!['closes_at', 'close_mode', 'result_visibility', 'is_public'].includes(k)) delete set[k];
     if (b.payload) return NextResponse.json({ error: 'Questions can only be edited while the poll is a draft' }, { status: 409 });
   }
   if (poll.status === 'draft') {
@@ -110,8 +110,9 @@ async function handlePATCH(req: NextRequest, { params }: Params) {
     const ent = await entitlementsFor(c.a.societyId);
     if (ent.enforced && !ent.limits.votingCodes) return planRefusal(`Voting codes for people without an account are on the Team and Network plans; this Society is on ${ent.name}.`);
   }
+  if (set.is_public === true && !c.a.societyPublic) return NextResponse.json({ error: 'Only a public Society’s polls can be made Public' }, { status: 400 });
   const item = pollItem(poll);
-  if (item) { set.is_quiz = false; set.allow_codes = false; delete set.members_may_vote; }   // sealed: see creating one
+  if (item) { set.is_quiz = false; set.allow_codes = false; delete set.members_may_vote; set.is_public = false; }   // sealed: see creating one
   if (b.payload && item) {
     const count = Number(b.questionCount);
     if (!sealedFor(item, b.payload, 4_000_000) || !Number.isInteger(count) || count < 1 || count > 50) {

@@ -7,6 +7,7 @@ import { openItemText } from '@/components/sealed/items';
 import { REF_ICON, type Ref } from '@/lib/refs';
 import { keysForSealed, resolveRef, type Resolved } from './resolve';
 import RefHtml from './RefHtml';
+import CloseButton from '@/components/ui/CloseButton';
 
 // A referenced item's read-only preview. It links to the item itself (where its
 // author or a moderator can edit it). References inside it open further
@@ -157,7 +158,7 @@ export default function RefPopup({ r, onClose }: { r: Ref; onClose: () => void }
             <p className="text-base font-semibold text-slate-100">{v?.sealed && !v.locked && <span className="mr-1" title="Sealed: end-to-end encrypted">🔐</span>}{title}</p>
             {v && <p className="text-[11px] text-slate-500">Preview{v.author ? ` · @${v.author}` : ''} · {day(v.created_at)}</p>}
           </div>
-          <button onClick={onClose} aria-label="Close" className="rounded-lg px-2 py-1 text-lg leading-none text-slate-400 hover:bg-slate-700/50 hover:text-white">×</button>
+          <CloseButton onClick={onClose} />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
           {v === undefined ? <div className="h-24 animate-pulse rounded-lg bg-slate-800/40" />

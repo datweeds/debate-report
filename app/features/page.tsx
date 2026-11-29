@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 type Item = { title: string; text: string };
-type Group = { id: string; icon?: string; eyebrow: string; title: string; lead?: string; items: Item[] };
+type Group = { id: string; icon?: string; eyebrow: string; title: string; lead?: string; more?: { href: string; label: string }; items: Item[] };
 
 // Each Society tool (ids match lib/features.ts, so the toolkit tiles link here), then the platform around them
 const GROUPS: Group[] = [
@@ -18,6 +18,7 @@ const GROUPS: Group[] = [
     { title: 'Votes on every point', text: 'Agree or disagree with each statement, and vote on the motion itself.' },
     { title: 'Evidence first', text: 'Back claims with sources, and see which points are left unsupported.' },
     { title: 'Quality checks', text: 'Rule-based and AI reviews flag weak links, repetition and fallacies, for Society Admins to act on.' },
+    { title: 'AI debate helper', text: 'Suggests the strongest arguments for and against a point, with evidence and warrants, for you to edit and post under your own name (Team and Network).' },
     { title: 'Public, Apply or Invite', text: 'Each debate can be open to all, by request, or for invited people only.' },
     { title: 'Closing decisions', text: 'Society Admins close a debate with a decision and a written rationale.' },
   ] },
@@ -57,8 +58,17 @@ const GROUPS: Group[] = [
     { title: 'Repeating events', text: 'Weekly meetings, monthly socials: every day, week, fortnight or month, changed one at a time or all together (Team and Network).' },
     { title: 'Who’s coming', text: 'Members say whether they plan to attend; you choose who sees the answers.' },
   ] },
-  { id: 'projects', icon: 'projects', eyebrow: 'Projects', title: 'Get things done together', items: [
-    { title: 'Project tasks and sub-tasks', text: 'With dates, owners and a Gantt view.' },
+  { id: 'projects', icon: 'projects', eyebrow: 'Projects', title: 'From a decision to a plan, in minutes',
+    lead: 'Most groups decide in one place and organise in another. On new.vote the plan lives next to the debate that settled it, and it’s built around the time your volunteers actually have.',
+    more: { href: '/guides/projects', label: 'Read the Project Manager’s guide →' }, items: [
+    { title: 'AI Project Planner', text: 'Describe the project and who can help, with their roles and the hours they have. The AI drafts 5 to 20 tasks in areas, with effort and the right person for each; new.vote works out realistic dates around everyone’s time and what has to come first. Edit the plan, then create it in one step (Team and Network).' },
+    { title: 'Break any task down', text: 'Split a task into sub-tasks yourself, or ask the AI for 5 to 20, dated around the team’s hours. Go as many levels deep as the work needs (AI on Team and Network).' },
+    { title: 'Plans that add up', text: 'A task with sub-tasks takes its dates, effort and progress from them, so the plan never disagrees with itself.' },
+    { title: 'Team and workload', text: 'Each person’s role, hours a week and time away, and a week-by-week view of who is over-stretched, across all the Society’s projects.' },
+    { title: 'Dependencies that keep the plan honest', text: 'Tasks wait for others to start or finish, with a lag or lead in working days. When a date slips, new.vote shows which tasks would move and moves them in one go; milestones mark the moments that matter.' },
+    { title: 'Gantt chart', text: 'Every task on a timeline, grouped by area, with dependency arrows, milestones and today. Drag a bar to move a task; the tasks that wait for it can move too.' },
+    { title: 'Reminders and a baseline', text: 'People are reminded before their tasks are due and when they’re overdue, by notification and email, and the Project Manager hears what’s slipped. Save a baseline to see how far the plan has moved.' },
+    { title: 'Do it again, take it with you', text: 'Copy a project as a template for next time, with every date moved to the new start. Export the tasks to a spreadsheet or the dates to your calendar.' },
     { title: 'Status reports', text: 'Members report progress on the tasks they’re allocated.' },
     { title: 'Risks and issues', text: 'A RAID log of risks, issues, dependencies and assumptions.' },
   ] },
@@ -84,19 +94,19 @@ const GROUPS: Group[] = [
     { title: 'Deleted means gone', text: 'Delete a Society and its key goes too, so its encrypted content can no longer be read.' },
   ] },
   { id: 'moderation', eyebrow: 'Safety and moderation', title: 'Safe by design, on every plan', items: [
-    { title: 'Image scanning', text: 'Every image uploaded is checked on our own server before it’s saved, on every plan, Pod included. Sexually explicit images are stopped before anyone sees them, and your images never leave new.vote to be checked.' },
+    { title: 'Image scanning', text: 'Every image uploaded is checked on our own server before it’s saved, on every plan, Pod included. Explicit images are stopped before anyone sees them, and your images never leave new.vote to be checked.' },
     { title: 'Text scanning', text: 'New posts are checked automatically for hate, threats, abuse and exposed personal details, and flagged for a person to review.' },
     { title: 'One review queue', text: 'Society Admins and the platform team see the same alerts, so action taken is visible to both.' },
     { title: 'Appeals', text: 'Authors can appeal a moderation decision.' },
     { title: 'Anyone can report', text: 'A Report button on everything, for members and visitors alike. Possibly illegal content goes straight to the new.vote team.' },
   ] },
   { id: 'child-safety', eyebrow: 'Child safety', title: 'Protecting young people, on every plan', items: [
-    { title: '16 and over', text: 'A neutral age check at sign-up: anyone under 16 can’t join, and can’t simply try again with a different answer.' },
+    { title: '16 and over', text: 'A neutral age question at sign-up: anyone under 16 can’t join, and can’t simply try again with a different answer.' },
     { title: 'Extra care for 16 and 17-year-olds', text: 'They’re marked Under 18 for Society Admins, never named on public pages, see no location features, and reports involving them are reviewed first.' },
     { title: 'No private messages', text: 'There’s no one-to-one messaging: conversations happen where a Society’s members and Admins can see them.' },
     { title: 'Local Societies are for adults', text: 'Find Societies near you by area. Your area stays on your own device, never on our servers, and joining a local Society is for people aged 18 and over.' },
     { title: 'Age signals, reviewed by people', text: 'Fixed, published rules notice when someone may be younger than they said, such as “I’m 14” or a school year. Only which rule matched is kept, never the words, and a person always decides.' },
-    { title: 'Age checks when it matters', text: 'Coming soon for local Societies: prove your age with a digital wallet, sharing only “over 18: yes”, checked on our own server; or with a face check that runs on your own device. We keep only your age group, how it was checked and the date.' },
+    { title: 'Age checks when it matters', text: 'Coming in 2027 for local Societies: prove your age with a digital wallet, sharing only “over 18: yes”, checked on our own server; or with a face check that runs on your own device. We keep only your age group, how it was checked and the date.' },
     { title: 'Age concerns, with outcomes', text: 'Society Admins and members can raise a concern that someone may be under 16. The new.vote team reviews it, and the Society’s Admins see when it was raised, why, and the outcome.' },
   ] },
   { id: 'running', eyebrow: 'Running a Society', title: 'Make it yours', items: [
@@ -153,6 +163,8 @@ export default function FeaturesPage() {
                 {g.icon && <FeatureIcon k={g.icon} className="h-4 w-4" />}{g.eyebrow}
               </span>
               <h2 id={`${g.id}-h`} className="text-2xl font-bold text-slate-100">{g.title}</h2>
+              {g.lead && <p className="max-w-3xl text-base leading-relaxed text-slate-400">{g.lead}</p>}
+              {g.more && <Link href={g.more.href} className="text-sm font-semibold text-blue-400 hover:text-blue-300">{g.more.label}</Link>}
             </div>
             <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
               {g.items.map(it => (

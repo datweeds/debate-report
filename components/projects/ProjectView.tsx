@@ -8,7 +8,11 @@ import RichText from '@/components/discussions/RichText';
 import TaskTree, { type Task, type TaskGroup } from './TaskTree';
 import Gantt from './Gantt';
 import { RaidList, StatusReport, type Raid } from './Report';
-import { Badge, FilterBar, fmtDate, inputCls, isFiltering, matchesFilter, PROJECT_STATUS, registerSealer, send, Sheet, TASK_STATUS, useFilter, type Filter, type Member } from './shared';
+import { Badge, FilterBar, fmtDate, inputCls, isFiltering, matchesFilter, PROJECT_STATUS, registerSealer, send, Sheet, TASK_STATUS, useFilter, type Baseline, type Filter, type Member } from './shared';
+import MoveProject from './MoveProject';
+import { CopyProject, ExportMenu } from './ExportCopy';
+import Team from './Team';
+import type { PlanPerson } from '@/lib/projectPlan';
 import SecureAccessDialog from '@/components/sealed/SecureAccessDialog';
 import { useSecureAccess } from '@/components/sealed/useSecureAccess';
 import { keysFor, newItemKeys, openItemText, sealItemText, sealItemTextOrNull, societyMembers, type ItemKeys } from '@/components/sealed/items';
@@ -22,9 +26,11 @@ type Data = {
   project: Project; tasks: Task[]; groups: TaskGroup[]; raid: Raid[]; me: string | null;
   canManage: boolean; canModerate: boolean; canContribute: boolean; isManager: boolean; canSeal: boolean;
   reports: { id: string; body: string }[] | null;
+  team?: PlanPerson[];
+  baseline?: Baseline | null;
 };
 const SEALED_PROJECT = 'Sealed project: its name, project tasks, comments, status reports, RAID log and group names are end-to-end encrypted, so only members can read them, not new.vote. Dates, statuses, allocations and dependencies stay visible, so the Gantt chart and date checks work. No AI, abuse scanning or Sys Admin emergency access.';
-const TABS = [{ id: 'tasks', label: 'Project tasks' }, { id: 'gantt', label: 'Gantt' }, { id: 'report', label: 'Status report & RAID' }] as const;
+const TABS = [{ id: 'tasks', label: 'Project tasks' }, { id: 'gantt', label: 'Gantt' }, { id: 'team', label: 'Team & workload' }, { id: 'report', label: 'Status report & RAID' }] as const;
 
 export default function ProjectView({ societyId, projectId }: { societyId: number; projectId: string }) {
   const router = useRouter();
@@ -38,6 +44,7 @@ export default function ProjectView({ societyId, projectId }: { societyId: numbe
   const taskParam = params.get('task');
   useEffect(() => { if (taskParam) setOpenTask(taskParam); }, [taskParam]);
   const [settings, setSettings] = useState(false);
+  const [moving, setMoving] = useState(false);
   const [filter, setFilter] = useFilter(`nv-project-tasks-filter-${projectId}`);
   // A sealed project: opened here with this person's keys, and sealed on the way out (see send())
   const societyBase = `/api/societies/${societyId}`;
@@ -125,6 +132,7 @@ export default function ProjectView({ societyId, projectId }: { societyId: numbe
     } catch (e) { setError((e as Error).message); }
   }
 
+  const [copying, setCopying] = useState(false);
   const go = (t: string) => router.replace(`/society/${societyId}/projects/${projectId}${t === 'tasks' ? '' : `?tab=${t}`}`);
   // Opening a task from the Gantt chart or report shows its sheet on the Tasks tab
   const openFromElsewhere = (id: string) => { go('tasks'); setOpenTask(id); };
@@ -142,7 +150,10 @@ export default function ProjectView({ societyId, projectId }: { societyId: numbe
           <h2 className="text-xl font-bold text-slate-100">{p.name}</h2>
           <Badge cls={PROJECT_STATUS[p.status]?.cls ?? ''}>{PROJECT_STATUS[p.status]?.label ?? p.status}</Badge>
           <span className="flex-1" />
+          {data.canManage && <Link href="/guides/projects" className="text-xs text-blue-400 hover:text-blue-300 print:hidden">Guide</Link>}
           {data.canManage && <button onClick={() => setSettings(true)} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:border-slate-500">Project settings</button>}
+          {data.tasks.length > 0 && <ExportMenu projectName={p.name} tasks={data.tasks} groups={data.groups ?? []} />}
+          {data.canModerate && !sealed && <button onClick={() => setCopying(true)} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:border-slate-500 print:hidden">Copy</button>}
           {tab === 'report' && <button onClick={() => window.print()} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:border-slate-500">Print</button>}
           <ReportButton kind="project" id={p.id} what="this project" sealed={p.protection === 'sealed'}
             shown={() => [p.name, p.description].filter(Boolean).join('\n')} />
@@ -181,31 +192,42 @@ export default function ProjectView({ societyId, projectId }: { societyId: numbe
       })()}
       {tab === 'tasks' && (
         <TaskTree base={base} tasks={data.tasks} groups={data.groups ?? []} me={data.me} canManage={data.canManage && canWrite} onChanged={load} open={openTask} setOpen={setOpenTask}
-          shownIds={isFiltering(filter) ? filteredIds(data.tasks, filter) : null} />
+          shownIds={isFiltering(filter) ? filteredIds(data.tasks, filter) : null}
+          team={data.team ?? []} aiOn={!sealed} onTeam={() => go('team')} />
       )}
       {tab === 'gantt' && (() => {
         const ids = isFiltering(filter) ? filteredIds(data.tasks, filter) : null;
-        return <Gantt tasks={ids ? data.tasks.filter(t => ids.has(t.id)) : data.tasks} groups={data.groups ?? []} projectStart={p.start_date} projectEnd={p.end_date} onOpen={openFromElsewhere} />;
+        return <Gantt tasks={ids ? data.tasks.filter(t => ids.has(t.id)) : data.tasks} groups={data.groups ?? []} projectStart={p.start_date} projectEnd={p.end_date} onOpen={openFromElsewhere} baseline={data.baseline ?? null}
+          base={base} canEdit={data.canManage && canWrite} onChanged={load} />;
       })()}
+      {tab === 'team' && (
+        <Team societyId={societyId} base={base} team={data.team ?? []} canManage={data.canManage && canWrite} sealed={sealed} onChanged={load} />
+      )}
       {tab === 'report' && (
         <div className="space-y-8">
-          <StatusReport base={base} tasks={data.tasks} onOpen={openFromElsewhere} />
+          <StatusReport base={base} tasks={data.tasks} onOpen={openFromElsewhere} baseline={data.baseline ?? null} canManage={data.canManage && canWrite} onChanged={load} />
           <RaidList base={base} raid={data.raid} me={data.me} canManage={data.canManage && canWrite} canContribute={data.canContribute && canWrite} onChanged={load} />
         </div>
       )}
 
+      {copying && <CopyProject base={base} societyId={societyId} projectName={p.name} onClose={() => setCopying(false)} />}
       {settings && (
         <ProjectSettings societyId={societyId} base={base} project={p} canModerate={data.canModerate}
           sealing={data.canSeal && !sealed ? sealProject : undefined} unsealing={sealed && keys?.keys.size ? unsealProject : undefined}
           onClose={() => setSettings(false)} onSaved={() => { setSettings(false); load(); }}
+          onMove={data.canModerate ? () => { setSettings(false); setMoving(true); } : undefined}
           onDeleted={() => router.push(`/society/${societyId}/projects`)} />
+      )}
+      {moving && (
+        <MoveProject base={base} name={p.name} onClose={() => setMoving(false)} onMoved={url => router.push(url)} />
       )}
     </div>
   );
 }
 
-function ProjectSettings({ societyId, base, project, canModerate, sealing, unsealing, onClose, onSaved, onDeleted }: {
+function ProjectSettings({ societyId, base, project, canModerate, sealing, unsealing, onClose, onSaved, onDeleted, onMove }: {
   societyId: number; base: string; project: Project; canModerate: boolean; onClose: () => void; onSaved: () => void; onDeleted: () => void;
+  onMove?: () => void;   // Society Admins: move it to another Society they run
   sealing?: () => void; unsealing?: () => void;   // seal or unseal the whole project
 }) {
   const [f, setF] = useState({
@@ -255,6 +277,9 @@ function ProjectSettings({ societyId, base, project, canModerate, sealing, unsea
         )}
         {unsealing && (
           <button type="button" onClick={unsealing} className="text-xs text-slate-400 hover:text-slate-200 hover:underline">Unseal this project</button>
+        )}
+        {onMove && (
+          <button type="button" onClick={onMove} className="block text-xs text-blue-300 hover:underline">Move to another Society…</button>
         )}
         {error && <p className="text-xs text-rose-400">{error}</p>}
         <div className="flex items-center gap-2">

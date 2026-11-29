@@ -74,7 +74,7 @@ export default function ProjectList({ societyId }: { societyId: number }) {
     <div className="space-y-4">
       {dialog && <SecureAccessDialog mode={dialog} onDone={() => setDialog(null)} onClose={() => setDialog(null)} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-slate-400">Work this Society&apos;s members are doing together.</p>
+        <p className="text-sm text-slate-400">Work this Society&apos;s members are doing together. <Link href="/guides/projects" className="text-blue-400 hover:text-blue-300">Project Manager’s guide</Link></p>
         {data.canCreate && !creating && (
           <button onClick={openCreate} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500">+ New project</button>
         )}

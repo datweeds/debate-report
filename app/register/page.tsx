@@ -121,7 +121,7 @@ function RegisterForm() {
     return (
       <AccessCodeScreen
         code={accessCode}
-        onDone={() => refresh().then(() => router.push('/'))}
+        onDone={() => refresh().then(() => { const n = params.get('next'); router.push(n && n.startsWith('/') && !n.startsWith('//') ? n : '/'); })}
       />
     );
   }
@@ -316,7 +316,7 @@ function RegisterForm() {
           {/* Email */}
           <div>
             <label className="block text-xs font-medium text-slate-400 mb-1">
-              Email <span className="text-slate-500">(optional — for newsletter only)</span>
+              Email <span className="text-slate-500">(optional)</span>
             </label>
             <input
               type="email"
@@ -326,6 +326,10 @@ function RegisterForm() {
               autoComplete="email"
               className="w-full rounded-lg border border-slate-700 bg-dr-surface px-3 py-2.5 text-sm text-slate-100 placeholder-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
+            <p className="mt-1 text-[11px] text-slate-500">
+              You don&apos;t need one to join Societies and take part. It&apos;s needed for the newsletter, or if you start and run a Society
+              of your own: the Society then needs a contact email so the new.vote team can reach you about reports or safety.
+            </p>
           </div>
 
           {/* Passkey info */}

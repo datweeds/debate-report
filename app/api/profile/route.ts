@@ -8,7 +8,7 @@ export async function GET() {
 
   const { rows } = await pool.query(
     `SELECT u.id, u.user_handle, u.user_full_name, u.user_bio, u.bio_public,
-            u.email, u.newsletter, u.user_tier,
+            u.email, u.email_verified_at, u.newsletter, u.user_tier,
             COALESCE(
               json_agg(
                 json_build_object(
@@ -30,7 +30,7 @@ export async function GET() {
   );
 
   if (!rows.length) return NextResponse.json({ error: 'User not found' }, { status: 404 });
-  return NextResponse.json(rows[0]);
+  return NextResponse.json(rows[0], { headers: { 'Cache-Control': 'no-store' } });   // always the latest, on every device
 }
 
 export async function PATCH(req: NextRequest) {
@@ -90,24 +90,25 @@ export async function PATCH(req: NextRequest) {
     }
   }
 
-  await pool.query(
-    `UPDATE users SET
-       user_full_name = COALESCE($1, user_full_name),
-       user_bio       = $2,
-       bio_public     = COALESCE($3, bio_public),
-       email          = $4,
-       newsletter     = COALESCE($5, newsletter),
-       updated_at     = NOW()
-     WHERE id = $6`,
-    [
-      displayName?.trim() || null,
-      bio?.trim() ?? null,
-      bioPublic !== undefined ? bioPublic : null,
-      email?.trim() || null,
-      newsletter !== undefined ? newsletter : null,
-      session.sub,
-    ]
-  );
+  // Change only the fields this save sent: the profile page saves its parts
+  // separately (name and bio, email and newsletter), and a field left out stays as it is
+  const sets: string[] = [], values: unknown[] = [];
+  const set = (col: string, v: unknown) => { values.push(v); sets.push(`${col} = $${values.length}`); };
+  if (typeof displayName === 'string' && displayName.trim()) set('user_full_name', displayName.trim());
+  if (typeof bio === 'string') set('user_bio', bio.trim() || null);
+  if (typeof bioPublic === 'boolean') set('bio_public', bioPublic);
+  if (typeof email === 'string') set('email', email.trim() || null);
+  if (typeof newsletter === 'boolean') set('newsletter', newsletter);
+  const { rows: [before] } = await pool.query('SELECT lower(email) AS e FROM users WHERE id = $1', [session.sub]);
+  if (sets.length) {
+    values.push(session.sub);
+    await pool.query(`UPDATE users SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $${values.length}`, values);
+  }
+  // A new email address is confirmed by an emailed link
+  if (typeof email === 'string' && email.trim() && email.trim().toLowerCase() !== (before?.e ?? '')) {
+    const { accountEmailChanged } = await import('@/lib/adminObligations');
+    void accountEmailChanged(session.sub);
+  }
 
   return NextResponse.json({ ok: true });
 }

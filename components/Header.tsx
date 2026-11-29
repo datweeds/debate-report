@@ -6,32 +6,20 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTheme } from './ThemeProvider';
 import { useAuth } from './AuthProvider';
-import { NvLogo } from './NvLogo';
+import { NvMark } from './NvMark';
 import { sectionsFor, societySectionHref, isSectionActive, societyRef } from './societies/SocietyTabs';
 import { siteTitle } from '@/lib/sitePages';
 import { groupPaths } from './dashboard/GroupTabs';
 import SocietyBrowser from './societies/SocietyBrowser';
 import { KeyIcon, LockIcon } from './societies/SocietyIcons';
 import AreaFilterControl from './areas/AreaFilterControl';
-import { matchIds, useAreaIndex, useMyArea, type AreaFilter } from './areas/myArea';
+import { matchIds, useAreaIndex, useMyAreas, type AreaFilter } from './areas/myArea';
 import { TOPIC_OPTIONS, topicLabel, useSocietySearch, useTopicCounts, type Kind } from './societies/societyFind';
+import { SUBJECTS } from '@/components/chamber/constants';
 
-export const TOPICS = [
-  { label: 'Culture, Identity & Social Issues', slug: 'culture' },
-  { label: 'Economics & Markets',               slug: 'economics' },
-  { label: 'Education & Knowledge',             slug: 'education' },
-  { label: 'Environment & Energy',              slug: 'environment' },
-  { label: 'Future & Existential Questions',    slug: 'future' },
-  { label: 'Health, Medicine & Bioethics',      slug: 'health' },
-  { label: 'History & Historical Interpretation', slug: 'history' },
-  { label: 'Law, Rights & Justice',             slug: 'law' },
-  { label: 'Media, Information & Epistemology', slug: 'media' },
-  { label: 'Philosophy, Ethics & Religion',     slug: 'philosophy' },
-  { label: 'Politics, Policy & Governance',     slug: 'politics' },
-  { label: 'Science & Technology',              slug: 'science' },
-];
+export const TOPICS = SUBJECTS.map(s => ({ label: s.label, slug: s.key }));
 
-type SocietyOption = { id: number; name: string; slug?: string | null; visibility?: string; isMember?: boolean; isOwner?: boolean; disabled?: string[] };
+type SocietyOption = { id: number; name: string; slug?: string | null; visibility?: string; isMember?: boolean; isOwner?: boolean; disabled?: string[]; isDemo?: boolean };
 type SocietyList = { current: SocietyOption | null; public: SocietyOption[]; private: SocietyOption[] };
 
 function NavLabel({ children }: { children: React.ReactNode }) {
@@ -165,14 +153,20 @@ function SocietyNavItem({ society, isCurrent, defaultOpen, switching, onEnter, o
           disabled={switching}
           className={`flex flex-1 min-w-0 items-center gap-3 px-3 py-1.5 text-sm text-left ${isCurrent ? 'text-blue-300 font-medium' : 'text-slate-300 hover:text-blue-300'}`}
         >
-          <span className={`flex-shrink-0 ${isCurrent ? 'text-blue-400' : 'text-slate-500'}`}>{icon}</span>
+          {/* New items: the yellow count takes the icon's place */}
+          {total > 0 && !open ? (
+            <span className="flex w-4 flex-shrink-0 justify-center" title={`${total} new`}>
+              <span className="rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold leading-none text-amber-300">{total > 99 ? '99+' : total}</span>
+            </span>
+          ) : (
+            <span className={`flex-shrink-0 ${isCurrent ? 'text-blue-400' : 'text-slate-500'}`}>{icon}</span>
+          )}
           <span className="min-w-0 flex-1 truncate" title={society.name}>{society.name}</span>
           {society.visibility && society.visibility !== 'public' && (
             <span className="flex-shrink-0 text-sky-300" title="Private Society" role="img" aria-label="Private"><LockIcon /></span>
           )}
           {society.isOwner && <span className="flex-shrink-0 text-sky-300" title="You own this Society" role="img" aria-label="You own it"><KeyIcon /></span>}
           {!canEnter && <span className="rounded border border-slate-600 px-1 text-[10px] text-slate-400">Apply</span>}
-          {total > 0 && !open && <span className="rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold leading-none text-amber-300">{total > 99 ? '99+' : total}</span>}
           {switching && <span className="text-slate-600">…</span>}
         </button>
         {canEnter && (
@@ -206,6 +200,21 @@ function SocietyNavItem({ society, isCurrent, defaultOpen, switching, onEnter, o
 }
 
 // ── Icons ─────────────────────────────────────────────────────────────────────
+
+// Icons for a Society's sections, in the phone bottom bar
+const SECTION_ICONS: Record<string, React.ReactNode> = {
+  discussions: <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M8 10h8M8 14h5M4 5h16v11H9l-5 4V5z" /></svg>,
+  events: <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M7 3v3M17 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" /></svg>,
+  documents: <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8l-5-5zM14 3v5h5M9 13h6M9 17h6" /></svg>,
+  polls: <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M5 20V10M12 20V4M19 20v-7" /></svg>,
+  '': <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h7v5H4zM13 13h7v5h-7zM7.5 11v4.5H13" /></svg>,
+  projects: <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h10M4 12h16M4 18h7" /></svg>,
+  news: <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M5 5h11v14H6a1 1 0 0 1-1-1V5zM16 9h3v9a1 1 0 0 1-1 1h-2M8 9h5M8 13h5" /></svg>,
+  meet: <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 10l5-3v10l-5-3M4 7h11v10H4z" /></svg>,
+  tasks: <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" /></svg>,
+  principles: <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 3l8 4v5c0 4.5-3.5 8-8 9-4.5-1-8-4.5-8-9V7l8-4z" /></svg>,
+  about: <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 8h.01M11 12h1v5h1M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z" /></svg>,
+};
 
 const icons = {
   stuff:     <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25A2.25 2.25 0 0 1 13.5 18v-2.25Z" /></svg>,
@@ -255,7 +264,7 @@ export default function Header() {
   const [browsing,      setBrowsing]      = useState<{ q?: string; topic?: string; kind?: Kind; area?: AreaFilter } | null>(null);
   const [findArea,      setFindArea]      = useState<AreaFilter>({ mode: 'any' });
   const areaIdx = useAreaIndex(user?.sub);
-  const myArea = useMyArea();
+  const myArea = useMyAreas();
   const areaIds = areaIdx?.adult ? matchIds(areaIdx, findArea, myArea) : null;
   const finding = !!findQ.trim() || !!findTopic || areaIds !== null;
   const found = useSocietySearch({ q: findQ, topic: findTopic, kind: 'all', limit: 15, enabled: finding, ids: areaIds });
@@ -455,7 +464,7 @@ export default function Header() {
             </button>
             {/* On home: mobile-only logo; on inner pages: always show logo */}
             <Link href="/" className={`${isHomePage ? 'sm:hidden' : ''} flex items-center gap-2 select-none`}>
-              <NvLogo className="w-7 h-7" />
+              <NvMark className="h-6 w-auto" />
               {/* On phones a Society's name takes the middle, so keep just the logo */}
               <span className={`${viewedSociety || pageTitle ? 'hidden sm:inline' : ''} text-base font-bold tracking-tight text-slate-100`}>
                 new<span className="text-blue-400">.vote</span>
@@ -466,7 +475,7 @@ export default function Header() {
           {/* Centre: home page → big logo; inner pages → customer name */}
           {isHomePage ? (
             <Link href="/" className="hidden sm:flex absolute left-1/2 -translate-x-1/2 items-center gap-2 select-none">
-              <NvLogo className="w-8 h-8" />
+              <NvMark className="h-7 w-auto" />
               <span className="text-lg font-bold tracking-tight text-slate-100">
                 new<span className="text-blue-400">.vote</span>
               </span>
@@ -548,38 +557,65 @@ export default function Header() {
         aria-hidden="true"
       />
 
-      {/* ── Mobile bottom tab bar ────────────────────────────────────────────── */}
-      <nav className="sm:hidden fixed bottom-0 left-0 right-0 z-40 flex border-t border-blue-900/20 bg-[#080d1a]/95 backdrop-blur-md">
-        {[
-          { href: '/chamber',            label: 'Debates',   icon: icons.debate },
-          ...(user?.isSysAdmin ? [
-            { href: '/scotparl/proposals', label: 'Proposals', icon: icons.proposals },
-            { href: '/scotparl/bills',     label: 'Laws',      icon: icons.laws },
-            { href: '/scotparl/principles',label: 'Principles',icon: icons.principles },
-          ] : []),
-        ].map(({ href, label, icon }) => {
-          const active = pathname === href || pathname.startsWith(href);
+      {/* ── Mobile bottom tab bar ──────────────────────────────────────────────
+           In a Society: its sections (as the tabs at the top), scrolling sideways,
+           with More always at the end. Elsewhere: Home, Browse, My Stuff, Profile, More. */}
+      {(() => {
+        const all = societies ? [...societies.public, ...societies.private] : [];
+        const inSociety = /^\/society\//.test(pathname) && viewedSociety ? all.find(x => x.id === viewedSociety) : undefined;
+        const tab = (active: boolean) => `flex flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-medium transition-colors ${active ? 'text-blue-400' : 'text-slate-500 hover:text-slate-300'}`;
+        const more = (
+          <button onClick={() => setMenuOpen(true)} className={`${tab(false)} w-16 flex-shrink-0 border-l border-blue-900/20`}>
+            <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" /></svg>
+            More
+          </button>
+        );
+        if (inSociety) {
+          const ref = societyRef(inSociety.id, inSociety.slug);
+          const counts = unread[String(inSociety.id)] ?? {};
           return (
-            <Link
-              key={href}
-              href={href}
-              className={`flex flex-1 flex-col items-center justify-center gap-0.5 py-2.5 text-[10px] font-medium transition-colors ${active ? 'text-blue-400' : 'text-slate-500 hover:text-slate-300'}`}
-            >
-              <span className={active ? 'text-blue-400' : 'text-slate-500'}>{icon}</span>
-              {label}
-            </Link>
+            <nav aria-label={`${inSociety.name} sections`} className="sm:hidden fixed bottom-0 left-0 right-0 z-40 flex border-t border-blue-900/20 bg-[#080d1a]/95 backdrop-blur-md">
+              <div className="flex min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {sectionsFor(inSociety.disabled).map(sec => {
+                  const active = isSectionActive(pathname, ref, sec.slug);
+                  const n = counts[sec.slug || 'debates'] ?? 0;
+                  return (
+                    <Link key={sec.label} href={societySectionHref(ref, sec.slug)} className={`${tab(active)} relative min-w-[4.5rem] flex-shrink-0 px-2`}
+                      ref={el => { if (el && active) el.scrollIntoView({ block: 'nearest', inline: 'center' }); }}>
+                      <span className={active ? 'text-blue-400' : 'text-slate-500'}>{SECTION_ICONS[sec.slug] ?? icons.forums}</span>
+                      {sec.label}
+                      {n > 0 && !active && <span className="absolute right-2 top-1 rounded-full bg-amber-500/20 px-1 text-[9px] font-bold leading-tight text-amber-300">{n > 99 ? '99+' : n}</span>}
+                    </Link>
+                  );
+                })}
+              </div>
+              {more}
+            </nav>
           );
-        })}
-        <button
-          onClick={() => setMenuOpen(true)}
-          className="flex flex-1 flex-col items-center justify-center gap-0.5 py-2.5 text-[10px] font-medium text-slate-500 hover:text-slate-300 transition-colors"
-        >
-          <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-          </svg>
-          More
-        </button>
-      </nav>
+        }
+        const items = [
+          { href: '/', label: 'Home', icon: icons.home, active: pathname === '/' },
+          { label: 'Browse', icon: <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path strokeLinecap="round" d="m20 20-3.5-3.5" /></svg>, onClick: () => setBrowsing({}) },
+          user ? { href: '/my-stuff', label: 'My Stuff', icon: icons.stuff, active: pathname.startsWith('/my-stuff') }
+               : { href: '/register', label: 'Sign up', icon: icons.signup, active: pathname.startsWith('/register') },
+          user ? { href: '/profile', label: 'Profile', icon: icons.profile, active: pathname.startsWith('/profile') }
+               : { href: '/login', label: 'Log in', icon: icons.login, active: pathname.startsWith('/login') },
+        ];
+        return (
+          <nav aria-label="Main" className="sm:hidden fixed bottom-0 left-0 right-0 z-40 flex border-t border-blue-900/20 bg-[#080d1a]/95 backdrop-blur-md">
+            {items.map(it => 'href' in it && it.href ? (
+              <Link key={it.label} href={it.href} className={`${tab(!!it.active)} flex-1`}>
+                <span className={it.active ? 'text-blue-400' : 'text-slate-500'}>{it.icon}</span>{it.label}
+              </Link>
+            ) : (
+              <button key={it.label} onClick={it.onClick} className={`${tab(false)} flex-1`}>
+                <span className="text-slate-500">{it.icon}</span>{it.label}
+              </button>
+            ))}
+            {more}
+          </nav>
+        );
+      })()}
 
       {/* ── Slide-in nav drawer ───────────────────────────────────────────────── */}
       <div
@@ -592,7 +628,7 @@ export default function Header() {
         {/* Drawer header (hidden when pinned — the page header is visible above) */}
         <div className="nav-drawer-head flex h-16 items-center justify-between px-5 border-b border-blue-900/15 flex-shrink-0">
           <Link href="/" onClick={close} className="flex items-center gap-2">
-            <NvLogo className="w-7 h-7" />
+            <NvMark className="h-6 w-auto" />
             <span className="font-bold text-slate-100">new<span className="text-blue-400">.vote</span></span>
           </Link>
           <button onClick={close} aria-label="Close menu" className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:text-slate-200 hover:bg-white/5">
@@ -622,7 +658,11 @@ export default function Header() {
                other by searching as they type, optionally within a topic. Sections
                open by default when the visitor belongs to exactly one Society. ── */}
           {societies && (() => {
-            const all = [...societies.public, ...societies.private];
+            const hideDemo = (x: { isDemo?: boolean; isMember?: boolean }) => !!user && !!x.isDemo && !x.isMember;
+            const demoIds = new Set([...societies.public, ...societies.private].filter(x => x.isDemo).map(x => x.id));
+            const all = [...societies.public, ...societies.private]
+              .filter(x => !hideDemo(x))
+              .sort((a, b) => (user ? 0 : Number(!!b.isDemo) - Number(!!a.isDemo)));
             const associated = all.filter(x => x.isMember).length;
             const item = (x: SocietyOption, icon: React.ReactNode) => (
               <SocietyNavItem
@@ -666,7 +706,7 @@ export default function Header() {
                 </div>
                 {finding ? (
                   <div className="space-y-0.5" aria-live="polite">
-                    {found.list.map(x => item({ id: x.id, name: x.name, slug: x.slug, visibility: x.visibility, isMember: x.isMember, disabled: x.disabled }, icon(x as SocietyOption)))}
+                    {found.list.filter(x => !(user && demoIds.has(x.id) && !x.isMember)).map(x => item({ id: x.id, name: x.name, slug: x.slug, visibility: x.visibility, isMember: x.isMember, disabled: x.disabled }, icon(x as SocietyOption)))}
                     {!found.list.length && (
                       <p className="px-3 py-1.5 text-xs text-slate-500">{found.loading ? 'Searching…' : found.error ? 'Couldn’t search. Try again.' : 'No Societies match.'}</p>
                     )}
@@ -675,9 +715,14 @@ export default function Header() {
                         className="px-3 py-1 text-xs text-blue-400 hover:text-blue-300">See all results →</button>
                     )}
                   </div>
-                ) : shortlist.length > 0 ? (
+                ) : user && shortlist.length > 0 ? (
                   <NavSection id="my_societies" label={`Your Societies (${mine.length})`} defaultOpen badge={fresh(mine)}>
                     {shortlist.map(x => item(x, icon(x)))}
+                  </NavSection>
+                ) : !user && all.length > 0 ? (
+                  // Signed out: the listed Societies (public, then private ones people can ask to join)
+                  <NavSection id="listed_societies" label={`Societies (${all.length})`} defaultOpen>
+                    {all.slice(0, 15).map(x => item(x, x.isDemo ? <span aria-label="Pinned" title="Pinned: try new.vote here">📌</span> : icon(x)))}
                   </NavSection>
                 ) : null}
                 <button type="button" onClick={() => { close(); setBrowsing({}); }}
@@ -726,6 +771,9 @@ export default function Header() {
                     </NavLink>
                     <NavLink href="/dashboard/debates" also={groupPaths('Debates')} onClick={close} pathname={pathname} icon={icons.debates_manage}>
                       Debates
+                    </NavLink>
+                    <NavLink href="/dashboard/projects" also={groupPaths('Projects')} onClick={close} pathname={pathname} icon={icons.task}>
+                      Projects
                     </NavLink>
                     <NavLink
                       href="/dashboard/join-requests" also={groupPaths('Users')} onClick={close} pathname={pathname} icon={icons.signup}

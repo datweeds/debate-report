@@ -1,12 +1,14 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import StockImagePicker from './StockImagePicker';
 
 // Society dashboard image: upload, replace, remove (saved immediately).
-export default function SocietyImageField({ endpoint, value, onChange }: {
-  endpoint: string;   // POST uploads, DELETE removes
+export default function SocietyImageField({ endpoint, value, onChange, stockText }: {
+  endpoint: string;   // POST uploads, DELETE removes; POST {endpoint}/stock uses a free picture
   value: string | null;
   onChange: (path: string | null) => void;
+  stockText?: string; // offer "Find an image", searched from these words (the name and tagline)
 }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr]   = useState('');
@@ -66,6 +68,17 @@ export default function SocietyImageField({ endpoint, value, onChange }: {
         )}
         <span className="text-[11px] text-slate-600">JPEG, PNG or WebP, up to 5 MB</span>
       </div>
+      {stockText !== undefined && (
+        <div className="mt-2">
+          <StockImagePicker initialText={stockText} onPick={async h => {
+            const r = await fetch(`${endpoint}/stock`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: h.id }) });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok) return d.error ?? 'Couldn’t use that picture';
+            onChange(d.imagePath);
+            return null;
+          }} />
+        </div>
+      )}
       {err && <p className="text-xs text-red-400 mt-1">{err}</p>}
     </div>
   );

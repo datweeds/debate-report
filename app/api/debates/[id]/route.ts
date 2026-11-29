@@ -8,12 +8,11 @@ import { isSocietyModerator } from '@/lib/roles';
 import { openDeep } from '@/lib/societyCrypto';
 import { debateE2E, sealDebate } from '@/lib/debateCrypto';
 import { lockSafe } from '@/lib/lockSafe';
+import { SUBJECT_KEYS } from '@/components/chamber/constants';
+import { readTopics } from '@/lib/societyTopics';
 
 
-const VALID_SUBJECTS = new Set([
-  'culture', 'economics', 'education', 'environment', 'future',
-  'health', 'history', 'law', 'media', 'philosophy', 'politics', 'science',
-]);
+const VALID_SUBJECTS = new Set(SUBJECT_KEYS);
 
 const ALLOWED_IMAGE_TYPES: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -25,7 +24,7 @@ type Params = { params: Promise<{ id: string }> };
 
 async function getDebate(id: string) {
   const { rows } = await pool.query(
-    `SELECT s.id, s.stat_title, s.stat_description, s.subject_area,
+    `SELECT s.id, s.stat_title, s.stat_description, s.subject_area, s.topics,
             s.customer_id, s.debate_visibility, s.image_path, s.created_at, s.created_by,
             u.user_handle AS creator_handle,
             COUNT(c.id)::int AS child_count
@@ -94,6 +93,8 @@ async function handlePATCH(req: NextRequest, { params }: Params) {
   // JSON: update fields
   const body = await req.json();
   const { title, description, subjectArea, removeImage } = body;
+  const topics = body.topics === undefined ? null : readTopics(body.topics) ?? [];
+  if (topics && !topics.length) return NextResponse.json({ error: 'Choose at least one topic' }, { status: 400 });
 
   if (title !== undefined) {
     if (!title.trim()) return NextResponse.json({ error: 'Title cannot be empty' }, { status: 400 });
@@ -108,16 +109,18 @@ async function handlePATCH(req: NextRequest, { params }: Params) {
      SET stat_title       = COALESCE($1, stat_title),
          stat_description = CASE WHEN $2::boolean THEN $3 ELSE COALESCE($4, stat_description) END,
          subject_area     = COALESCE($5, subject_area),
-         image_path       = CASE WHEN $6::boolean THEN NULL ELSE image_path END
+         image_path       = CASE WHEN $6::boolean THEN NULL ELSE image_path END,
+         topics           = COALESCE($8::text[], topics)
      WHERE id = $7`,
     [
       await sealDebate(id, title?.trim() ?? null),
       description !== undefined,
       await sealDebate(id, description?.trim() || null),
       await sealDebate(id, description?.trim() ?? null),
-      subjectArea ?? null,
+      topics ? null : subjectArea ?? null,
       removeImage === true,
       id,
+      topics,
     ]
   );
 

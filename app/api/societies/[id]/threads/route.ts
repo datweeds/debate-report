@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { notifyNew } from '@/lib/notify';
 import pool from '@/lib/db';
 import { openRows, sealText } from '@/lib/societyCrypto';
-import { discussionAccess, membersOnly } from '@/lib/discussions';
+import { discussionAccess, membersOnly, membersOnlyInfo } from '@/lib/discussions';
 import { lockSafe } from '@/lib/lockSafe';
 import { allowsSealed, getIdentity, readLocks, sealedMembers } from '@/lib/sealed/server';
 import { UUID_RE } from '@/lib/discussions';
@@ -13,9 +13,9 @@ type Params = { params: Promise<{ id: string }> };
 export async function GET(req: NextRequest, { params }: Params) {
   const a = await discussionAccess(req, (await params).id);
   if (!a) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  if (!a.isMember && !a.canModerate && !a.breakGlass && !a.isDemo) return membersOnly(a.societyId, a.session);
+  // Non-members see only the discussions a Society Admin has marked Public
   const { rows } = await pool.query(
-    `SELECT t.id, t.title, t.created_at, t.last_post_at, t.pinned, t.locked, t.protection, t.sealed_epoch,
+    `SELECT t.id, t.title, t.created_at, t.last_post_at, t.pinned, t.locked, t.protection, t.sealed_epoch, t.is_public,
             u.user_handle AS author,
             (SELECT COUNT(*)::int FROM discussion_posts p WHERE p.thread_id = t.id AND p.deleted_at IS NULL) AS post_count,
             (SELECT lu.user_handle FROM discussion_posts lp LEFT JOIN users lu ON lu.id = lp.created_by
@@ -27,13 +27,15 @@ export async function GET(req: NextRequest, { params }: Params) {
                  AND np.created_at > COALESCE((SELECT seen_at FROM discussion_thread_seen ts WHERE ts.thread_id = t.id AND ts.user_id = $2::uuid),
                                               now() - interval '14 days')) END AS new_count
      FROM discussion_threads t LEFT JOIN users u ON u.id = t.created_by
-     WHERE t.customer_id = $1 AND t.deleted_at IS NULL
+     WHERE t.customer_id = $1 AND t.deleted_at IS NULL${a.publicOnly ? ' AND t.is_public' : ''}
      ORDER BY t.pinned DESC, t.last_post_at DESC
      LIMIT 200`,
     [a.societyId, a.session?.sub ?? null],
   );
   await openRows(a.societyId, rows, ['title']);
-  return NextResponse.json({ threads: rows, canPost: a.canPost, canModerate: a.canModerate, allowSealed: await allowsSealed(a.societyId) });
+  if (a.publicOnly && !rows.length) return membersOnly(a.societyId, a.session);
+  const joinInfo = a.publicOnly ? await membersOnlyInfo(a.societyId, a.session) : null;
+  return NextResponse.json({ threads: rows, publicOnly: joinInfo, canMarkPublic: a.canModerate && a.societyPublic, canPost: a.canPost && !a.publicOnly, canModerate: a.canModerate, allowSealed: await allowsSealed(a.societyId) });
 }
 
 // POST { title, body } — start a discussion. Sealed: { protection: 'sealed', id,

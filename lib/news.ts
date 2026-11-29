@@ -214,3 +214,26 @@ export function verifySignature(body: string, header: string | null, secret: str
   const a = Buffer.from(parts.v1, 'hex'), b = Buffer.from(expected, 'hex');
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
+
+// The latest edition's top three stories (headline first), for the About page and the
+// teaser shown to people who can't open the Society. Null if News has nothing yet.
+export type LatestNews = { title: string; date: string; stories: { cluster_id: string; title: string; section_heading: string; source: string; image: string | null }[] };
+export async function latestNews(societyId: number, societyName: string): Promise<LatestNews | null> {
+  const { rows: [n] } = await pool.query('SELECT title FROM society_news WHERE customer_id = $1', [societyId]);
+  if (!n) return null;
+  const { rows: [e] } = await pool.query(
+    `SELECT edition_date::text AS edition_date, cadence, items FROM society_news_editions
+     WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 1`, [societyId]);
+  type Item = { cluster_id: string; title: string; image_url?: string | null; section_heading?: string; is_headline?: boolean; relevance?: number; source_count?: number; top_sources?: { outlet?: string }[] };
+  const items = (Array.isArray(e?.items) ? e.items : []) as Item[];
+  if (!items.length) return null;
+  const stories = [...items]
+    .sort((a, b) => Number(!!b.is_headline) - Number(!!a.is_headline) || (b.relevance ?? 0) - (a.relevance ?? 0))
+    .slice(0, 3)
+    .map(s => ({
+      cluster_id: s.cluster_id, title: s.title, section_heading: s.section_heading ?? '',
+      image: typeof s.image_url === 'string' && s.image_url.startsWith('https://') ? s.image_url : null,
+      source: `${s.top_sources?.[0]?.outlet ?? 'Source'}${(s.source_count ?? 0) > 1 ? ` + ${(s.source_count ?? 0) - 1} more` : ''}`,
+    }));
+  return { title: editionTitle(societyName, { title: n.title, cadence: e.cadence }), date: e.edition_date, stories };
+}

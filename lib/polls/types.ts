@@ -62,6 +62,7 @@ export type PollSettings = {
   is_quiz: boolean;
   allow_codes: boolean;
   members_may_vote: boolean;
+  is_public: boolean;                       // anyone may see it, signed in or not (public Societies; never sealed)
   formal: boolean;                          // a formal ballot (lib/polls/formal.ts)
   quorum_pct: number | null;
   majority: 'simple' | 'two_thirds' | 'three_quarters';

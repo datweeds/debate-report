@@ -16,7 +16,7 @@ const CARD = `c.id, c.name, c.subdomain AS slug, left(c.description, 400) AS des
   c.disabled_sections, c.area_id,
   (EXISTS (SELECT 1 FROM customer_members m WHERE m.customer_id = c.id AND m.user_id = $1)
    OR EXISTS (SELECT 1 FROM customer_roles r WHERE r.tenant_id = c.id AND r.user_id = $1 AND r.role = 'customer_admin')) AS is_member`;
-const LISTED = `(c.status = 'active' OR c.status IS NULL)`;
+const LISTED = `(c.status = 'active' OR c.status IS NULL) AND c.suspended_at IS NULL`;
 
 type Row = { id: number; name: string; slug: string | null; description: string | null; visibility: SocietyCard['visibility'];
   topics: string[] | null; disabled_sections: string[] | null; is_member: boolean; area_id?: string | null; total?: string };

@@ -113,7 +113,24 @@ export async function getStatementForOwnershipCheck(id: string) {
   return stmt;
 }
 
-export async function updateStatementText(id: string, title: string, description: string | null, resolutionId: string, editedBy: string): Promise<ApiResult<{ ok: true }>> {
+/**
+ * Whether other people have built on this statement's wording: voted on it, answered it
+ * with a statement of their own, or commented on it. After that only a Society Admin
+ * may change its title (its author can still change the description).
+ */
+export async function othersHaveResponded(id: string): Promise<boolean> {
+  const { rows: [r] } = await pool.query(
+    `SELECT EXISTS (SELECT 1 FROM stat_votes v WHERE v.statement_id = s.id AND v.created_by IS DISTINCT FROM s.created_by)
+         OR EXISTS (SELECT 1 FROM stat_relationships sr JOIN statements c ON c.id = sr.stat_id_supported_by
+                    WHERE sr.stat_id_supported = s.id AND c.created_by IS DISTINCT FROM s.created_by)
+         OR EXISTS (SELECT 1 FROM comments k WHERE k.statement_id = s.id AND NOT COALESCE(k.is_deleted, false)
+                    AND k.created_by IS DISTINCT FROM s.created_by) AS busy
+     FROM statements s WHERE s.id = $1`, [id]);
+  return !!r?.busy;
+}
+export const TITLE_LOCKED = 'Other people have voted on, answered or commented on this statement, so only a Society Admin can change its title now. You can still change the description.';
+
+export async function updateStatementText(id: string, title: string, description: string | null, resolutionId: string, editedBy: string, asSocietyAdmin = false): Promise<ApiResult<{ ok: true }>> {
   const newTitle = title.trim();
   if (!newTitle) return { ok: false, status: 400, error: 'Title is required' };
 
@@ -122,14 +139,10 @@ export async function updateStatementText(id: string, title: string, description
 
   // In sealed debates an unchanged title comes back exactly as stored
   const sameTitle = newTitle === stmt.stat_title || newTitle === await openDebateText(stmt.stat_title);
-  if (!sameTitle) {
-    const { rows: children } = await pool.query(
-      'SELECT 1 FROM stat_relationships WHERE stat_id_supported = $1 LIMIT 1',
-      [id],
-    );
-    if (children.length > 0) {
-      return { ok: false, status: 422, error: 'Cannot change the statement text — it has connected responses that depend on it.' };
-    }
+  // Changing the wording could undo what others voted and argued on: once they have
+  // responded, only a Society Admin may (e.g. to fix a mistake)
+  if (!sameTitle && !asSocietyAdmin && await othersHaveResponded(id)) {
+    return { ok: false, status: 422, error: TITLE_LOCKED };
   }
 
   let storedTitle: string, desc: string | null;

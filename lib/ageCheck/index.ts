@@ -34,7 +34,8 @@ export async function recordCheck(userId: string, r: { over16: boolean; over18: 
 
 /** Why this member can't join a Society that has an Area, or null if they can. */
 export async function areaJoinProblem(userId: string, societyId: number): Promise<string | null> {
-  const { rows: [c] } = await pool.query('SELECT area_id FROM customers WHERE id = $1', [societyId]);
+  const { rows: [c] } = await pool.query('SELECT area_id, suspended_at FROM customers WHERE id = $1', [societyId]);
+  if (c?.suspended_at) return 'This Society is suspended by the new.vote team, so it can’t take new members for now.';
   if (!c?.area_id) return null;   // not local: no check needed
   const { rows: [u] } = await pool.query('SELECT age_band, age_source FROM users WHERE id = $1', [userId]);
   if (u?.age_band !== '18+') return 'This Society is for people aged 18 and over.';

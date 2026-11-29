@@ -21,6 +21,9 @@ type Props = {
   initialSocietyId?: number | 'all';
 };
 
+// A debate's topics (older rows: just its main one)
+const topicsOf = (d: { subject_area: string; topics?: string[] }) => (d.topics?.length ? d.topics : [d.subject_area]);
+
 export default function Switchboard({ currentId, onSelect, onClose, initialTopic, initialSocietyId }: Props) {
   const [debates, setDebates] = useState<PublicDebate[]>([]);
   const [loading, setLoading] = useState(true);
@@ -67,7 +70,7 @@ export default function Switchboard({ currentId, onSelect, onClose, initialTopic
   // Apply topic filter once both debates and initialTopic are available
   useEffect(() => {
     if (!initialTopic || debates.length === 0) return;
-    if (debates.some(d => d.subject_area === initialTopic)) {
+    if (debates.some(d => topicsOf(d).includes(initialTopic))) {
       setTopic(initialTopic);
     }
   }, [initialTopic, debates]);
@@ -79,7 +82,7 @@ export default function Switchboard({ currentId, onSelect, onClose, initialTopic
   }, []);
 
   const availableTopics = Array.from(
-    new Set(debates.map(d => d.subject_area).filter(Boolean))
+    new Set(debates.flatMap(topicsOf).filter(Boolean))
   ).sort();
 
   const showingAll = societyFilter === ALL_SOCIETIES;
@@ -87,11 +90,11 @@ export default function Switchboard({ currentId, onSelect, onClose, initialTopic
 
   const filtered = debates.filter(d => {
     const matchesSociety = showingAll || !societyFilter || String(d.customer_id ?? '') === societyFilter;
-    const matchesTopic = !topic || d.subject_area === topic;
+    const matchesTopic = !topic || topicsOf(d).includes(topic);
     const q = filter.toLowerCase();
     const matchesText = !q ||
       d.stat_title.toLowerCase().includes(q) ||
-      (SUBJECT_LABELS[d.subject_area] ?? d.subject_area).toLowerCase().includes(q);
+      topicsOf(d).some(t => (SUBJECT_LABELS[t] ?? t).toLowerCase().includes(q));
     return matchesSociety && matchesTopic && matchesText;
   });
 
@@ -216,9 +219,11 @@ export default function Switchboard({ currentId, onSelect, onClose, initialTopic
                   <p className="text-sm text-slate-100 font-medium line-clamp-2 leading-snug mb-1.5">{d.stat_title}</p>
                   <div className="flex items-center gap-2 flex-wrap">
                     {/* Topic lozenge */}
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-bold border ${SUBJECT_COLOURS[d.subject_area] ?? 'bg-slate-700 text-slate-400 border-slate-600'}`}>
-                      {SUBJECT_LABELS[d.subject_area] ?? d.subject_area}
-                    </span>
+                    {topicsOf(d).map(t => (
+                      <span key={t} className={`rounded-full px-2 py-0.5 text-xs font-bold border ${SUBJECT_COLOURS[t] ?? 'bg-slate-700 text-slate-400 border-slate-600'}`}>
+                        {SUBJECT_LABELS[t] ?? t}
+                      </span>
+                    ))}
                     {showingAll && d.society_name && (
                       <span className="rounded-full px-2 py-0.5 text-xs font-bold border bg-slate-800 text-slate-400 border-slate-600">
                         {d.society_name}

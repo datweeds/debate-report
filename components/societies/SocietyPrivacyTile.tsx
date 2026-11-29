@@ -19,10 +19,10 @@ export default async function SocietyPrivacyTile({ societyId }: { societyId: num
           : 'Private: debates, polls, discussions, documents, events, projects and principles are stored encrypted with this Society’s own key.' }
       : r.is_demo
         ? { icon: '🌐', text: 'Demo: everything here is public so you can see how new.vote works. Real Societies can be private, with their content encrypted.' }
-        : { icon: '🌐', text: 'Public: anyone can read this Society. Its Apply and Invite debates are stored encrypted; Society Admins can make the whole Society private to encrypt everything.' },
+        : { icon: '🌐', text: 'Public: anyone can read items tagged as Public by the Society Admins. Everything else needs an account, and Discussions are for members. Apply and Invite debates are stored encrypted; Society Admins can make the whole Society private to encrypt everything.' },
     priv
       ? { icon: '🛡️', text: r.emergency ? `Emergency admin access: ${r.emergency} in the last 90 days, each logged with a reason.` : 'No emergency admin access in the last 90 days.' }
-      : { icon: '🛡️', text: 'Admins act only as a takedown backstop for public content.' },
+      : { icon: '🛡️', text: 'The new.vote team steps in only to deal with reports and take down content that breaks the rules.' },
     { icon: '🗳️', text: 'Poll ballots are always encrypted; in secret polls no one can see who chose what.' },
     { icon: '📞', text: r.e2ee_rooms ? `Calls are never recorded; ${r.e2ee_rooms} end-to-end encrypted ${r.e2ee_rooms === 1 ? 'room' : 'rooms'}.` : 'Calls are encrypted in transit and never recorded.' },
     { icon: '🤖', text: r.ai_mode === 'own' ? 'AI: this Society’s own provider.' : r.ai_mode === 'off' ? 'AI: switched off for this Society.' : 'AI: new.vote’s AI.' },

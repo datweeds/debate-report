@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { inputCls, Modal, send, taskNo, type ConvertTarget, type QuickTask } from './shared';
+import CloseButton from '@/components/ui/CloseButton';
 
 // Turn one of your tasks into a Project Task, in a project you manage (or any, for moderators).
 export default function ConvertDialog({ society, task, targets, onDone, onClose }: {
@@ -32,7 +33,7 @@ export default function ConvertDialog({ society, task, targets, onDone, onClose 
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-base font-semibold text-slate-100">Convert to a project task</h3>
-          <button onClick={onClose} aria-label="Close" className="rounded-lg px-2 py-1 text-lg leading-none text-slate-400 hover:bg-slate-700/50 hover:text-white">×</button>
+          <CloseButton onClick={onClose} />
         </div>
         <p className="text-sm text-slate-300"><span className="font-mono text-slate-500">{taskNo(task.number)}</span> {task.name}</p>
         {!targets.length ? (
