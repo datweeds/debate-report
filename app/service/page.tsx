@@ -2,6 +2,8 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { LegalPage, Card, Bullets, A, B } from '@/lib/legalPage';
 import { COMPANY } from '@/lib/company';
+import Email from '@/components/Email';
+import { CONTACT_EMAIL } from '@/lib/company';
 
 export const metadata: Metadata = {
   title: 'Service description',
@@ -46,7 +48,7 @@ export default function ServicePage() {
             </tbody>
           </table>
         </div>
-        <p>On every plan: reports and complaints about content get a reply within 7 days, and security reports are acknowledged within 5 working days (<Link href="/security" className={A}>Security page</Link>). Email <a href={`mailto:${COMPANY.contactEmail}`} className={A}>{COMPANY.contactEmail}</a>.</p>
+        <p>On every plan: reports and complaints about content get a reply within 7 days, and security reports are acknowledged within 5 working days (<Link href="/security" className={A}>Security page</Link>). Email <Email {...CONTACT_EMAIL} className={A} />.</p>
       </Card>
 
       <Card title="Maintenance and security">

@@ -75,9 +75,11 @@ export async function markReported(alertId: string, reference: string): Promise<
   return (rowCount ?? 0) > 0;
 }
 
-/** Hourly: delete anything past its time. */
+/** Hourly: delete anything past its time. Age-rule records go after a year too (the
+ *  privacy policy says so, and they only count for a year: lib/ageSignals.ts). */
 export async function purgeQuarantine(): Promise<number> {
   const { rows } = await pool.query('DELETE FROM quarantined_images WHERE delete_after < now() RETURNING stored_name');
   await remove(rows);
+  await pool.query("DELETE FROM age_signals WHERE created_at < now() - interval '1 year'");
   return rows.length;
 }

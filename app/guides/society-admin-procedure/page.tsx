@@ -3,6 +3,8 @@ import type { Metadata } from 'next';
 import { LegalPage, Card, Bullets, A, B } from '@/lib/legalPage';
 import { COMPANY } from '@/lib/company';
 import { ADMIN_PROCEDURE_VERSION } from '@/lib/adminProcedure';
+import Email from '@/components/Email';
+import { CONTACT_EMAIL } from '@/lib/company';
 
 export const metadata: Metadata = {
   title: 'Society Admin procedure',
@@ -75,7 +77,7 @@ export default function SocietyAdminProcedurePage() {
         <Bullets items={[
           <>Use what you see about members (their names, posts and votes) only for running the Society. Don&apos;t copy it elsewhere or share it.</>,
           <>If you run the Society for an organisation, it is responsible for its members&apos; data, and our data processing agreement is
-            available from <a href={`mailto:${COMPANY.contactEmail}`} className={A}>{COMPANY.contactEmail}</a>.</>,
+            available from <Email {...CONTACT_EMAIL} className={A} />.</>,
           <>Pass on any request from a member about their data (to see it, correct it or delete it) to us if you can&apos;t deal with it yourself.</>,
           <>If you turn on AI, tell your members: their posts are sent to the AI provider your Society chooses.</>,
         ]} />
@@ -83,7 +85,7 @@ export default function SocietyAdminProcedurePage() {
 
       <Card title="Keeping your account safe">
         <Bullets items={[
-          <>Your account can see and change a lot: sign in with a passkey, keep your recovery code safe, and never share your account.</>,
+          <>Your account can see and change a lot: sign in with a passkey, keep your recovery words safe, and never share your account.</>,
           <>If you think someone else has used it, tell us straight away.</>,
         ]} />
       </Card>
@@ -92,7 +94,7 @@ export default function SocietyAdminProcedurePage() {
         <p>
           We may review a Society&apos;s decisions, take over moderation, remove someone as a Society Admin, or close a Society that is badly run
           or used for harm (see the Terms, section 12). Questions? Email{' '}
-          <a href={`mailto:${COMPANY.contactEmail}`} className={A}>{COMPANY.contactEmail}</a>.
+          <Email {...CONTACT_EMAIL} className={A} />.
         </p>
       </Card>
     </LegalPage>

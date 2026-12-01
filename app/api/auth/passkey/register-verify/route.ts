@@ -41,8 +41,8 @@ export async function POST(req: NextRequest) {
   const { credential, credentialDeviceType, credentialBackedUp } = verification.registrationInfo;
   const transports: string[] = credential.transports ?? body.response?.transports ?? [];
 
-  // Generate recovery access code
-  const plainCode   = generateAccessCode();
+  // Recovery words, shown once
+  const plainCode   = await generateAccessCode();
   const hashedCode  = await hashAccessCode(plainCode);
 
   const tier = chal.tier || 'follower';
@@ -53,8 +53,8 @@ export async function POST(req: NextRequest) {
     await client.query('BEGIN');
 
     const userRes = await client.query(
-      `INSERT INTO users (id, user_handle, email, user_tier, user_plan, access_code, user_full_name, user_bio, terms_agreed, date_activated, age_band)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, NOW(), $9)
+      `INSERT INTO users (id, user_handle, email, user_tier, user_plan, access_code, user_full_name, user_bio, terms_agreed, date_activated, age_band, sensitive_consent_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, NOW(), $9, NOW())
        RETURNING id, user_handle, is_sys_admin, user_tier, user_plan`,
       [
         chal.userId,

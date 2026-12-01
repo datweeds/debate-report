@@ -11,7 +11,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Username or email required' }, { status: 400 });
   }
   if (!password && !accessCode) {
-    return NextResponse.json({ error: 'Password or access code required' }, { status: 400 });
+    return NextResponse.json({ error: 'Your recovery words are required' }, { status: 400 });
   }
   // Too many wrong guesses for this account (or from this address): wait
   const address = clientAddress(req.headers);

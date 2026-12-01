@@ -19,7 +19,7 @@ const SECTIONS: GuideSection[] = [
   { id: 'account', title: 'Your account', short: 'Account', body: <>
     <List items={[
       <>You sign in with a <strong className="text-slate-100">passkey</strong>: your fingerprint, face or device PIN. There’s no password to remember or leak.</>,
-      <>Keep your <strong className="text-slate-100">recovery code</strong> somewhere safe; it lets you in if you lose your device. Add passkeys for other devices in {a('/profile', 'your profile')}.</>,
+      <>Keep your <strong className="text-slate-100">recovery words</strong> somewhere safe; they let you in if you lose your device. Add passkeys for other devices in {a('/profile', 'your profile')}.</>,
       <>Your username can be anonymous. An email address is optional.</>,
     ]} />
   </> },

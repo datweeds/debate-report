@@ -5,6 +5,7 @@ import { readEvent } from '@/lib/events';
 import { sealText } from '@/lib/societyCrypto';
 import { lockSafe } from '@/lib/lockSafe';
 import { sealedFor, sealedSection } from '@/lib/sealed/server';
+import { readTagIds, setEventTags } from '@/lib/eventTags';
 
 type Params = { params: Promise<{ id: string; eventId: string }> };
 
@@ -26,6 +27,9 @@ async function handlePATCH(req: NextRequest, { params }: Params) {
   const body = await req.json().catch(() => ({}));
   const e = readEvent(body, sealed ? v => sealedFor(sealed, v, 30000) : undefined);
   if (!e.ok) return NextResponse.json({ error: e.error }, { status: 400 });
+  // Tags: sent → replaced (at least one); not sent → unchanged
+  const tagIds = body.tagIds === undefined ? null : await readTagIds(a.societyId, body.tagIds);
+  if (typeof tagIds === 'string') return NextResponse.json({ error: tagIds }, { status: 400 });
   const { rows: [old] } = await pool.query('SELECT series_id, starts_at, all_day FROM society_events WHERE id = $1', [eventId]);
   // Public (anyone may see it, signed in or not): public Societies, unsealed calendars. Unsent: unchanged.
   const isPublic = typeof body.isPublic === 'boolean' ? body.isPublic && a.societyPublic && !sealed : null;
@@ -34,14 +38,16 @@ async function handlePATCH(req: NextRequest, { params }: Params) {
     const shift = (e.startsAt.getTime() - new Date(old.starts_at).getTime()) / 1000;
     if (Math.abs(shift) >= 86400) return NextResponse.json({ error: 'Several events can change their time of day, but not their date. Move events to other days one at a time.' }, { status: 400 });
     const length = e.endsAt ? (e.endsAt.getTime() - e.startsAt.getTime()) / 1000 : null;
-    await pool.query(
+    const { rows: changed } = await pool.query(
       `UPDATE society_events SET title = $1, description = $2, location = $3, response_visibility = $4,
               starts_at = starts_at + make_interval(secs => $5),
               ends_at = CASE WHEN $6::float8 IS NULL THEN NULL ELSE starts_at + make_interval(secs => $5) + make_interval(secs => $6::float8) END,
               is_public = COALESCE($11::boolean, is_public), updated_at = now()
-       WHERE series_id = $7 AND customer_id = $8 AND deleted_at IS NULL AND ($9 = 'all' OR starts_at >= $10)`,
+       WHERE series_id = $7 AND customer_id = $8 AND deleted_at IS NULL AND ($9 = 'all' OR starts_at >= $10)
+       RETURNING id`,
       [await sealText(a.societyId, e.title), await sealText(a.societyId, e.description), await sealText(a.societyId, e.location), e.responseVisibility,
        shift, length, old.series_id, a.societyId, body.scope, old.starts_at, isPublic]);
+    if (tagIds) await setEventTags(pool, changed.map(c => c.id as string), tagIds);
     return NextResponse.json({ ok: true });
   }
   await pool.query(
@@ -50,6 +56,7 @@ async function handlePATCH(req: NextRequest, { params }: Params) {
      WHERE id = $7`,
     [await sealText(a.societyId, e.title), await sealText(a.societyId, e.description), await sealText(a.societyId, e.location), e.startsAt, e.endsAt, e.allDay, eventId, e.responseVisibility, isPublic],
   );
+  if (tagIds) await setEventTags(pool, [eventId], tagIds);
   return NextResponse.json({ ok: true });
 }
 

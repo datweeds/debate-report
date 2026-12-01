@@ -270,7 +270,7 @@ export default function ProfilePage() {
 
   async function revokePasskey(id: string) {
     if (passkeys.length === 1) {
-      if (!confirm('This is your only passkey. You can still log in with your recovery code, but you won\'t be able to use biometrics. Revoke anyway?')) return;
+      if (!confirm('This is your only passkey. You can still log in with your recovery words, but you won\'t be able to use biometrics. Revoke anyway?')) return;
     }
     setRevoking(id); setRevokeError('');
     try {

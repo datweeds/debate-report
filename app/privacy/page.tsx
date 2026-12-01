@@ -3,6 +3,8 @@ import type { Metadata } from 'next';
 import { connection } from 'next/server';
 import { keyHeldOffline } from '@/lib/masterKey';
 import { COMPANY } from '@/lib/company';
+import Email from '@/components/Email';
+import { CONTACT_EMAIL } from '@/lib/company';
 
 export const metadata: Metadata = {
   title: 'Privacy Policy',
@@ -32,7 +34,7 @@ export default async function PrivacyPage() {
             <span className="text-slate-300">Privacy Policy</span>
           </div>
           <h1 className="text-4xl font-bold text-slate-100">Privacy Policy</h1>
-          <p className="mt-2 text-slate-500 text-sm">Last updated: 28 November 2026</p>
+          <p className="mt-2 text-slate-500 text-sm">Last updated: 30 November 2026</p>
         </div>
 
         <div className="space-y-6">
@@ -40,15 +42,19 @@ export default async function PrivacyPage() {
           <Section title="Your privacy at a glance">
             <p>
               <span className="text-slate-200 font-medium">You don&apos;t need to give us personal details.</span>{' '}
-              Register with just a username — it can be anonymous. An email address is optional, and only used for
-              the newsletter if you choose to give one.
+              Register with just a username — it can be anonymous. An email address is optional for members. If you
+              give and confirm one, we use it only for the newsletter (if you subscribe), reminders about tasks you&apos;re
+              on (which you can switch off), and notices about your account or your requests to join. The exception is
+              running a Society: Society Admins need a confirmed email address where the new.vote team can reach them
+              about reports, safety and the Society&apos;s account, either their own account email or a contact email
+              for the Society.
             </p>
             <p>
               <span className="text-slate-200 font-medium">There are no passwords.</span>{' '}
               You sign in with a passkey: its private key is created on your own device and never leaves it. We store
-              only the matching public key, which can&apos;t be used to sign in as you. Your one-time recovery code is
-              shown to you once; we keep only a scrambled (one-way) copy that we can&apos;t read back. Keep that code
-              safe: if you lose both your passkey and your recovery code, we can&apos;t restore an account that has only a
+              only the matching public key, which can&apos;t be used to sign in as you. Your recovery words are
+              shown to you once; we keep only a scrambled (one-way) copy that we can&apos;t read back. Keep them
+              safe: if you lose both your passkey and your recovery words, we can&apos;t restore an account that has only a
               username, because we have no way to tell that it&apos;s yours. You can register a new one.
             </p>
             <p>
@@ -108,7 +114,7 @@ export default async function PrivacyPage() {
             )}
             <p>
               For questions about your personal data, email{' '}
-              <a href={`mailto:${COMPANY.contactEmail}`} className="text-blue-400 hover:underline">{COMPANY.contactEmail}</a>{' '}
+              <Email {...CONTACT_EMAIL} className="text-blue-400 hover:underline" />{' '}
               or use our <Link href="/contact" className="text-blue-400 hover:underline">Contact page</Link>.
             </p>
             <p>
@@ -122,7 +128,7 @@ export default async function PrivacyPage() {
             <ul className="list-disc pl-5 space-y-2">
               <li>
                 <span className="font-semibold text-slate-200">Account data:</span> Your username (handle), email
-                address (if provided), account tier, the Societies you belong to and your role in each, your age
+                address (optional for members; a confirmed one, or a Society contact email, is needed to run a Society), account tier, the Societies you belong to and your role in each, your age
                 group (16 or 17, or 18 or over: never your date of birth), any changes you make to it, and your agreement to our Terms.
                 Your age group is used only for safety: the Society Admins of Societies you belong to, or ask to join,
                 see whether you are under 18, but not your age group.
@@ -131,8 +137,8 @@ export default async function PrivacyPage() {
                 <span className="font-semibold text-slate-200">Content data:</span> What you add to the Platform:
                 debate arguments and votes, discussion posts, comments, documents and files, events and whether
                 you&apos;re attending, tasks, projects and poll ballots. For a formal ballot we also keep the roll of who
-                was eligible to vote, and its certificate names who certified it and its scrutineers; it shows totals,
-                never how anyone voted.
+                was eligible to vote, and its certificate names who certified it and its scrutineers. A formal ballot can be
+                secret or named, like any poll; its certificate shows only totals, never how anyone voted.
               </li>
               <li>
                 <span className="font-semibold text-slate-200">Authentication data:</span> Passkey credentials
@@ -154,6 +160,10 @@ export default async function PrivacyPage() {
               <li>
                 <span className="font-semibold text-slate-200">Contact data:</span> Name, email, subject and
                 message if you contact us via the Contact page.
+              </li>
+              <li>
+                <span className="font-semibold text-slate-200">Society contact data:</span> A Society&apos;s contact
+                email address, if its Society Admins give one, and when it was confirmed.
               </li>
               <li>
                 <span className="font-semibold text-slate-200">Newsletter data:</span> Your email address and name (if
@@ -178,6 +188,11 @@ export default async function PrivacyPage() {
               <li>Associate your contributions with your account.</li>
               <li>Apply your plan&apos;s limits, take payments, and tell you about your plan and its limits.</li>
               <li>Respond to enquiries, contact form submissions and complaints.</li>
+              <li>Email you, if you&apos;ve given and confirmed an address: reminders about tasks you&apos;re on (you can
+                switch these off), the decision on a request to join, and notices about your account or plan.</li>
+              <li>Reach Society Admins, at their confirmed email address or the Society&apos;s contact email, about
+                reports and safety, the Society&apos;s plan, and anything that could lead to the Society being
+                suspended.</li>
               <li>Keep users safe, and meet our legal duties, including under the Online Safety Act 2023. This
                 includes checking text and uploaded images automatically, on our own server. If an image is refused as
                 sexually explicit, we hold it encrypted, readable only by our team, for up to 30 days so we can check it,
@@ -200,12 +215,28 @@ export default async function PrivacyPage() {
                 tax and payment records, and to respond to lawful requests from the police or courts.</li>
               <li><span className="text-slate-200 font-medium">Consent:</span> Where you have given explicit consent, such as for optional communications.</li>
             </ul>
+            <p>
+              <span className="text-slate-200 font-medium">Political opinions and beliefs.</span> What you post and how you vote
+              may show your political opinions or other beliefs, which the law treats as special category data. We keep and show
+              them only with your explicit consent (UK GDPR Article 9(2)(a)), which you give when you sign up, and, for what you post
+              in a public Society, because you have made it public yourself (Article 9(2)(e)). You don&apos;t need to give your
+              real name or an email address, and we show usernames, which lowers the risk; but because we can still link your
+              account to how you sign in, we treat this as special category data anyway. You can withdraw your consent at any time
+              by deleting your account on the <Link href="/my-data" className="text-blue-400 hover:underline">Your data</Link> page:
+              what you added then stays only as anonymous content (section 5).
+            </p>
+            <p>
+              <span className="text-slate-200 font-medium">Reports of possibly illegal content.</span> A report, or an image our
+              checks refuse, can concern a possible crime. We handle these to meet our duties under the Online Safety Act 2023 and
+              to prevent and detect crime, under paragraphs 6 and 10 of Schedule 1 to the Data Protection Act 2018, and keep an
+              appropriate policy document explaining how we protect this information and how long we keep it.
+            </p>
           </Section>
 
           <Section title="5. Data Retention">
             <ul className="list-disc pl-5 space-y-1">
               <li><span className="text-slate-200 font-medium">Account data</span>, passkey public keys and the scrambled
-                recovery code: while your account exists. A passkey you remove is deleted straight away.</li>
+                recovery words: while your account exists. A passkey you remove is deleted straight away.</li>
               <li><span className="text-slate-200 font-medium">Content you submit:</span> kept as part of the debate record. It
                 may remain visible after your account is deleted, attributed to an anonymised identifier. A deleted
                 Society&apos;s encrypted content can no longer be read, because its key is deleted with it.</li>
@@ -218,6 +249,12 @@ export default async function PrivacyPage() {
                 Society&apos;s moderation record while the Society exists. A Society with an unreviewed report of possibly
                 illegal content can&apos;t be deleted until we have reviewed it, and such reports may be kept longer, or
                 passed to the police, where the law requires.</li>
+              <li><span className="text-slate-200 font-medium">Refused images:</span> an image refused as sexually
+                explicit is held encrypted for up to 30 days for review, then deleted. If it is child sexual abuse material,
+                it is kept for one year after we report it to the National Crime Agency, as the law requires. The record of
+                the refusal (who, when, where and the file name) is kept with the moderation record.</li>
+              <li><span className="text-slate-200 font-medium">Age rules:</span> which published rule matched and when (never
+                the words): one year.</li>
               <li><span className="text-slate-200 font-medium">Contact form messages:</span> up to 12 months.</li>
               <li><span className="text-slate-200 font-medium">Plans:</span> if a paid plan ends, your Societies are
                 kept (some read-only) rather than deleted, until you or their Society Admins close them.</li>
@@ -235,6 +272,11 @@ export default async function PrivacyPage() {
               one remembers which Society you&apos;re in, one holds a guest access key if you were sent a review link, one lets you look around a Society if you were sent a
               personal invitation,
               and a short-lived one protects passkey sign-in.
+            </p>
+            <p>
+              Cloudflare, which protects the site from attacks, may set its own strictly necessary security cookies (such
+              as <code>__cf_bm</code> or <code>cf_clearance</code>) to tell people from automated traffic. They aren&apos;t used
+              to track you.
             </p>
             <p>
               We also use your browser&apos;s local storage for display preferences, such as light or dark theme and
@@ -259,13 +301,12 @@ export default async function PrivacyPage() {
             </p>
             <p>
               To exercise any of these rights, email{' '}
-              <a href={`mailto:${COMPANY.contactEmail}`} className="text-blue-400 hover:underline">{COMPANY.contactEmail}</a>{' '}
+              <Email {...CONTACT_EMAIL} className="text-blue-400 hover:underline" />{' '}
               or use the <Link href="/contact" className="text-blue-400 hover:underline">Contact page</Link>.
               We will respond within one month. Where we rely on your consent, you can withdraw it at any time.
             </p>
             <p>
-              If you&apos;re unhappy with how we handle your data, please tell us first. You also have the right to
-              complain to the Information Commissioner&apos;s Office (ICO):{' '}
+              If you&apos;re unhappy with how we handle your data, you can tell us first if you like, but you have the right to complain to the Information Commissioner&apos;s Office (ICO) at any time:{' '}
               <a href="https://ico.org.uk/make-a-complaint/" className="text-blue-400 hover:underline" target="_blank" rel="noopener noreferrer">ico.org.uk/make-a-complaint</a>,
               or 0303 123 1113.
             </p>
@@ -345,7 +386,8 @@ export default async function PrivacyPage() {
             <p id="processors" className="scroll-mt-20">These organisations process personal data for us, under data processing terms:</p>
             <ul className="list-disc pl-5 space-y-1">
               <li><span className="text-slate-200 font-medium">Contabo GmbH</span> (servers in France): hosts our
-                servers, including calls, abuse scanning and the news service, and stores our encrypted backups.</li>
+                servers, including calls, abuse scanning and the news service, and stores our encrypted backups. The UK
+                recognises the EEA as giving adequate protection, so no further safeguard is needed for this.</li>
               <li><span className="text-slate-200 font-medium">Cloudflare</span> (USA, worldwide network): all traffic to
                 new.vote passes through it, for encryption and protection from attacks.</li>
               <li><span className="text-slate-200 font-medium">Postmark</span> (AC PM LLC, part of ActiveCampaign, USA):
@@ -355,8 +397,9 @@ export default async function PrivacyPage() {
               <li><span className="text-slate-200 font-medium">Stripe</span> (UK, EU and USA): takes payments for paid
                 plans. For card and billing details, Stripe is also a controller in its own right, under its own
                 privacy policy.</li>
-              <li><span className="text-slate-200 font-medium">Purelymail</span> (USA): hosts our email inboxes, so it
-                holds messages you send to us.</li>
+              <li><span className="text-slate-200 font-medium">Purelymail</span> (USA): hosts our email inboxes for now,
+                so it holds messages you send to us. Purelymail doesn&apos;t offer data processing terms, so we are moving
+                our inboxes to Zoho, and will update this policy when the move is complete.</li>
               <li><span className="text-slate-200 font-medium">Browser push services</span> (Google, Mozilla, Apple):
                 deliver notifications to your device, if you turn them on. The notifications are encrypted so these
                 services can&apos;t read them.</li>
@@ -366,6 +409,10 @@ export default async function PrivacyPage() {
               on the UK Extension to the EU–US Data Privacy Framework, where the provider is certified (Cloudflare,
               Postmark and Stripe are), or on the safeguards in the provider&apos;s data processing terms (the EU Standard
               Contractual Clauses with the UK Addendum).
+            </p>
+            <p>
+              If a Society chooses its own AI provider instead of new.vote&apos;s, the text its AI features use goes to that
+              provider, under the Society&apos;s own agreement with it.
             </p>
             <p>
               When a formal ballot is certified, we send a fingerprint (a hash) of its certificate to FreeTSA, a
@@ -404,7 +451,7 @@ export default async function PrivacyPage() {
             <p>
               16 and 17-year-olds may use new.vote, so we design it to be safe for them by default, following the ICO&apos;s
               Children&apos;s Code: we show no adverts, don&apos;t track you across other sites, don&apos;t profile you for
-              marketing, don&apos;t collect your location, and don&apos;t require your real name or an email address. You
+              marketing, don&apos;t collect your location, and don&apos;t require your real name, or an email address to join and take part. You
               choose which Societies to join. What you post in a public Society can be seen by anyone (though we ask AI companies not to
               train on it), so we show usernames, not real names; in a private Society, only its members see it. We don&apos;t sell or share
               anyone&apos;s data for marketing. Paid plans are for people aged 18 or over.

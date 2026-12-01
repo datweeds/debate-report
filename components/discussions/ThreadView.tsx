@@ -25,8 +25,8 @@ type Post = {
   unreadable?: boolean;   // sealed, and this person has no key for it (yet)
 };
 type Data = {
-  thread: { id: string; title: string; pinned: boolean; locked: boolean; is_public?: boolean; created_by: string | null; author: string | null; protection: 'server' | 'sealed' };
-  posts: Post[]; me: string | null; canPost: boolean; canModerate: boolean; canTakeDown: boolean; canMarkPublic?: boolean; publicOnly?: boolean;
+  thread: { id: string; title: string; pinned: boolean; locked: boolean; is_public?: boolean; created_by: string | null; author: string | null; protection: 'server' | 'sealed'; archived_at?: string | null; archived_by?: string | null };
+  posts: Post[]; me: string | null; canPost: boolean; canModerate: boolean; canTakeDown: boolean; canMarkPublic?: boolean; publicOnly?: boolean; canArchive?: boolean;
 };
 
 // One discussion: messages, replies, reactions and the composer. Can run
@@ -213,6 +213,16 @@ export default function ThreadView({ societyId, threadId }: { societyId: number;
     load();
   }
 
+  // Archive a finished discussion (read-only, moved to the Archive), or bring it back
+  async function setArchived(archived: boolean) {
+    if (archived && !confirm('Archive this discussion? It becomes read-only and moves to the Archive, where members can still find and read it. You can restore it later.')) return;
+    const r = await fetch(`${base}/threads/${threadId}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ archived }),
+    });
+    if (!r.ok) { setError((await r.json().catch(() => ({}))).error ?? 'Couldn’t change that'); return; }
+    load();
+  }
+
   async function deleteThread() {
     if (!confirm('Delete this whole discussion?')) return;
     await fetch(`${base}/threads/${threadId}`, { method: 'DELETE' });
@@ -370,18 +380,24 @@ export default function ThreadView({ societyId, threadId }: { societyId: number;
     <div className={shell}>
       {/* Header */}
       <div className="flex items-center gap-2 border-b border-slate-800 px-3 sm:px-4 py-2.5 flex-shrink-0">
-        <Link href={`/society/${societyId}/discussions`} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200" aria-label="Back to discussions"
+        <Link href={`/society/${societyId}/discussions${data.thread.archived_at ? '?archive=1' : ''}`} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200" aria-label={data.thread.archived_at ? 'Back to the Archive' : 'Back to discussions'}
           onClick={() => setFull(false)}>
           <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
         </Link>
         <h2 className="min-w-0 flex-1 truncate text-sm sm:text-base font-semibold text-slate-100">
           {data.thread.pinned && <span className="mr-1" title="Pinned">📌</span>}
           {data.thread.locked && <span className="mr-1" title="Locked">🔒</span>}
+          {data.thread.archived_at && <span className="mr-1" title="Archived">🗄️</span>}
           {isSealed && <span className="mr-1" title="Sealed: end-to-end encrypted">🔐</span>}
           {data.thread.title}
           {data.thread.is_public && !data.publicOnly && <span className="ml-2 rounded-full border border-emerald-500/30 px-1.5 py-px align-middle text-[10px] font-semibold text-emerald-300" title="Anyone can read this, signed in or not">Public</span>}
         </h2>
-        {data.canModerate && (
+        {data.canArchive && (
+          <button onClick={() => setArchived(!data.thread.archived_at)}
+            title={data.thread.archived_at ? 'Bring it back to the discussions list, open for replies' : 'Finished? Make it read-only and move it to the Archive'}
+            className="rounded px-2 py-1 text-xs text-slate-400 hover:bg-slate-800 hover:text-slate-200">{data.thread.archived_at ? 'Restore' : 'Archive'}</button>
+        )}
+        {data.canModerate && !data.thread.archived_at && (
           <div className="flex items-center gap-1 text-xs">
             <button onClick={() => moderate({ pinned: !data.thread.pinned })} className="rounded px-2 py-1 text-slate-400 hover:bg-slate-800 hover:text-slate-200">{data.thread.pinned ? 'Unpin' : 'Pin'}</button>
             <button onClick={() => moderate({ locked: !data.thread.locked })} className="rounded px-2 py-1 text-slate-400 hover:bg-slate-800 hover:text-slate-200">{data.thread.locked ? 'Unlock' : 'Lock'}</button>
@@ -471,7 +487,9 @@ export default function ThreadView({ societyId, threadId }: { societyId: number;
           </form>
         ) : (
           <p className="text-xs text-slate-500">
-            {data.thread.locked ? 'This discussion is locked.' : 'Log in and join this Society to take part.'}
+            {data.thread.archived_at
+              ? `🗄️ Archived ${new Date(data.thread.archived_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}${data.thread.archived_by ? ` by @${data.thread.archived_by}` : ''}. It’s read-only${data.canArchive ? ': restore it to reply' : ''}.`
+              : data.thread.locked ? 'This discussion is locked.' : 'Log in and join this Society to take part.'}
           </p>
         )}
       </div>

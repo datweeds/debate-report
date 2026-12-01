@@ -9,3 +9,8 @@ export const COMPANY = {
   registeredOffice: 'Summit House, 4–5 Mitchell Street, Edinburgh, EH6 7BD' as string | null,
   icoNumber: 'ZC128698' as string | null,
 };
+
+// The contact address in parts, for <Email {...CONTACT_EMAIL} /> (components/Email.tsx),
+// so pages don't carry it whole for address harvesters
+const [contactUser, contactDomain] = COMPANY.contactEmail.split('@');
+export const CONTACT_EMAIL = { user: contactUser, domain: contactDomain };

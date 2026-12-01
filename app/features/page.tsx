@@ -91,7 +91,7 @@ const GROUPS: Group[] = [
     { title: 'No routine admin access', text: 'Emergency access only, time-limited, with a reason, logged and shown to the Society. Sealed items, encrypted on members’ own devices, stay out of reach even then: only the Society’s members can read them.' },
     { title: 'Passkeys, not passwords', text: 'Sign in with a passkey; no personal details needed to join.' },
     { title: 'No ads or tracking', text: 'Only the cookies the site needs to work.' },
-    { title: 'Deleted means gone', text: 'Delete a Society and its key goes too, so its encrypted content can no longer be read.' },
+    { title: 'Deleted means gone', text: 'Delete a Society and its key goes too, so its encrypted content can no longer be read. Copies in our encrypted backups expire after 90 days.' },
   ] },
   { id: 'moderation', eyebrow: 'Safety and moderation', title: 'Safe by design, on every plan', items: [
     { title: 'Image scanning', text: 'Every image uploaded is checked on our own server before it’s saved, on every plan, Pod included. Explicit images are stopped before anyone sees them, and your images never leave new.vote to be checked.' },

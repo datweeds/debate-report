@@ -2,6 +2,8 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { LegalPage, Card, Bullets, A, B } from '@/lib/legalPage';
 import { COMPANY } from '@/lib/company';
+import Email from '@/components/Email';
+import { CONTACT_EMAIL } from '@/lib/company';
 
 export const metadata: Metadata = {
   title: 'new.vote for young people',
@@ -80,7 +82,7 @@ export default function YoungPeoplePage() {
         <Bullets items={[
           <>On the <Link href="/my-data" className={A}>Your data</Link> page you can download everything you&apos;ve added, and delete your account.</>,
           <>You can ask us what we hold about you, or to correct it, at{' '}
-            <a href={`mailto:${COMPANY.contactEmail}`} className={A}>{COMPANY.contactEmail}</a>.</>,
+            <Email {...CONTACT_EMAIL} className={A} />.</>,
           <>If you&apos;re unhappy with how we handle your information, tell us; you can also complain to the Information Commissioner&apos;s
             Office at <a href="https://ico.org.uk/make-a-complaint/" className={A} target="_blank" rel="noopener noreferrer">ico.org.uk</a>.</>,
         ]} />

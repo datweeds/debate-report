@@ -8,9 +8,10 @@ const PALETTE = ['#ef4444', '#f59e0b', '#eab308', '#22c55e', '#14b8a6', '#3b82f6
 
 // Your categories, or (moderators) the Society's priorities: add, rename,
 // recolour, reorder and delete. Changes save as you make them.
-export default function SwatchManager({ title, intro, url, items, onChanged, onClose, min = 0, counts, countNote }: {
+export default function SwatchManager({ title, intro, url, items, onChanged, onClose, min = 0, counts, countNote, noun = 'task', openLabel = 'not complete', deleteNote }: {
   title: string; intro: string; url: string; items: Swatch[]; onChanged: () => void; onClose: () => void; min?: number;
-  counts?: Record<string, { n: number; open: number }>; countNote?: string;   // tasks using each one
+  counts?: Record<string, { n: number; open: number }>; countNote?: string;   // tasks (or events) using each one
+  noun?: string; openLabel?: string; deleteNote?: string;
 }) {
   const [list, setList] = useState(items);
   const [name, setName] = useState('');
@@ -26,7 +27,7 @@ export default function SwatchManager({ title, intro, url, items, onChanged, onC
     e.preventDefault();
     if (!name.trim()) return;
     const d = await act(send(url, 'POST', { name, color }));
-    const made = (d?.category ?? d?.priority) as Swatch | undefined;
+    const made = (d?.category ?? d?.priority ?? d?.tag) as Swatch | undefined;
     if (made) { setList(l => [...l, made]); setName(''); setColor(PALETTE[(list.length + 6) % PALETTE.length]); }
   }
   async function update(s: Swatch, patch: Partial<Swatch>) {
@@ -35,7 +36,7 @@ export default function SwatchManager({ title, intro, url, items, onChanged, onC
   }
   async function remove(s: Swatch) {
     const n = counts?.[s.id]?.n ?? 0;
-    if (!confirm(`Delete “${s.name}”? It’s taken off every task that has it${n ? ` (${n} task${n === 1 ? '' : 's'})` : ''}.`)) return;
+    if (!confirm(`Delete “${s.name}”? It’s taken off every ${noun} that has it${n ? ` (${n} ${noun}${n === 1 ? '' : 's'})` : ''}.${deleteNote ? ` ${deleteNote}` : ''}`)) return;
     if (await act(send(`${url}/${s.id}`, 'DELETE'))) setList(l => l.filter(x => x.id !== s.id));
   }
   async function move(i: number, d: -1 | 1) {
@@ -56,7 +57,7 @@ export default function SwatchManager({ title, intro, url, items, onChanged, onC
           <CloseButton onClick={onClose} />
         </div>
         <p className="text-xs text-slate-400">{intro}</p>
-        {counts && <p className="text-[11px] text-slate-500">Numbers: tasks using each one · of those, not complete{countNote ? ` (${countNote})` : ''}.</p>}
+        {counts && <p className="text-[11px] text-slate-500">Numbers: {noun}s using each one · of those, {openLabel}{countNote ? ` (${countNote})` : ''}.</p>}
         <ul className="space-y-1.5">
           {list.map((s, i) => (
             <li key={s.id} className="flex items-center gap-2">
@@ -66,7 +67,7 @@ export default function SwatchManager({ title, intro, url, items, onChanged, onC
                 className={`${smallInput} min-w-0 flex-1`} />
               <Chip s={s} />
               {counts && (
-                <span className="w-14 shrink-0 text-right text-xs tabular-nums text-slate-400" title={`${counts[s.id]?.n ?? 0} task${counts[s.id]?.n === 1 ? '' : 's'}, ${counts[s.id]?.open ?? 0} not complete`}>
+                <span className="w-14 shrink-0 text-right text-xs tabular-nums text-slate-400" title={`${counts[s.id]?.n ?? 0} ${noun}${counts[s.id]?.n === 1 ? '' : 's'}, ${counts[s.id]?.open ?? 0} ${openLabel}`}>
                   {counts[s.id]?.n ?? 0}<span className="text-slate-600"> · {counts[s.id]?.open ?? 0}</span>
                 </span>
               )}

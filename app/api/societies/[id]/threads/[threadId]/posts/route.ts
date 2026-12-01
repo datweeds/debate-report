@@ -14,12 +14,13 @@ async function handlePOST(req: NextRequest, { params }: Params) {
   const a = await discussionAccess(req, id);
   if (!a || !UUID_RE.test(threadId)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   const { rows: [t] } = await pool.query(
-    'SELECT locked FROM discussion_threads WHERE id = $1 AND customer_id = $2 AND deleted_at IS NULL',
+    'SELECT locked, archived_at FROM discussion_threads WHERE id = $1 AND customer_id = $2 AND deleted_at IS NULL',
     [threadId, a.societyId],
   );
   if (!t) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   if (!a.canPost || (!a.isMember && !a.canModerate)) return NextResponse.json({ error: 'Join this Society to take part' }, { status: 403 });
   if (t.locked) return NextResponse.json({ error: 'This discussion is locked' }, { status: 403 });
+  if (t.archived_at) return NextResponse.json({ error: 'This discussion is archived' }, { status: 403 });
 
   const { body, replyTo } = await req.json().catch(() => ({}));
   const msg = await threadText(a.societyId, threadId, body, 5000, 'Message');

@@ -10,12 +10,16 @@ import { UUID_RE } from '@/lib/discussions';
 type Params = { params: Promise<{ id: string }> };
 
 // GET — the Society's discussion threads, pinned first, then most recently active.
+// ?archive=1 — archived ones instead, most recently archived first; &q= searches
+// their titles and messages (sealed ones' titles are searched in the browser).
 export async function GET(req: NextRequest, { params }: Params) {
   const a = await discussionAccess(req, (await params).id);
   if (!a) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  const archive = req.nextUrl.searchParams.get('archive') === '1';
   // Non-members see only the discussions a Society Admin has marked Public
   const { rows } = await pool.query(
     `SELECT t.id, t.title, t.created_at, t.last_post_at, t.pinned, t.locked, t.protection, t.sealed_epoch, t.is_public,
+            t.archived_at, (SELECT au.user_handle FROM users au WHERE au.id = t.archived_by) AS archived_by,
             u.user_handle AS author,
             (SELECT COUNT(*)::int FROM discussion_posts p WHERE p.thread_id = t.id AND p.deleted_at IS NULL) AS post_count,
             (SELECT lu.user_handle FROM discussion_posts lp LEFT JOIN users lu ON lu.id = lp.created_by
@@ -28,14 +32,39 @@ export async function GET(req: NextRequest, { params }: Params) {
                                               now() - interval '14 days')) END AS new_count
      FROM discussion_threads t LEFT JOIN users u ON u.id = t.created_by
      WHERE t.customer_id = $1 AND t.deleted_at IS NULL${a.publicOnly ? ' AND t.is_public' : ''}
-     ORDER BY t.pinned DESC, t.last_post_at DESC
-     LIMIT 200`,
+       AND t.archived_at IS ${archive ? 'NOT NULL' : 'NULL'}
+     ORDER BY ${archive ? 't.archived_at DESC' : 't.pinned DESC, t.last_post_at DESC'}
+     LIMIT ${archive ? 2000 : 200}`,
     [a.societyId, a.session?.sub ?? null],
   );
   await openRows(a.societyId, rows, ['title']);
-  if (a.publicOnly && !rows.length) return membersOnly(a.societyId, a.session);
+  const { rows: [arc] } = await pool.query(
+    `SELECT COUNT(*)::int AS n FROM discussion_threads WHERE customer_id = $1 AND deleted_at IS NULL AND archived_at IS NOT NULL${a.publicOnly ? ' AND is_public' : ''}`,
+    [a.societyId]);
+  const q = (req.nextUrl.searchParams.get('q') ?? '').trim().toLowerCase().slice(0, 100);
+  if (archive && q.length >= 2) {
+    // Titles and messages are encrypted at rest, so they're opened and searched here
+    const open = rows.filter(t => t.protection !== 'sealed');
+    const { rows: posts } = open.length ? await pool.query(
+      `SELECT thread_id, body FROM discussion_posts WHERE thread_id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY created_at LIMIT 50000`,
+      [open.map(t => t.id)]) : { rows: [] };
+    await openRows(a.societyId, posts, ['body']);
+    const hit = new Map<string, string>();
+    for (const p of posts) {
+      if (hit.has(p.thread_id) || typeof p.body !== 'string') continue;
+      const i = p.body.toLowerCase().indexOf(q);
+      if (i < 0) continue;
+      const from = Math.max(0, i - 60), to = Math.min(p.body.length, i + q.length + 80);
+      hit.set(p.thread_id, `${from > 0 ? '…' : ''}${p.body.slice(from, to).replace(/\s+/g, ' ')}${to < p.body.length ? '…' : ''}`);
+    }
+    // Sealed threads stay in, for the browser to search by their opened titles
+    const found = rows.filter(t => t.protection === 'sealed' || String(t.title).toLowerCase().includes(q) || hit.has(t.id));
+    for (const t of found) t.snippet = hit.get(t.id) ?? null;
+    rows.length = 0; rows.push(...found);
+  }
+  if (a.publicOnly && !rows.length && !archive && !arc.n) return membersOnly(a.societyId, a.session);
   const joinInfo = a.publicOnly ? await membersOnlyInfo(a.societyId, a.session) : null;
-  return NextResponse.json({ threads: rows, publicOnly: joinInfo, canMarkPublic: a.canModerate && a.societyPublic, canPost: a.canPost && !a.publicOnly, canModerate: a.canModerate, allowSealed: await allowsSealed(a.societyId) });
+  return NextResponse.json({ threads: rows, archivedCount: arc.n, publicOnly: joinInfo, canMarkPublic: a.canModerate && a.societyPublic, canPost: a.canPost && !a.publicOnly, canModerate: a.canModerate, allowSealed: await allowsSealed(a.societyId) });
 }
 
 // POST { title, body } — start a discussion. Sealed: { protection: 'sealed', id,

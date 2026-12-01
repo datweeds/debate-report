@@ -10,7 +10,7 @@ import { clientAddress, loginBlocked, loginFailed, loginSucceeded } from '@/lib/
 const RP_ID   = process.env.WEBAUTHN_RP_ID   || 'new.vote';
 const ORIGINS = (process.env.WEBAUTHN_ORIGIN || 'https://new.vote').split(',').map(s => s.trim());
 
-// Step 2: confirm it's really the account holder, then replace the recovery code.
+// Step 2: confirm it's really the account holder, then replace the recovery words.
 // The old code stops working; the new one is returned once and only its hash is kept.
 export async function POST(req: NextRequest) {
   const session = await getSessionFromRequest(req);
@@ -68,7 +68,7 @@ export async function POST(req: NextRequest) {
     if (typeof body.password === 'string' && body.password && user.password_hash) {
       ok = await verifyPassword(body.password, user.password_hash);
     } else if (typeof body.currentCode === 'string' && body.currentCode && user.access_code) {
-      ok = await verifyAccessCode(body.currentCode.trim().toUpperCase(), user.access_code);
+      ok = await verifyAccessCode(body.currentCode, user.access_code);
     }
     if (ok) loginSucceeded(user.user_handle); else loginFailed(user.user_handle, address);
   }
@@ -79,7 +79,7 @@ export async function POST(req: NextRequest) {
     return res;
   }
 
-  const code = generateAccessCode();
+  const code = await generateAccessCode();
   await pool.query('UPDATE users SET access_code = $1 WHERE id = $2', [await hashAccessCode(code), user.id]);
 
   const res = NextResponse.json({ code });

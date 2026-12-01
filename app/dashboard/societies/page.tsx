@@ -190,7 +190,25 @@ function CreateSociety({ onCreated }: { onCreated: (id: number) => void }) {
   const [heroText, setHeroText] = useState('');
   const [description, setDescription] = useState('');
   const [contactEmail, setContactEmail] = useState('');
+  // The image: a free picture from the finder, or the creator's own file (sent once the Society exists)
   const [picture, setPicture] = useState<{ id: number; tags: string } | null>(null);
+  const [ownFile, setOwnFile] = useState<{ file: File; url: string } | null>(null);
+  const [imageError, setImageError] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
+  function chooseFile(f: File | undefined) {
+    if (fileRef.current) fileRef.current.value = '';
+    if (!f) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.type)) { setImageError('Please choose a JPEG, PNG or WebP image'); return; }
+    if (f.size > 5 * 1024 * 1024) { setImageError('Image must be 5 MB or smaller'); return; }
+    setImageError('');
+    if (ownFile) URL.revokeObjectURL(ownFile.url);
+    setOwnFile({ file: f, url: URL.createObjectURL(f) });
+    setPicture(null);
+  }
+  function clearImage() {
+    if (ownFile) URL.revokeObjectURL(ownFile.url);
+    setOwnFile(null); setPicture(null); setImageError('');
+  }
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -204,7 +222,15 @@ function CreateSociety({ onCreated }: { onCreated: (id: number) => void }) {
     const d = await r.json();
     setSaving(false);
     if (!r.ok) { if (d.needsAgreement) setMustAgree(true); setError(d.error ?? 'Could not create the Society'); return; }
-    if (picture) {
+    if (ownFile) {
+      const fd = new FormData();
+      fd.append('image', ownFile.file);
+      const u = await fetch(`/api/manage/societies/${d.id}/image`, { method: 'POST', body: fd }).catch(() => null);
+      if (!u?.ok) {
+        const ue = await u?.json().catch(() => ({})) ?? {};
+        window.alert(`Your Society has been created, but the image couldn't be used${ue.error ? `: ${ue.error}` : ''}. You can add an image in its settings.`);
+      }
+    } else if (picture) {
       await fetch(`/api/manage/societies/${d.id}/image/stock`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: picture.id }),
       }).catch(() => null);
@@ -239,16 +265,26 @@ function CreateSociety({ onCreated }: { onCreated: (id: number) => void }) {
             <input type="email" value={contactEmail} onChange={e => setContactEmail(e.target.value)} maxLength={200} className={inputCls} placeholder="e.g. hello@yoursociety.org" />
           </div>
           <div>
-            <label className="block text-xs text-slate-400 mb-1">Image <span className="text-slate-600">(optional: pick a free picture now, or upload your own once it&apos;s created)</span></label>
-            {picture && (
+            <label className="block text-xs text-slate-400 mb-1">Image <span className="text-slate-600">(optional: upload your own, or find a free picture)</span></label>
+            {(picture || ownFile) && (
               <div className="mb-2 flex items-center gap-3">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/api/stock-images/thumb/${picture.id}`} alt={picture.tags} className="h-20 w-32 rounded-lg border border-slate-700 object-cover" />
-                <button type="button" onClick={() => setPicture(null)} className="text-xs text-rose-500 hover:text-rose-400">Remove</button>
+                <img src={ownFile ? ownFile.url : `/api/stock-images/thumb/${picture!.id}`} alt={ownFile ? ownFile.file.name : picture!.tags} className="h-20 w-32 rounded-lg border border-slate-700 object-cover" />
+                <button type="button" onClick={clearImage} className="text-xs text-rose-500 hover:text-rose-400">Remove</button>
               </div>
             )}
+            <div className="mb-2 flex items-center gap-2">
+              <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
+                onChange={e => chooseFile(e.target.files?.[0])} />
+              <button type="button" onClick={() => fileRef.current?.click()}
+                className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:border-slate-500 hover:text-slate-100 transition-colors">
+                {ownFile ? 'Choose a different file' : 'Upload image'}
+              </button>
+              <span className="text-[11px] text-slate-600">JPEG, PNG or WebP, up to 5 MB</span>
+            </div>
+            {imageError && <p className="mb-2 text-xs text-rose-400">{imageError}</p>}
             <StockImagePicker label={picture ? 'Choose a different image' : 'Find an image'} initialText={`${name} ${heroText}`}
-              onPick={async h => { setPicture({ id: h.id, tags: h.tags }); return null; }} />
+              onPick={async h => { if (ownFile) URL.revokeObjectURL(ownFile.url); setOwnFile(null); setImageError(''); setPicture({ id: h.id, tags: h.tags }); return null; }} />
           </div>
           <p className="text-xs text-slate-500">You&apos;ll be its Society Admin.</p>
           {mustAgree && obligations && <ObligationsBox obligations={obligations} tick={agree} setTick={setAgree} inline />}

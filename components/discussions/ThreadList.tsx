@@ -13,7 +13,7 @@ import { allThreadKeys, newSealedThread, openThreadText, type SealedMember } fro
 type Thread = {
   id: string; title: string; created_at: string; last_post_at: string;
   pinned: boolean; locked: boolean; is_public?: boolean; author: string | null; post_count: number; last_author: string | null; new_count: number;
-  protection: 'server' | 'sealed';
+  protection: 'server' | 'sealed'; archived_at?: string | null; archived_by?: string | null; snippet?: string | null;
 };
 
 // What a sealed discussion gives up, said wherever someone chooses or opens one
@@ -35,7 +35,7 @@ export function timeAgo(iso: string) {
 // A Society's discussions: the list, and a form to start a new one.
 export default function ThreadList({ societyId }: { societyId: number }) {
   const router = useRouter();
-  const [data, setData] = useState<{ threads: Thread[]; canPost: boolean; canModerate?: boolean; canMarkPublic?: boolean; allowSealed?: boolean; publicOnly?: { visibility: string; pending: boolean } | null } | null>(null);
+  const [data, setData] = useState<{ threads: Thread[]; archivedCount?: number; canPost: boolean; canModerate?: boolean; canMarkPublic?: boolean; allowSealed?: boolean; publicOnly?: { visibility: string; pending: boolean } | null } | null>(null);
   const access = useSecureAccess();
   const [sealedKeys, setSealedKeys] = useState<{ byThread: Map<string, Map<number, Uint8Array>>; members: SealedMember[] } | null>(null);
   const [sealIt, setSealIt] = useState(false);
@@ -49,13 +49,25 @@ export default function ThreadList({ societyId }: { societyId: number }) {
   const bodyRef = useRef<HTMLTextAreaElement>(null);
 
   const [membersOnly, setMembersOnly] = useState<{ visibility: string; pending: boolean } | null>(null);
+  // The Archive: finished discussions, read-only and searchable (?archive=1 keeps it on going back)
+  const [archive, setArchive] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('archive') === '1');
+  const [query, setQuery] = useState('');
+  const [searched, setSearched] = useState('');
+  useEffect(() => { const t = setTimeout(() => setSearched(query.trim()), 350); return () => clearTimeout(t); }, [query]);
+  function showArchive(on: boolean) {
+    setArchive(on); setQuery(''); setSearched('');
+    const u = new URL(window.location.href);
+    if (on) u.searchParams.set('archive', '1'); else u.searchParams.delete('archive');
+    window.history.replaceState(null, '', u.toString());
+  }
   const load = useCallback(async () => {
-    const r = await fetch(`/api/societies/${societyId}/threads`);
+    const qs = archive ? `?archive=1${searched.length >= 2 ? `&q=${encodeURIComponent(searched)}` : ''}` : '';
+    const r = await fetch(`/api/societies/${societyId}/threads${qs}`);
     const d = await r.json().catch(() => ({}));
     if (r.ok) setData(d);
     else if (d.membersOnly) setMembersOnly({ visibility: d.visibility, pending: d.pending });
     else setError('Could not load discussions.');
-  }, [societyId]);
+  }, [societyId, archive, searched]);
   useEffect(() => { load(); }, [load]);
 
   // Sealed threads' titles are opened here, in the browser, with this person's keys
@@ -128,6 +140,13 @@ export default function ThreadList({ societyId }: { societyId: number }) {
     else setError((await r.json().catch(() => ({}))).error ?? 'Could not change who can read it');
   }
 
+  // Sealed discussions' titles can only be searched here, once opened
+  const searchHit = (t: Thread) => {
+    if (!archive || searched.length < 2 || t.protection !== 'sealed') return true;
+    const title = sealedKeys ? openThreadText(sealedKeys.byThread.get(t.id), t.id, t.title) : null;
+    return !!title && title.toLowerCase().includes(searched.toLowerCase());
+  };
+
   const row = (t: Thread) => (
     <li key={t.id} className="flex items-stretch">
       <Link href={`/society/${societyId}/discussions/${t.id}`} className="flex min-w-0 flex-1 items-start gap-3 px-4 py-3.5 hover:bg-slate-800/40 transition-colors">
@@ -142,15 +161,18 @@ export default function ThreadList({ societyId }: { societyId: number }) {
           <p className="mt-0.5 text-xs text-slate-500">
             Started by @{t.author ?? 'unknown'}
             {t.last_author && t.post_count > 1 ? ` · last reply by @${t.last_author}` : ''}
-            {' · '}{timeAgo(t.last_post_at)}
+            {' · '}{t.archived_at
+              ? `archived ${new Date(t.archived_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}${t.archived_by ? ` by @${t.archived_by}` : ''}`
+              : timeAgo(t.last_post_at)}
           </p>
+          {t.snippet && <p className="mt-1 line-clamp-2 text-xs italic text-slate-400">“{t.snippet}”</p>}
         </div>
         <NewBadge n={t.new_count} />
         <span className="flex-shrink-0 rounded-full bg-slate-800 px-2 py-0.5 text-xs text-slate-400" title="Messages">
           {t.post_count}
         </span>
       </Link>
-      {data?.canModerate && (
+      {data?.canModerate && !archive && (
         <button onClick={() => setPinned(t, !t.pinned)} title={t.pinned ? 'Unpin from the top of the board' : 'Pin to the top of the board'}
           className="flex-shrink-0 px-3 text-xs text-slate-500 hover:bg-slate-800/40 hover:text-amber-300 transition-colors">
           {t.pinned ? 'Unpin' : 'Pin'}
@@ -180,15 +202,30 @@ export default function ThreadList({ societyId }: { societyId: number }) {
         </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-slate-400">Talk about anything to do with this Society.</p>
-        {data.canPost && !composing && (
+        <div className="flex items-center gap-3">
+          <div className="flex overflow-hidden rounded-lg border border-slate-700 text-xs">
+            <button onClick={() => showArchive(false)} className={`px-3 py-1.5 ${!archive ? 'bg-slate-700 text-slate-100' : 'text-slate-400 hover:text-slate-200'}`}>Discussions</button>
+            <button onClick={() => showArchive(true)} className={`px-3 py-1.5 ${archive ? 'bg-slate-700 text-slate-100' : 'text-slate-400 hover:text-slate-200'}`}
+              title="Finished discussions: read-only, and searchable">🗄️ Archive{data.archivedCount ? ` (${data.archivedCount})` : ''}</button>
+          </div>
+          {!archive && <p className="hidden text-sm text-slate-400 sm:block">Talk about anything to do with this Society.</p>}
+        </div>
+        {data.canPost && !composing && !archive && (
           <button onClick={() => setComposing(true)} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500">
             + Start a discussion
           </button>
         )}
       </div>
 
-      {composing && (
+      {archive && (
+        <div className="space-y-1.5">
+          <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search archived discussions: titles and messages"
+            className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder-slate-600 focus:border-blue-500 focus:outline-none" />
+          <p className="text-[11px] text-slate-500">Finished discussions, kept to read. They’re read-only; whoever started one, or a Society Admin, can restore it.</p>
+        </div>
+      )}
+
+      {composing && !archive && (
         <form onSubmit={create} className="rounded-2xl border border-slate-800 bg-dr-card p-4 space-y-3">
           <input value={title} onChange={e => setTitle(e.target.value)} maxLength={200} required autoFocus
             placeholder="Title"
@@ -235,7 +272,16 @@ export default function ThreadList({ societyId }: { societyId: number }) {
         <p className="text-xs text-slate-500">Log in and join this Society to take part.</p>
       )}
 
-      {data.threads.length === 0 ? (
+      {archive ? (() => {
+        const list = data.threads.filter(searchHit);
+        return list.length === 0 ? (
+          <div className="rounded-2xl border border-slate-800 bg-dr-card p-10 text-center text-sm text-slate-500">
+            {searched.length >= 2 ? `Nothing in the Archive matches “${searched}”.` : 'Nothing archived yet. Open a finished discussion and choose Archive.'}
+          </div>
+        ) : (
+          <ul className="divide-y divide-slate-800/60 rounded-2xl border border-slate-800 bg-dr-card overflow-hidden">{list.map(row)}</ul>
+        );
+      })() : data.threads.length === 0 ? (
         <div className="rounded-2xl border border-slate-800 bg-dr-card p-10 text-center text-sm text-slate-500">
           No discussions yet.{data.canPost ? ' Start the first one.' : ''}
         </div>

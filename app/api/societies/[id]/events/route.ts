@@ -9,6 +9,7 @@ import { hideEndToEnd, openRows, sealText } from '@/lib/societyCrypto';
 import { lockSafe } from '@/lib/lockSafe';
 import { allowsSealed, sealedFor, sealedSection } from '@/lib/sealed/server';
 import { responsesFor } from '@/lib/eventResponses';
+import { eventTags, readTagIds, setEventTags } from '@/lib/eventTags';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -17,12 +18,14 @@ type Params = { params: Promise<{ id: string }> };
 export async function GET(req: NextRequest, { params }: Params) {
   const a = await societyContentAccess(req, (await params).id);
   if (!a) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  const tags = await eventTags(a.societyId);   // first, so a new Society's events get "General"
   const now = new Date();
   const from = parseTime(req.nextUrl.searchParams.get('from')) ?? new Date(now.getFullYear(), now.getMonth(), -7);
   const to = parseTime(req.nextUrl.searchParams.get('to')) ?? new Date(now.getFullYear(), now.getMonth() + 1, 7);
   const { rows: events } = await pool.query(
     `SELECT e.id, e.title, e.description, e.location, e.starts_at, e.ends_at, e.all_day, e.is_public, u.user_handle AS created_by_handle,
-            e.created_by, e.response_visibility, e.series_id, s.rule AS series_rule
+            e.created_by, e.response_visibility, e.series_id, s.rule AS series_rule,
+            COALESCE((SELECT json_agg(l.tag_id) FROM society_event_tag_links l WHERE l.event_id = e.id), '[]') AS tag_ids
      FROM society_events e LEFT JOIN users u ON u.id = e.created_by LEFT JOIN society_event_series s ON s.id = e.series_id
      WHERE e.customer_id = $1 AND e.deleted_at IS NULL${a.publicOnly ? ' AND e.is_public' : ''}
        AND e.starts_at < $3
@@ -72,6 +75,7 @@ export async function GET(req: NextRequest, { params }: Params) {
       ...quick.map(t => ({ ...t, kind: 'task', done: t.status === 'complete', project: `T-${String(t.number).padStart(4, '0')}`, status: STATUS[t.status] ?? t.status, href: `/society/${a.societyId}/tasks?task=${t.id}` })),
     ],
     canModerate: a.canModerate,
+    tags,
   });
 }
 
@@ -86,6 +90,9 @@ async function handlePOST(req: NextRequest, { params }: Params) {
   const body = await req.json().catch(() => ({}));
   const e = readEvent(body, sealed ? v => sealedFor(sealed, v, 30000) : undefined);
   if (!e.ok) return NextResponse.json({ error: e.error }, { status: 400 });
+  await eventTags(a.societyId);
+  const tagIds = await readTagIds(a.societyId, body.tagIds);
+  if (typeof tagIds === 'string') return NextResponse.json({ error: tagIds }, { status: 400 });
   let dates = [{ startsAt: e.startsAt.toISOString(), endsAt: e.endsAt?.toISOString() ?? null }];
   const rule = body.repeat ? readRule(body.repeat) : null;
   if (body.repeat) {
@@ -101,6 +108,7 @@ async function handlePOST(req: NextRequest, { params }: Params) {
   const isPublic = body.isPublic === true && a.societyPublic && !sealed;
   const client = await pool.connect();
   let firstId: string | null = null;
+  const made: string[] = [];
   try {
     await client.query('BEGIN');
     const seriesId = rule ? (await client.query(
@@ -111,7 +119,9 @@ async function handlePOST(req: NextRequest, { params }: Params) {
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
         [a.societyId, title, description, location, d.startsAt, d.endsAt, e.allDay, a.session!.sub, e.responseVisibility, seriesId, isPublic]);
       firstId ??= row.id;
+      made.push(row.id);
     }
+    await setEventTags(client, made, tagIds);
     await client.query('COMMIT');
   } catch (err) {
     await client.query('ROLLBACK');

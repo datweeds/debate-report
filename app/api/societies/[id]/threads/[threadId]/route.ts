@@ -10,7 +10,8 @@ type Params = { params: Promise<{ id: string; threadId: string }> };
 async function loadThread(societyId: number, threadId: string) {
   if (!UUID_RE.test(threadId)) return null;
   const { rows: [t] } = await pool.query(
-    `SELECT t.id, t.title, t.created_at, t.pinned, t.locked, t.created_by, t.protection, t.sealed_epoch, t.is_public, u.user_handle AS author
+    `SELECT t.id, t.title, t.created_at, t.pinned, t.locked, t.created_by, t.protection, t.sealed_epoch, t.is_public, u.user_handle AS author,
+            t.archived_at, (SELECT au.user_handle FROM users au WHERE au.id = t.archived_by) AS archived_by
      FROM discussion_threads t LEFT JOIN users u ON u.id = t.created_by
      WHERE t.id = $1 AND t.customer_id = $2 AND t.deleted_at IS NULL`,
     [threadId, societyId],
@@ -49,11 +50,15 @@ export async function GET(req: NextRequest, { params }: Params) {
      ON CONFLICT (user_id, thread_id) DO UPDATE SET seen_at = now()`, [me, threadId]).catch(() => {});
   return NextResponse.json({
     thread, posts, me,
-    canPost: a.canPost && !a.publicOnly && !thread.locked, canModerate: a.canModerate, canTakeDown: a.canTakeDown,
+    canPost: a.canPost && !a.publicOnly && !thread.locked && !thread.archived_at, canModerate: a.canModerate, canTakeDown: a.canTakeDown,
+    // Society Admins, or the person who started it (while still a member)
+    canArchive: !a.publicOnly && (a.canModerate || (!!me && me === thread.created_by && a.isMember)),
     canMarkPublic: a.canModerate && a.societyPublic && thread.protection !== 'sealed', publicOnly: a.publicOnly,
   });
 }
 
+// PATCH { archived } — Society Admins, or the person who started it: archive a finished
+// discussion (read-only, moved to the Archive) or bring it back.
 // PATCH { pinned?, locked?, title?, isPublic? } — moderators. Public: anyone may read it,
 // signed in or not (public Societies only; never a sealed discussion).
 async function handlePATCH(req: NextRequest, { params }: Params) {
@@ -63,9 +68,19 @@ async function handlePATCH(req: NextRequest, { params }: Params) {
   if (!a || !thread) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   const body = await req.json().catch(() => ({}));
   const isAuthor = a.session?.sub === thread.created_by;
+  if (typeof body.archived === 'boolean') {
+    if (a.publicOnly || !(a.canModerate || (isAuthor && a.isMember))) return NextResponse.json({ error: 'Only Society Admins, or the person who started it, can archive a discussion' }, { status: 403 });
+    await pool.query(
+      body.archived
+        ? 'UPDATE discussion_threads SET archived_at = now(), archived_by = $2, pinned = false WHERE id = $1 AND archived_at IS NULL'
+        : 'UPDATE discussion_threads SET archived_at = NULL, archived_by = NULL WHERE id = $1',
+      body.archived ? [threadId, a.session!.sub] : [threadId]);
+    return NextResponse.json({ ok: true });
+  }
   if (!a.canModerate && !(isAuthor && typeof body.title === 'string' && Object.keys(body).length === 1)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
+  if (thread.archived_at && typeof body.title === 'string') return NextResponse.json({ error: 'This discussion is archived: restore it to change it' }, { status: 403 });
   const sets: string[] = []; const vals: unknown[] = [];
   const set = (c: string, v: unknown) => { vals.push(v); sets.push(`${c} = $${vals.length}`); };
   if (typeof body.pinned === 'boolean') set('pinned', body.pinned);

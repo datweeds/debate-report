@@ -8,7 +8,7 @@ const RP_NAME = process.env.WEBAUTHN_RP_NAME || 'new.vote';
 const RP_ID   = process.env.WEBAUTHN_RP_ID   || 'new.vote';
 
 export async function POST(req: NextRequest) {
-  const { userHandle, email, tier, plan, displayName, bio, inviteToken, agreed, ageBand } = await req.json();
+  const { userHandle, email, tier, plan, displayName, bio, inviteToken, agreed, consented, ageBand } = await req.json();
 
   // A neutral age gate (Online Safety Act): under 16 can't join, and can't simply
   // try again straight away with another answer (a day's block in this browser)
@@ -24,6 +24,10 @@ export async function POST(req: NextRequest) {
   }
   if (agreed !== true) {
     return NextResponse.json({ error: 'Please agree to the Terms to continue' }, { status: 400 });
+  }
+  // Explicit consent to political opinions and beliefs being kept (UK GDPR Article 9(2)(a))
+  if (consented !== true) {
+    return NextResponse.json({ error: 'Please agree to how your posts and votes are kept, to continue' }, { status: 400 });
   }
 
   if (!userHandle?.trim() || userHandle.trim().length < 3) {

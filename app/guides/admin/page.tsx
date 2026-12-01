@@ -28,7 +28,7 @@ const SECTIONS: GuideSection[] = [
 
   { id: 'start', title: 'Getting started', short: 'Start', body: <>
     <Steps items={[
-      <>Create a free account: just a username and a passkey on your device. Keep the recovery code you’re shown.</>,
+      <>Create a free account: just a username and a passkey on your device. Keep the four recovery words you’re shown.</>,
       <>Open {a('/dashboard/societies', 'Manage Societies')} and choose <strong className="text-slate-100">+ New Society</strong>. No approval is needed.</>,
       <>It uses your plan: Pod is free for up to 3 Societies. Move to Team or Network from {a('/dashboard/billing', 'Plans & billing')} for more Societies, room, longer calls or formal ballots (see {a('/pricing', 'Pricing')}).</>,
       <>Fill in the details: name, a short line for the top of its pages, a description, a contact email (never shown publicly) and an image.</>,

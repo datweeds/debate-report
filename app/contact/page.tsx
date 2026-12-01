@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { COMPANY } from '@/lib/company';
+import Email from '@/components/Email';
+import { CONTACT_EMAIL } from '@/lib/company';
 
 export default function ContactPage() {
   const [name,    setName]    = useState('');
@@ -48,7 +50,7 @@ export default function ContactPage() {
           <p className="mt-2 text-slate-400">
             Have a question, suggestion, or concern? We&apos;d love to hear from you.
             Messages go directly to the new.vote team. You can also email us at{' '}
-            <a href={`mailto:${COMPANY.contactEmail}`} className="text-blue-400 hover:underline">{COMPANY.contactEmail}</a>.
+            <Email {...CONTACT_EMAIL} className="text-blue-400 hover:underline" />.
           </p>
           <p className="mt-2 text-xs text-slate-500">
             {COMPANY.name}, a private limited company registered in {COMPANY.registeredIn}, company number {COMPANY.number}

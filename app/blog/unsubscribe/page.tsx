@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import Email from '@/components/Email';
 
 function UnsubscribeContent() {
   const params = useSearchParams();
@@ -60,9 +61,9 @@ function UnsubscribeContent() {
       <h1 className="text-2xl font-bold text-slate-100 mb-3">Link invalid or expired</h1>
       <p className="text-slate-400 text-sm mb-8">
         This unsubscribe link may be invalid. If you&apos;re still receiving emails,{' '}
-        <a href="mailto:hello@new.vote" className="text-blue-400 hover:text-blue-300 underline underline-offset-2">
+        <Email user="hello"  className="text-blue-400 hover:text-blue-300 underline underline-offset-2">
           contact us
-        </a>{' '}
+        </Email>{' '}
         and we&apos;ll remove you manually.
       </p>
       <Link href="/" className="text-blue-400 hover:text-blue-300 text-sm transition-colors">

@@ -10,7 +10,7 @@ type Params = { params: Promise<{ id: string; postId: string }> };
 async function loadPost(societyId: number, postId: string) {
   if (!UUID_RE.test(postId)) return null;
   const { rows: [p] } = await pool.query(
-    `SELECT p.id, p.thread_id, p.created_by, p.deleted_at FROM discussion_posts p
+    `SELECT p.id, p.thread_id, p.created_by, p.deleted_at, t.archived_at FROM discussion_posts p
      JOIN discussion_threads t ON t.id = p.thread_id
      WHERE p.id = $1 AND t.customer_id = $2 AND t.deleted_at IS NULL`,
     [postId, societyId],
@@ -25,6 +25,7 @@ async function handlePATCH(req: NextRequest, { params }: Params) {
   const post = a ? await loadPost(a.societyId, postId) : null;
   if (!a || !post || post.deleted_at) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   if (post.created_by !== a.session?.sub) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  if (post.archived_at) return NextResponse.json({ error: 'This discussion is archived' }, { status: 403 });
   const { body } = await req.json().catch(() => ({}));
   const msg = await threadText(a.societyId, post.thread_id, body, 5000, 'Message');
   if ('error' in msg) return NextResponse.json({ error: msg.error }, { status: 400 });

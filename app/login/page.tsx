@@ -25,7 +25,7 @@ function LoginForm() {
       return;
     }
     if (!browserSupportsWebAuthn()) {
-      setError('Your browser does not support passkeys. Use your recovery code instead.');
+      setError('Your browser does not support passkeys. Use your recovery words instead.');
       setShowFallback(true);
       return;
     }
@@ -49,7 +49,7 @@ function LoginForm() {
         if (err instanceof Error && err.name === 'NotAllowedError') {
           setError('Passkey login was cancelled.');
         } else {
-          setError('Passkey login failed. Use your recovery code if you have it.');
+          setError('Passkey login failed. Use your recovery words if you have them.');
           setShowFallback(true);
         }
         return;
@@ -136,22 +136,24 @@ function LoginForm() {
                 onClick={() => setShowFallback(true)}
                 className="w-full text-center text-xs text-slate-600 hover:text-slate-400 transition-colors"
               >
-                Use recovery code instead
+                Use recovery words instead
               </button>
             </>
           ) : (
             <form onSubmit={loginWithCode} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-slate-400 mb-1">Recovery code</label>
+                <label className="block text-xs font-medium text-slate-400 mb-1">Recovery words</label>
                 <input
                   type="text"
                   value={accessCode}
-                  onChange={e => setAccessCode(e.target.value.toUpperCase())}
-                  placeholder="XXXX-XXXX-XXXX-XXXX"
+                  onChange={e => setAccessCode(e.target.value)}
+                  placeholder="e.g. maple river candle orbit"
+                  autoCapitalize="none" spellCheck={false}
                   required
                   autoComplete="off"
                   className="w-full rounded-lg border border-slate-700 bg-dr-surface px-3 py-2.5 font-mono text-sm text-slate-100 placeholder-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
+                <p className="mt-1 text-[11px] text-slate-600">The four words you were given, in any case, with spaces or hyphens. An older code (XXXX-XXXX-XXXX-XXXX) works too.</p>
               </div>
 
               <button
@@ -159,7 +161,7 @@ function LoginForm() {
                 disabled={loading}
                 className="w-full rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-500 disabled:opacity-50"
               >
-                {loading ? 'Logging in…' : 'Log in with recovery code'}
+                {loading ? 'Logging in…' : 'Log in with recovery words'}
               </button>
 
               <button

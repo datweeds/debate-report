@@ -13,11 +13,12 @@ export async function POST(req: NextRequest, { params }: Params) {
   const { emoji } = await req.json().catch(() => ({}));
   if (!REACTIONS.includes(emoji)) return NextResponse.json({ error: 'Unknown reaction' }, { status: 400 });
   const { rows } = await pool.query(
-    `SELECT 1 FROM discussion_posts p JOIN discussion_threads t ON t.id = p.thread_id
+    `SELECT t.archived_at FROM discussion_posts p JOIN discussion_threads t ON t.id = p.thread_id
      WHERE p.id = $1 AND t.customer_id = $2 AND p.deleted_at IS NULL`,
     [postId, a.societyId],
   );
   if (!rows.length) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (rows[0].archived_at) return NextResponse.json({ error: 'This discussion is archived' }, { status: 403 });
   const del = await pool.query(
     'DELETE FROM discussion_reactions WHERE post_id = $1 AND user_id = $2 AND emoji = $3',
     [postId, a.session!.sub, emoji],

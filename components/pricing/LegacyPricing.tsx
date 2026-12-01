@@ -369,8 +369,8 @@ function PasskeyModal({ onClose }: { onClose: () => void }) {
             </ul>
           </div>
           <div>
-            <p className="font-medium text-slate-200 mb-1">Recovery code</p>
-            <p>We generate a one-time recovery code at signup shown only once. Store it somewhere safe — it&apos;s your backup if you lose your passkey device.</p>
+            <p className="font-medium text-slate-200 mb-1">Recovery words</p>
+            <p>We give you four recovery words at signup, shown only once. Store them somewhere safe: they&apos;re your backup if you lose your passkey device.</p>
           </div>
         </div>
       </div>

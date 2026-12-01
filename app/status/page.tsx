@@ -4,6 +4,7 @@ import { connection } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { runChecks, incidents, type Health } from '@/lib/status';
 import { NewIncident, UpdateIncident } from '@/components/status/IncidentAdmin';
+import Email from '@/components/Email';
 
 export const metadata: Metadata = { title: 'Status', description: 'Whether new.vote is working, and any incidents or planned maintenance.' };
 
@@ -75,7 +76,7 @@ export default async function StatusPage() {
         <p className="text-sm text-slate-400">
           If this page won&apos;t load, new.vote itself is probably down. How we handle incidents and tell you about them is in our{' '}
           <Link href="/service#incidents" className="text-blue-400 hover:underline">service description</Link>. To report a problem, email{' '}
-          <a href="mailto:contact@new.vote" className="text-blue-400 hover:underline">contact@new.vote</a>; for a security problem, see the{' '}
+          <Email user="contact" className="text-blue-400 hover:underline" />; for a security problem, see the{' '}
           <Link href="/security" className="text-blue-400 hover:underline">Security page</Link>.
         </p>
       </div>

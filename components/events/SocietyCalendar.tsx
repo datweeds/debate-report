@@ -14,12 +14,14 @@ import { toIcs, type Responses, type ResponseVisibility } from '@/lib/events';
 import EventResponses from './EventResponses';
 import PublicOnlyNote, { PublicBadge } from '@/components/societies/PublicOnlyNote';
 import CalendarTaskPreview from './CalendarTaskPreview';
+import SwatchManager from '@/components/tasks/Managers';
+import { Chip, type Swatch } from '@/components/tasks/shared';
 
 type Ev = {
   id: string; title: string; description: string | null; location: string | null;
   starts_at: string; ends_at: string | null; all_day: boolean; created_by_handle: string | null;
   response_visibility: ResponseVisibility; responses: Responses | null;
-  series_id: string | null; series_rule: Rule | null; is_public?: boolean;
+  series_id: string | null; series_rule: Rule | null; is_public?: boolean; tag_ids: string[];
 };
 // A project task on its due date ('YYYY-MM-DD', a calendar date with no time zone).
 type Task = { id: string; kind?: 'project' | 'task'; title: string; project: string; due_at: string; status: string; done?: boolean; href: string };
@@ -77,7 +79,9 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
   const [showTasks, setShowTasks] = useState(true);            // your own (and shared) tasks
   const [showProjectTasks, setShowProjectTasks] = useState(true);
   const [showCompleted, setShowCompleted] = useState(false);   // completed tasks stay out unless asked for
-  const [data, setData] = useState<{ events: Ev[]; tasks: Task[]; canModerate: boolean; sealed: { id: string; epoch: number } | null; canSeal: boolean; publicOnly?: boolean; canMarkPublic?: boolean } | null>(null);
+  const [data, setData] = useState<{ events: Ev[]; tasks: Task[]; canModerate: boolean; sealed: { id: string; epoch: number } | null; canSeal: boolean; publicOnly?: boolean; canMarkPublic?: boolean; tags: Swatch[] } | null>(null);
+  const [tagFilter, setTagFilter] = useState('');   // '' = all tags
+  const [managingTags, setManagingTags] = useState<{ counts: Record<string, { n: number; open: number }> } | null>(null);
   // A sealed calendar: its text is opened and sealed here, with this person's keys
   const societyBase = `/api/societies/${societyId}`;
   const access = useSecureAccess();
@@ -138,7 +142,16 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
     if (e) { toOpen.current = null; setOpen(e); }
   }, [opened]);
 
-  const events = showEvents ? opened : [];
+  const tagById = useMemo(() => new Map((data?.tags ?? []).map(t => [t.id, t])), [data?.tags]);
+  const tagsOf = (e: Ev) => (e.tag_ids ?? []).map(id => tagById.get(id)).filter((t): t is Swatch => !!t);
+  const colorOf = (e: Ev) => tagsOf(e)[0]?.color ?? '#3b82f6';
+  const activeFilter = tagFilter && tagById.has(tagFilter) ? tagFilter : '';
+  const events = showEvents ? opened.filter(e => !activeFilter || e.tag_ids?.includes(activeFilter)) : [];
+  async function openTagManager() {
+    const r = await fetch(`${base}/tags`);
+    const d = r.ok ? await r.json() : {};
+    setManagingTags({ counts: d.counts ?? {} });
+  }
   const tasks = (data?.tasks ?? []).filter(t => (t.kind === 'task' ? showTasks : showProjectTasks) && (showCompleted || !t.done));
   const dayItems = (key: string) => ({
     ev: events.filter(e => onDay(e, key)),
@@ -241,6 +254,17 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
         <label className="flex items-center gap-1.5 text-xs text-slate-400">
           <input type="checkbox" checked={showEvents} onChange={e => setShowEvents(e.target.checked)} className="accent-blue-500" /> Events
         </label>
+        {data.tags.length > 0 && (
+          <select value={activeFilter} onChange={e => setTagFilter(e.target.value)} disabled={!showEvents} aria-label="Show events with this tag"
+            className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-slate-200 focus:border-blue-500 focus:outline-none disabled:opacity-50">
+            <option value="">All tags</option>
+            {data.tags.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        )}
+        {data.canModerate && (
+          <button onClick={openTagManager} title="Add, rename, recolour or delete this Society’s event tags"
+            className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:border-slate-500">Event tags</button>
+        )}
         <label className="flex items-center gap-1.5 text-xs text-slate-400" title="Your tasks, and tasks shared with you, on their due dates">
           <input type="checkbox" checked={showTasks} onChange={e => setShowTasks(e.target.checked)} className="accent-violet-500" /> Tasks
         </label>
@@ -292,7 +316,7 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
                     {/* Phones: dots */}
                     {count > 0 && (
                       <div className="mt-1 flex justify-center gap-0.5 sm:hidden">
-                        {ev.slice(0, 3).map(e => <span key={e.id} className="h-1.5 w-1.5 rounded-full bg-blue-400" />)}
+                        {ev.slice(0, 3).map(e => <span key={e.id} className="h-1.5 w-1.5 rounded-full" style={{ background: colorOf(e) }} />)}
                         {tk.slice(0, 2).map(t => <span key={t.id} className={`h-1.5 w-1.5 rounded-full ${t.kind === 'task' ? 'bg-violet-400' : 'bg-amber-400'}`} />)}
                       </div>
                     )}
@@ -300,7 +324,8 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
                     <div className="mt-1 hidden space-y-0.5 sm:block">
                       {ev.slice(0, 3).map(e => (
                         <button key={e.id} onClick={ev2 => { ev2.stopPropagation(); setOpen(e); }}
-                          className="block w-full truncate rounded bg-blue-500/20 px-1.5 py-0.5 text-left text-[11px] text-blue-100 hover:bg-blue-500/30">
+                          style={{ borderLeftColor: colorOf(e) }}
+                          className="block w-full truncate rounded border-l-[3px] bg-blue-500/20 px-1.5 py-0.5 text-left text-[11px] text-blue-100 hover:bg-blue-500/30">
                           {!e.all_day && <span className="text-blue-300">{timeLabel(e)} </span>}{e.title}
                         </button>
                       ))}
@@ -321,12 +346,12 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
           {/* The selected day's items (the main view on phones) */}
           <DayList
             title={new Date(selectedDay + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
-            events={sel.ev} tasks={sel.tk} onOpen={setOpen} onTask={setTaskOpen}
+            events={sel.ev} tasks={sel.tk} onOpen={setOpen} onTask={setTaskOpen} tagsOf={tagsOf}
             empty={data.canModerate ? 'Nothing on this day. Double-click a day, or use “Add event”.' : 'Nothing on this day.'}
           />
         </>
       ) : (
-        <UpcomingList events={events} tasks={tasks} onOpen={setOpen} onTask={setTaskOpen} />
+        <UpcomingList events={events} tasks={tasks} onOpen={setOpen} onTask={setTaskOpen} tagsOf={tagsOf} />
       )}
 
       {open && (
@@ -334,6 +359,7 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
           <h3 className="text-lg font-semibold text-slate-100">{open.title}{open.is_public && !data.publicOnly && <PublicBadge />}</h3>
           <p className="mt-1 text-sm text-blue-300">{rangeLabel(open)}</p>
           {open.series_rule && <p className="mt-1 text-xs text-slate-400">↻ {describe(open.series_rule, new Date(open.starts_at), open.all_day)}</p>}
+          {tagsOf(open).length > 0 && <div className="mt-2 flex flex-wrap gap-1">{tagsOf(open).map(t => <Chip key={t.id} s={t} />)}</div>}
           {open.location && <div className="mt-3 flex gap-2 text-sm text-slate-300"><span aria-hidden>📍</span><RichText text={open.location} /></div>}
           {open.description && <div className="mt-3"><RichText text={open.description} /></div>}
           {open.responses && <EventResponses key={open.id} url={`${base}/${open.id}/response`} initial={open.responses} onChanged={() => void load()} />}
@@ -368,7 +394,15 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
       )}
 
       {editing && (
-        <EventForm society={societyId} initial={editing} base={base} seal={seal} canMarkPublic={!!data.canMarkPublic} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />
+        <EventForm society={societyId} initial={editing.tagIds ? editing : { ...editing, tagIds: activeFilter ? [activeFilter] : data.tags.length === 1 ? [data.tags[0].id] : [] }}
+          tags={data.tags} base={base} seal={seal} canMarkPublic={!!data.canMarkPublic} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />
+      )}
+
+      {managingTags && (
+        <SwatchManager title="Event tags" url={`${base}/tags`} items={data.tags} min={1} counts={managingTags.counts}
+          noun="event" openLabel="upcoming" deleteNote="Events with no other tag get the first tag in the list."
+          intro="Every event has at least one tag, so members can filter the calendar by them. Changes save as you make them."
+          onChanged={() => void load()} onClose={() => setManagingTags(null)} />
       )}
     </div>
   );
@@ -377,7 +411,7 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
 // A plain click opens a preview; Ctrl/⌘/Shift-click or middle-click still follow the link
 const plainClick = (e: React.MouseEvent) => e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey;
 
-function DayList({ title, events, tasks, onOpen, onTask, empty }: { title: string; events: Ev[]; tasks: Task[]; onOpen: (e: Ev) => void; onTask: (t: Task) => void; empty: string }) {
+function DayList({ title, events, tasks, onOpen, onTask, empty, tagsOf }: { title: string; events: Ev[]; tasks: Task[]; onOpen: (e: Ev) => void; onTask: (t: Task) => void; empty: string; tagsOf: (e: Ev) => Swatch[] }) {
   return (
     <div className="rounded-2xl border border-slate-800 bg-dr-card p-4">
       <p className="text-sm font-semibold text-slate-200 mb-2">{title}</p>
@@ -389,7 +423,8 @@ function DayList({ title, events, tasks, onOpen, onTask, empty }: { title: strin
             <li key={e.id}>
               <button onClick={() => onOpen(e)} className="flex w-full items-start gap-3 text-left">
                 <span className="w-14 flex-shrink-0 text-xs text-blue-300">{timeLabel(e)}</span>
-                <span className="min-w-0 text-sm text-slate-100">{e.title}{e.location && <span className="block truncate text-xs text-slate-500">{e.location}</span>}</span>
+                <span className="min-w-0 text-sm text-slate-100">{e.title}{e.location && <span className="block truncate text-xs text-slate-500">{e.location}</span>}
+                  {tagsOf(e).length > 0 && <span className="mt-0.5 flex flex-wrap gap-1">{tagsOf(e).map(t => <Chip key={t.id} s={t} />)}</span>}</span>
               </button>
             </li>
           ))}
@@ -407,7 +442,7 @@ function DayList({ title, events, tasks, onOpen, onTask, empty }: { title: strin
   );
 }
 
-function UpcomingList({ events, tasks, onOpen, onTask }: { events: Ev[]; tasks: Task[]; onOpen: (e: Ev) => void; onTask: (t: Task) => void }) {
+function UpcomingList({ events, tasks, onOpen, onTask, tagsOf }: { events: Ev[]; tasks: Task[]; onOpen: (e: Ev) => void; onTask: (t: Task) => void; tagsOf: (e: Ev) => Swatch[] }) {
   const todayKey = localKey(new Date());
   const groups = new Map<string, { ev: Ev[]; tk: Task[] }>();
   const add = (k: string) => { if (!groups.has(k)) groups.set(k, { ev: [], tk: [] }); return groups.get(k)!; };
@@ -418,7 +453,7 @@ function UpcomingList({ events, tasks, onOpen, onTask }: { events: Ev[]; tasks: 
   return (
     <div className="space-y-3">
       {keys.map(k => (
-        <DayList key={k} events={groups.get(k)!.ev} tasks={groups.get(k)!.tk} onOpen={onOpen} onTask={onTask} empty=""
+        <DayList key={k} events={groups.get(k)!.ev} tasks={groups.get(k)!.tk} onOpen={onOpen} onTask={onTask} empty="" tagsOf={tagsOf}
           title={new Date(k + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} />
       ))}
     </div>
@@ -448,7 +483,7 @@ type Repeat = '' | 'daily' | 'weekly' | 'fortnightly' | 'monthly_date' | 'monthl
 type FormState = {
   id?: string; title: string; date: string; startTime: string; endDate: string; endTime: string;
   allDay: boolean; location: string; description: string; responseVisibility: ResponseVisibility; isPublic: boolean;
-  seriesId?: string | null; scope: 'one' | 'following' | 'all'; repeat: Repeat; until: string;
+  seriesId?: string | null; scope: 'one' | 'following' | 'all'; repeat: Repeat; until: string; tagIds: string[];
 };
 const plusMonths = (key: string, n: number) => { const d = new Date(`${key}T12:00:00`); d.setMonth(d.getMonth() + n); return localKey(d); };
 
@@ -457,20 +492,20 @@ function toForm(e: Ev): Partial<FormState> {
   const hm = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   return {
     id: e.id, title: e.title, allDay: e.all_day, location: e.location ?? '', description: e.description ?? '', responseVisibility: e.response_visibility, isPublic: !!e.is_public,
-    seriesId: e.series_id, scope: 'one',
+    seriesId: e.series_id, scope: 'one', tagIds: e.tag_ids ?? [],
     date: e.all_day ? utcKey(s) : localKey(s), startTime: e.all_day ? '' : hm(s),
     endDate: en ? (e.all_day ? utcKey(en) : localKey(en)) : '', endTime: en && !e.all_day ? hm(en) : '',
   };
 }
 
-function EventForm({ society, initial, base, seal, canMarkPublic, onClose, onSaved }: {
-  society: number; initial: Partial<FormState>; base: string; seal?: (v: string) => string; canMarkPublic: boolean; onClose: () => void; onSaved: () => void;
+function EventForm({ society, initial, tags, base, seal, canMarkPublic, onClose, onSaved }: {
+  society: number; initial: Partial<FormState>; tags: Swatch[]; base: string; seal?: (v: string) => string; canMarkPublic: boolean; onClose: () => void; onSaved: () => void;
 }) {
   // A sealed calendar: the text is encrypted here before it's sent
   const out = (v: string) => (seal ? seal(v.trim()) : v);
   const [f, setF] = useState<FormState>({
     title: '', date: initial.date ?? localKey(new Date()), startTime: '19:00', endDate: '', endTime: '20:00',
-    allDay: false, location: '', description: '', responseVisibility: 'counts', isPublic: false, scope: 'one', repeat: '',
+    allDay: false, location: '', description: '', responseVisibility: 'counts', isPublic: false, scope: 'one', repeat: '', tagIds: [],
     until: plusMonths(initial.date ?? localKey(new Date()), 3), ...initial,
   });
   const startDate = useRef(initial.date);
@@ -492,6 +527,8 @@ function EventForm({ society, initial, base, seal, canMarkPublic, onClose, onSav
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const set = (k: keyof FormState, v: string | boolean) => setF(p => ({ ...p, [k]: v }));
+  const tagIds = f.tagIds.filter(id => tags.some(t => t.id === id));   // a deleted tag drops out
+  const toggleTag = (id: string) => setF(p => ({ ...p, tagIds: p.tagIds.includes(id) ? p.tagIds.filter(x => x !== id) : [...p.tagIds, id] }));
   const details = useRef<HTMLTextAreaElement>(null);
 
   async function save(e: React.FormEvent) {
@@ -502,11 +539,12 @@ function EventForm({ society, initial, base, seal, canMarkPublic, onClose, onSav
       setError('Several events can change their time of day, but not their date. Choose “This event” to move it to another day.'); return;
     }
     if (rule && series.length < 2) { setError('Choose an end date for the repeats after the first event.'); return; }
+    if (!tagIds.length) { setError('Choose at least one tag.'); return; }
     setSaving(true); setError('');
     const r = await fetch(f.id ? `${base}/${f.id}` : base, {
       method: f.id ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        title: out(f.title), startsAt, endsAt, allDay: f.allDay, location: out(f.location), description: out(f.description), responseVisibility: f.responseVisibility,
+        title: out(f.title), startsAt, endsAt, allDay: f.allDay, location: out(f.location), description: out(f.description), responseVisibility: f.responseVisibility, tagIds,
         ...(canMarkPublic ? { isPublic: f.isPublic } : {}),
         ...(f.id ? { scope: f.scope } : rule ? { repeat: rule, occurrences: series } : {}),
       }),
@@ -579,6 +617,21 @@ function EventForm({ society, initial, base, seal, canMarkPublic, onClose, onSav
             {f.scope !== 'one' && <p className="mt-1 text-slate-500">Text, time of day and length change for each event; their dates stay the same.</p>}
           </fieldset>
         )}
+        <div>
+          <p className="mb-1 text-xs text-slate-400">Tags <span className="text-slate-600">(at least one)</span></p>
+          <div className="flex flex-wrap gap-1.5">
+            {tags.map(t => {
+              const on = tagIds.includes(t.id);
+              return (
+                <button key={t.id} type="button" onClick={() => toggleTag(t.id)} aria-pressed={on}
+                  className="rounded-full border px-2.5 py-0.5 text-xs font-medium transition-opacity"
+                  style={on ? { background: t.color + '33', color: t.color, borderColor: t.color } : { color: '#94a3b8', borderColor: '#334155' }}>
+                  {on ? '✓ ' : ''}{t.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
         <input value={f.location} onChange={e => set('location', e.target.value)} maxLength={500} placeholder="Location, or a meeting link (optional)" className={inputCls} />
         <div>
           <textarea ref={details} value={f.description} onChange={e => set('description', e.target.value)} rows={4} maxLength={5000} placeholder="Details (optional)" className={inputCls} />

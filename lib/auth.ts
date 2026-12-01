@@ -26,21 +26,29 @@ export interface SessionPayload {
 export const hashPassword  = (pw: string)   => bcrypt.hash(pw, 12);
 export const verifyPassword = (pw: string, h: string) => bcrypt.compare(pw, h);
 
-const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-
-export function generateAccessCode(): string {
-  // Cryptographically random, without bias (rejection sampling); Web Crypto works in every runtime
-  const rand = () => {
-    const limit = Math.floor(0x100000000 / CODE_CHARS.length) * CODE_CHARS.length;
-    const b = new Uint32Array(1);
-    do crypto.getRandomValues(b); while (b[0] >= limit);
-    return CODE_CHARS[b[0] % CODE_CHARS.length];
-  };
-  return `${rand()}${rand()}${rand()}${rand()}-${rand()}${rand()}${rand()}${rand()}-${rand()}${rand()}${rand()}${rand()}-${rand()}${rand()}${rand()}${rand()}`;
+// Recovery words: four random words from EFF's list of 7,776 (about 51 bits), e.g.
+// "maple-river-candle-orbit". Typed in any case, with spaces or hyphens. Accounts made
+// before 1 Dec 2026 may still have an old 16-character code (XXXX-XXXX-XXXX-XXXX), which keeps working.
+export async function generateAccessCode(): Promise<string> {
+  // Loaded only here, so the list stays out of the sign-in check that runs on every request
+  const { RECOVERY_WORDS } = await import('./recoveryWords');
+  const n = RECOVERY_WORDS.length;
+  const limit = Math.floor(0x100000000 / n) * n;   // without bias (rejection sampling)
+  const b = new Uint32Array(1);
+  const pick = () => { do crypto.getRandomValues(b); while (b[0] >= limit); return RECOVERY_WORDS[b[0] % n]; };
+  return [pick(), pick(), pick(), pick()].join('-');
 }
 
-export const hashAccessCode   = (code: string) => bcrypt.hash(code.replace(/-/g, ''), 12);
-export const verifyAccessCode = (code: string, hash: string) => bcrypt.compare(code.replace(/-/g, ''), hash);
+const wordsForm  = (s: string) => s.toLowerCase().split(/[^a-z]+/).filter(Boolean).join(' ');
+const legacyForm = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+export const hashAccessCode = (code: string) => bcrypt.hash(wordsForm(code), 12);
+export async function verifyAccessCode(code: string, hash: string): Promise<boolean> {
+  const w = wordsForm(code);
+  if (w.split(' ').length === 4 && await bcrypt.compare(w, hash)) return true;
+  const old = legacyForm(code);   // an old code, as it was stored (no dashes, capitals)
+  return old.length === 16 && bcrypt.compare(old, hash);
+}
 
 export async function createToken(payload: SessionPayload): Promise<string> {
   return new SignJWT(payload as unknown as Record<string, unknown>)

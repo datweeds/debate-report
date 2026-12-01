@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { startAuthentication, browserSupportsWebAuthn } from '@simplewebauthn/browser';
 
-// Profile → Passkeys & security: replace the recovery code. Confirms with a passkey
+// Profile → Passkeys & security: replace the recovery words. Confirms with a passkey
 // (or, for accounts without one, the password / current code). Shown once.
 export default function RecoveryCodeCard() {
   const [stage, setStage] = useState<'idle' | 'working' | 'secret' | 'shown'>('idle');
@@ -25,7 +25,7 @@ export default function RecoveryCodeCard() {
   }
 
   async function start() {
-    if (!confirm('Create a new recovery code? Your old code will stop working straight away.')) return;
+    if (!confirm('Get new recovery words? Your old ones (or old code) will stop working straight away.')) return;
     setError(''); setStage('working');
     try {
       const r = await fetch('/api/user/recovery-code/options', { method: 'POST' });
@@ -58,10 +58,10 @@ export default function RecoveryCodeCard() {
   if (stage === 'shown') {
     return (
       <div className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/5 p-4">
-        <p className="text-sm font-semibold text-amber-300">Your new recovery code</p>
+        <p className="text-sm font-semibold text-amber-300">Your new recovery words</p>
         <p className="mt-1 text-xs text-slate-400">
-          Shown <strong className="text-slate-200">once only</strong>. Save it in your password manager now.
-          Your old code no longer works.
+          Shown <strong className="text-slate-200">once only</strong>. Write them down or save them in your password manager now.
+          Your old ones no longer work.
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <code className="select-all rounded-lg border border-slate-700 bg-dr-surface px-3 py-2 font-mono text-base tracking-wider text-slate-100">{code}</code>
@@ -71,7 +71,7 @@ export default function RecoveryCodeCard() {
         </div>
         <label className="mt-3 flex items-center gap-2 text-xs text-slate-300">
           <input type="checkbox" checked={saved} onChange={e => setSaved(e.target.checked)} />
-          I have saved my recovery code
+          I have saved my recovery words
         </label>
         <button type="button" disabled={!saved} onClick={() => { setCode(''); setStage('idle'); }}
           className="mt-3 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500 disabled:opacity-40">
@@ -84,15 +84,15 @@ export default function RecoveryCodeCard() {
   return (
     <div className="mt-4">
       <p className="text-xs text-slate-600">
-        Your recovery code lets you log in on a device without your passkey. Keep it somewhere safe.
-        Lost it? Make a new one; the old one stops working.
+        Your four recovery words let you log in on a device without your passkey. Keep them somewhere safe.
+        Lost them, or still have an old 16-character code? Get new words; the old ones stop working.
       </p>
       {stage === 'secret' ? (
         <form onSubmit={submitSecret} className="mt-3 flex flex-wrap items-center gap-2">
           <input
             type={method === 'password' ? 'password' : 'text'}
             value={secret} onChange={e => setSecret(e.target.value)} required autoFocus autoComplete="off"
-            placeholder={method === 'password' ? 'Your password' : 'Current recovery code'}
+            placeholder={method === 'password' ? 'Your password' : 'Current recovery words (or code)'}
             className="rounded-lg border border-slate-700 bg-dr-surface px-3 py-2 text-sm text-slate-100 placeholder-slate-600 focus:border-blue-500 focus:outline-none"
           />
           <button type="submit" className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500">Confirm</button>
@@ -101,7 +101,7 @@ export default function RecoveryCodeCard() {
       ) : (
         <button type="button" onClick={start} disabled={stage === 'working'}
           className="mt-3 rounded-lg border border-slate-600 px-4 py-2 text-sm text-slate-200 hover:bg-slate-700/40 disabled:opacity-50">
-          {stage === 'working' ? 'Confirm with your passkey…' : 'Generate a new recovery code'}
+          {stage === 'working' ? 'Confirm with your passkey…' : 'Get new recovery words'}
         </button>
       )}
       {error && <p className="mt-2 text-xs text-red-400">{error}</p>}

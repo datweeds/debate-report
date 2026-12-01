@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { COMPANY } from '@/lib/company';
+import Email from '@/components/Email';
+import { CONTACT_EMAIL } from '@/lib/company';
 
 export const metadata: Metadata = {
   title: 'Terms & Conditions',
@@ -31,7 +33,7 @@ export default function TermsPage() {
             <span className="text-slate-300">Terms &amp; Conditions</span>
           </div>
           <h1 className="text-4xl font-bold text-slate-100">Terms &amp; Conditions</h1>
-          <p className="mt-2 text-slate-500 text-sm">Last updated: 28 November 2026</p>
+          <p className="mt-2 text-slate-500 text-sm">Last updated: 30 November 2026</p>
         </div>
 
         <div className="space-y-6">
@@ -71,7 +73,7 @@ export default function TermsPage() {
           <Section title="3. Your account">
             <p>You are responsible for:</p>
             <ul className="list-disc pl-5 space-y-1">
-              <li>Keeping your passkey device and your recovery code safe. If you register with only a username and lose
+              <li>Keeping your passkey device and your recovery words safe. If you register with only a username and lose
                 both, we cannot restore your account.</li>
               <li>All activity that occurs under your account.</li>
               <li>Telling us straight away if you think someone else is using your account.</li>
@@ -135,7 +137,8 @@ export default function TermsPage() {
               sexually explicit image is refused, and held encrypted for up to 30 days so our team can review it, then
               deleted, unless the law requires us to keep it to report it to the authorities. If you think an image was
               refused by mistake, contact us. Content a Society seals (encrypts on members&apos; devices) can&apos;t be
-              checked this way.
+              checked this way, but it can still be reported: the report includes the text as the person reporting it
+              sees it, so it can be reviewed.
             </p>
             <p>
               <span className={B}>Reports.</span> Anyone, with or without an account, can report an item they can see
@@ -180,7 +183,7 @@ export default function TermsPage() {
                 <Link href="/dashboard/alerts" className={A}>Alerts &amp; Flags</Link> page, or contact us;</li>
               <li>an automatic check that wrongly flagged your content;</li>
               <li>how we are meeting our duties under the Online Safety Act 2023, or anything else about how we run
-                new.vote: email <a href={`mailto:${COMPANY.contactEmail}`} className={A}>{COMPANY.contactEmail}</a>{' '}
+                new.vote: email <Email {...CONTACT_EMAIL} className={A} />{' '}
                 with &quot;Complaint&quot; in the subject, or use the <Link href="/contact" className={A}>Contact page</Link>.</li>
             </ul>
             <p>
@@ -201,7 +204,15 @@ export default function TermsPage() {
             <p>
               Where a Society is run for an organisation, that organisation is the controller of its members&apos; data
               and we process it on its behalf. Our data processing agreement is available on request from{' '}
-              <a href={`mailto:${COMPANY.contactEmail}`} className={A}>{COMPANY.contactEmail}</a>.
+              <Email {...CONTACT_EMAIL} className={A} />.
+            </p>
+            <p>
+              <span className={B}>Polls and ballots.</span> We count the votes as they are cast and show the result, but
+              whether a result binds anyone is for the Society and its own rules to decide, not new.vote. A secret ballot
+              keeps how each person voted from the Society&apos;s admins, but in a small vote, or a one-sided one, the totals
+              alone can show how people voted. In a named poll, the Society&apos;s admins see who chose what. We
+              aren&apos;t responsible for decisions a Society makes using a poll, or for a result affected by how the poll was
+              set up or who was allowed to vote; a formal ballot&apos;s certificate records how it was run.
             </p>
           </Section>
 
@@ -230,8 +241,9 @@ export default function TermsPage() {
             </p>
             <p>
               <span className={B}>Limits.</span> We warn you when you are close to a limit. If you go over your storage,
-              you have 14 days to make room or change plan. If a paid plan ends, it continues for 30 days&apos; grace; after
-              that you are on Pod, three of your Societies stay active, and the others are held read-only until you
+              you have 14 days to make room or change plan. If a paid plan ends, because you downgraded to Pod,
+              cancelled or a payment failed, it keeps working for 30 days&apos; grace after the end of the last period paid
+              for, at no charge; after that you are on Pod, three of your Societies stay active, and the others are held read-only until you
               choose a plan again or swap which ones are active. Nothing is deleted because a plan ends.
             </p>
             <p>
@@ -264,6 +276,14 @@ export default function TermsPage() {
               You can stop using new.vote at any time, download your data and delete your account yourself on the{' '}
               <Link href="/my-data" className={A}>Your data</Link> page. Before you delete an account that owns
               Societies, hand them to another Society Admin or close them.
+            </p>
+            <p>
+              Deleting your account takes effect straight away. Your profile, email address, sign-in methods, memberships,
+              personal tasks and settings are deleted. What you added to shared spaces (debate arguments, discussion
+              posts, documents and votes) stays, so other people&apos;s replies still make sense, but it is no longer linked
+              to you: it shows under an anonymous name. Copies remain in our encrypted backups for up to 90 days, until
+              those backups expire. If you would rather your contributions went too, delete them before you delete your
+              account, or ask us.
             </p>
             <p>
               We may suspend or close an account, or close a Society, that seriously or repeatedly breaks these terms,
@@ -303,7 +323,7 @@ export default function TermsPage() {
           <Section title="15. Contact">
             <p>
               For questions about these terms, email{' '}
-              <a href={`mailto:${COMPANY.contactEmail}`} className={A}>{COMPANY.contactEmail}</a>{' '}
+              <Email {...CONTACT_EMAIL} className={A} />{' '}
               or use our <Link href="/contact" className={A}>Contact page</Link>. How we
               handle personal data is set out in our <Link href="/privacy" className={A}>Privacy Policy</Link>.
             </p>

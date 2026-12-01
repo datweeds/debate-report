@@ -59,6 +59,7 @@ const TARGETS: { table: string; cols: string[]; society: string; join?: string; 
   { table: 'documents', cols: ['title', 'description', 'url', 'file_name', 'body'], society: 't.customer_id' },
   { table: 'document_folders', cols: ['name'], society: 't.customer_id' },
   { table: 'society_events', cols: ['title', 'description', 'location'], society: 't.customer_id' },
+  { table: 'society_event_tags', cols: ['name'], society: 't.customer_id' },
   { table: 'society_principles', cols: ['title', 'body', 'grounding', 'section'], society: 'v.customer_id',
     join: 'JOIN society_principle_versions v ON v.id = t.version_id' },
   { table: 'society_principle_versions', cols: ['change_note'], society: 't.customer_id' },
