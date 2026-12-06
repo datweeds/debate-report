@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
   const session = await getSessionFromRequest(req);
   if (!session) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
   const { rows } = await pool.query(
-    `SELECT c.id, c.name, c.visibility, c.hero_text, c.status,
+    `SELECT c.id, c.name, c.visibility, c.hero_text, c.status, c.purge_after,
             (SELECT COUNT(*)::int FROM customer_members m WHERE m.customer_id = c.id) AS member_count,
             (SELECT COUNT(*)::int FROM society_join_requests j WHERE j.customer_id = c.id AND j.status = 'pending') AS pending_requests,
             (SELECT COUNT(*)::int FROM statements s WHERE s.customer_id = c.id AND s.stat_type = 'resolution') AS debate_count
@@ -90,7 +90,7 @@ export async function POST(req: NextRequest) {
        session.sub, session.sub, contact || null],
     );
     await client.query(`INSERT INTO customer_roles (tenant_id, user_id, role) VALUES ($1, $2, 'customer_admin')`, [society.id, session.sub]);
-    await client.query(`INSERT INTO customer_members (customer_id, user_id) VALUES ($1, $2)`, [society.id, session.sub]);
+    await client.query(`INSERT INTO customer_members (customer_id, user_id, joined_via) VALUES ($1, $2, 'founded')`, [society.id, session.sub]);
     await client.query('COMMIT');
     if (!agreedAlready) await recordAgreement(session.sub);
     // The contact email is confirmed by an emailed link

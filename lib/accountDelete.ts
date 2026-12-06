@@ -37,20 +37,23 @@ export async function accountBlockers(userId: string): Promise<Blocker[]> {
       `SELECT count(*)::int AS n FROM users WHERE is_sys_admin AND user_status = 'active' AND id <> $1`, [userId]);
     if (!o.n) out.push({ message: 'You’re the only Sys Admin. Make someone else a Sys Admin first, so the site isn’t left without one.' });
   }
-  // Societies that would be left with no Society Admin (the site's default and demo ones are run by Sys Admins)
+  return out;
+}
+
+/** Societies that would be left with no Society Admin (the site's default and demo ones are run by Sys Admins;
+ *  ones already waiting to be erased don't count). Deleting the account deletes these too, if the person agrees. */
+export async function soleAdminSocieties(userId: string): Promise<{ id: number; name: string; members: number }[]> {
   const { rows } = await pool.query(
     `SELECT c.id, c.name, c.status FROM customers c JOIN customer_roles r ON r.tenant_id = c.id AND r.user_id = $1 AND r.role = 'customer_admin'
-     WHERE NOT c.is_default AND NOT c.is_demo
+     WHERE NOT c.is_default AND NOT c.is_demo AND c.deletion_requested_at IS NULL
        AND NOT EXISTS (SELECT 1 FROM customer_roles o WHERE o.tenant_id = c.id AND o.role = 'customer_admin' AND o.user_id <> $1
                          AND EXISTS (SELECT 1 FROM users ou WHERE ou.id::text = o.user_id AND ou.user_status = 'active'))
      ORDER BY c.name`, [userId]);
-  for (const c of rows) {
-    out.push({
-      societyId: c.id,
-      message: `You’re the only Society Admin of “${c.name}”${c.status === 'closed' ? ' (closed)' : ''}. Make another member a Society Admin, or delete the Society, first.`,
-    });
-  }
-  return out;
+  if (!rows.length) return [];
+  const { rows: counts } = await pool.query(
+    `SELECT customer_id AS id, COUNT(*)::int AS n FROM customer_members WHERE customer_id = ANY($1::int[]) GROUP BY 1`, [rows.map(r => r.id)]);
+  const members = new Map(counts.map(r => [r.id as number, r.n as number]));
+  return rows.map(c => ({ id: c.id as number, name: c.name as string, members: members.get(c.id) ?? 0 }));
 }
 
 /** Delete the account as described above. Call accountBlockers first. */

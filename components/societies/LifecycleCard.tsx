@@ -1,18 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { useDownload } from '@/components/MyData';
 
 const SENTENCE = 'I CONFIRM TO DELETE THE SOCIETY UNDERSTANDING ALL CONTENT WILL BE ERASED FOR EVER';
 const norm = (v: string) => v.trim().replace(/\s+/g, ' ').toUpperCase();
 
-// Manage Society: close (hide) or reopen the Society, or delete it for good
-// after two confirmations.
-export default function LifecycleCard({ id, name, status, blocked, onChanged }: {
-  id: number; name: string; status: string; blocked: string | null; onChanged: () => void;
+// Manage Society: close (hide) or reopen the Society, or delete it after two confirmations. A deleted
+// Society is held for 30 days (purgeAfter) before it's erased; only new.vote can reinstate it meanwhile.
+export default function LifecycleCard({ id, name, status, purgeAfter, blocked, onChanged }: {
+  id: number; name: string; status: string; purgeAfter?: string | null; blocked: string | null; onChanged: () => void;
 }) {
-  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [step, setStep] = useState<0 | 1 | 2>(0);
@@ -40,9 +38,7 @@ export default function LifecycleCard({ id, name, status, blocked, onChanged }: 
     setBusy(false);
     if (!r.ok) { setError((await r.json().catch(() => ({}))).error ?? 'Couldn’t delete the Society'); return; }
     setStep(0);
-    router.replace('/dashboard/societies');
-    router.refresh();
-    window.location.assign('/dashboard/societies');
+    onChanged();
   }
 
   return (
@@ -56,7 +52,13 @@ export default function LifecycleCard({ id, name, status, blocked, onChanged }: 
         {exportBtn}
       </div>
       {dl.error && <p className="-mt-2 mb-3 text-xs text-rose-400">{dl.error.text}</p>}
-      {blocked ? <p className="border-t border-slate-700/60 pt-4 text-xs text-slate-400">{blocked}</p> : (
+      {purgeAfter ? (
+        <p className="border-t border-slate-700/60 pt-4 text-xs text-slate-400">
+          <span className="font-semibold text-rose-300">Deletion requested.</span> Everything in this Society will be erased on{' '}
+          {new Date(purgeAfter).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}. Changed your mind?{' '}
+          <a href="/contact" className="text-blue-300 underline underline-offset-2 hover:text-blue-200">Contact new.vote</a> before then and we’ll reinstate it.
+        </p>
+      ) : blocked ? <p className="border-t border-slate-700/60 pt-4 text-xs text-slate-400">{blocked}</p> : (
         <div className="space-y-4 border-t border-slate-700/60 pt-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <p className="max-w-xl text-xs text-slate-400">
@@ -71,8 +73,9 @@ export default function LifecycleCard({ id, name, status, blocked, onChanged }: 
           </div>
           <div className="flex flex-wrap items-start justify-between gap-3 border-t border-slate-700/60 pt-4">
             <p className="max-w-xl text-xs text-slate-400">
-              <span className="font-semibold text-rose-300">Delete</span> erases the Society and everything in it for ever: debates, discussions,
-              documents and their files, events, polls, projects, tasks, news and its member list. It can’t be undone.
+              <span className="font-semibold text-rose-300">Delete</span> closes the Society straight away, tells its members, and erases it and everything in it
+              30 days later: debates, discussions, documents and their files, events, polls, projects, tasks, news and its member list.
+              Until then new.vote can reinstate it if you ask.
             </p>
             <button onClick={() => { setStep(1); setTyped(''); setError(''); }} disabled={busy}
               className="rounded-lg border border-rose-500/50 px-3 py-1.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/10 disabled:opacity-50">Delete Society…</button>
@@ -87,14 +90,14 @@ export default function LifecycleCard({ id, name, status, blocked, onChanged }: 
             <h3 className="text-base font-semibold text-rose-200">Delete “{name}”?</h3>
             {step === 1 ? (
               <>
-                <p className="text-sm text-slate-300">This permanently erases the Society and <strong>everything</strong> in it, for every member:</p>
+                <p className="text-sm text-slate-300">The Society closes now, every member is told, and in <strong>30 days</strong> it is permanently erased with <strong>everything</strong> in it:</p>
                 <ul className="list-disc space-y-0.5 pl-5 text-xs text-slate-400">
                   <li>its debates, with every argument, vote and chat message;</li>
                   <li>discussions, documents and uploaded files, notes and share links;</li>
                   <li>events and responses, polls and their results, projects and tasks;</li>
                   <li>news, principles, members, invitations and keys.</li>
                 </ul>
-                <p className="text-sm text-slate-300">There is no undo and no backup to restore from. If you only want to hide it, <strong>close</strong> it instead.</p>
+                <p className="text-sm text-slate-300">For those 30 days you can <a href="/contact" className="text-blue-300 underline">contact new.vote</a> to reinstate it. After that there is no undo and no backup to restore from. If you only want to hide it, <strong>close</strong> it instead.</p>
                 <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">Keep a copy first? {exportBtn}</div>
                 <div className="flex flex-wrap gap-2">
                   <button onClick={() => setStep(2)} className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-500">I understand, continue</button>
@@ -111,7 +114,7 @@ export default function LifecycleCard({ id, name, status, blocked, onChanged }: 
                 {error && <p className="text-xs text-rose-400">{error}</p>}
                 <div className="flex flex-wrap gap-2">
                   <button onClick={remove} disabled={busy || norm(typed) !== SENTENCE}
-                    className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-500 disabled:opacity-40">{busy ? 'Deleting…' : 'Delete for ever'}</button>
+                    className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-500 disabled:opacity-40">{busy ? 'Deleting…' : 'Delete Society'}</button>
                   <button onClick={() => setStep(0)} disabled={busy} className="px-2 text-sm text-slate-400 hover:text-slate-200">Cancel</button>
                 </div>
               </>

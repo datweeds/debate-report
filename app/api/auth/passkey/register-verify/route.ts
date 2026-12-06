@@ -1,3 +1,4 @@
+import { grantFoundingPlan } from '@/lib/foundingGrant';
 import { convertGuest, GUEST_COOKIE } from '@/lib/guestInvites';
 import { NextRequest, NextResponse } from 'next/server';
 import { isAgeBand } from '@/lib/ageBands';
@@ -86,6 +87,8 @@ export async function POST(req: NextRequest) {
     );
 
     await client.query('COMMIT');
+    // Founding members offer: Network free for life for accounts made by 31 January 2027
+    await grantFoundingPlan(user.id).catch(err => console.error('[founding offer] grant', user.id, err));
 
     const token = await createToken({
       sub:        user.id,

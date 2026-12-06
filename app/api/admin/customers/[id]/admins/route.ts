@@ -39,7 +39,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     [user.id, id]
   );
   // A Society's admin is always one of its members
-  await addMember(Number(id), user.id);
+  await addMember(Number(id), user.id, 'sys_admin');
 
   return NextResponse.json({ ok: true });
 }

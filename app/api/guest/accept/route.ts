@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
   }
   const problem = await areaJoinProblem(session.sub, inv.customer_id);
   if (problem) return NextResponse.json(problem === 'CHECK' ? { error: 'This is a local Society: please confirm your age first.', ageCheck: true } : { error: problem }, { status: 403 });
-  await addMember(inv.customer_id, session.sub);
+  await addMember(inv.customer_id, session.sub, 'guest_invite');
   await pool.query('UPDATE society_guest_invites SET joined_user_id = $2, joined_at = now(), claimed_at = COALESCE(claimed_at, now()) WHERE id = $1', [inv.id, session.sub]);
   return NextResponse.json({ href: `/society/${inv.slug || inv.customer_id}/about` });
 }

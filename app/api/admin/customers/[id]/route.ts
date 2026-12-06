@@ -27,6 +27,10 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     'contact_email = COALESCE($4, contact_email)',
     'platform_contact_email = COALESCE($5, platform_contact_email)',
     'status = COALESCE($6, status)',
+    // A held Society set open again is reinstated: it must not be erased later
+    "deletion_requested_at = CASE WHEN $6 IN ('active', 'paused') THEN NULL ELSE deletion_requested_at END",
+    "deletion_requested_by = CASE WHEN $6 IN ('active', 'paused') THEN NULL ELSE deletion_requested_by END",
+    "purge_after = CASE WHEN $6 IN ('active', 'paused') THEN NULL ELSE purge_after END",
     'updated_at = now()',
   ];
   const values: unknown[] = [

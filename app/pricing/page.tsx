@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { NvMark } from '@/components/NvMark';
 import PricingActions from '@/components/pricing/PricingActions';
 import { PLANS, enforcementOn, formatBytes, plansOnSale, type PlanKey } from '@/lib/plans';
+import { FOUNDING_OFFER_DEADLINE, foundingOfferOpen } from '@/lib/foundingOffer';
 
 export const dynamic = 'force-dynamic';
 
@@ -116,6 +117,14 @@ export default async function PricingPage() {
             Joining, voting and debating are always free. Run up to 3 Societies free.
             Need more? One plan covers them all.
           </p>
+          {foundingOfferOpen() && (
+            <p className="mx-auto mt-5 max-w-2xl rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100">
+              <strong>Founding members offer:</strong> create your account by {FOUNDING_OFFER_DEADLINE} and the Network plan below is yours
+              free, for life, with no card needed. Already have an account? It’s yours too.{' '}
+              <Link href="/register" className="font-semibold underline underline-offset-2 hover:text-white">Create your account</Link>{' '}·{' '}
+              <Link href="/terms#plans" className="underline underline-offset-2 hover:text-white">Terms of the offer</Link>
+            </p>
+          )}
           {!onSale && (
             <p className="mx-auto mt-5 max-w-2xl rounded-xl border border-blue-500/30 bg-blue-500/10 px-4 py-2 text-sm text-blue-200">
               Paid plans aren’t on sale yet.{!enforced && ' Until they are, every Society can use everything without limits.'}

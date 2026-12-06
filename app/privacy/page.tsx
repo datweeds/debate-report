@@ -34,7 +34,7 @@ export default async function PrivacyPage() {
             <span className="text-slate-300">Privacy Policy</span>
           </div>
           <h1 className="text-4xl font-bold text-slate-100">Privacy Policy</h1>
-          <p className="mt-2 text-slate-500 text-sm">Last updated: 30 November 2026</p>
+          <p className="mt-2 text-slate-500 text-sm">Last updated: 6 December 2026</p>
         </div>
 
         <div className="space-y-6">
@@ -239,15 +239,19 @@ export default async function PrivacyPage() {
                 recovery words: while your account exists. A passkey you remove is deleted straight away.</li>
               <li><span className="text-slate-200 font-medium">Content you submit:</span> kept as part of the debate record. It
                 may remain visible after your account is deleted, attributed to an anonymised identifier. A deleted
-                Society&apos;s encrypted content can no longer be read, because its key is deleted with it.</li>
+                Society is closed straight away, its members are told, and it is held for 30 days so its Society Admin can ask us to
+                reinstate it. It is then erased with everything in it, and its encrypted content can no longer be read, because its key
+                is deleted with it. If you delete your account while you are the only Society Admin of a Society, you can delete that
+                Society at the same time, in the same way.</li>
               <li><span className="text-slate-200 font-medium">Web server and application logs:</span> 14 days.</li>
               <li><span className="text-slate-200 font-medium">Records of AI requests</span> (no content): kept for
                 accounting while the Society exists.</li>
               <li><span className="text-slate-200 font-medium">Newsletter:</span> until you unsubscribe. After that we keep your
-                address marked as unsubscribed, so we never email you again; ask us and we&apos;ll delete it entirely.</li>
+                address marked as unsubscribed, so we never email you again. To delete it entirely, use “Unsubscribe or delete my
+                details” at the bottom of any newsletter, or ask us.</li>
               <li><span className="text-slate-200 font-medium">Reports</span> and moderation decisions: kept with the
                 Society&apos;s moderation record while the Society exists. A Society with an unreviewed report of possibly
-                illegal content can&apos;t be deleted until we have reviewed it, and such reports may be kept longer, or
+                illegal content isn&apos;t erased until we have reviewed it, even after its 30-day hold, and such reports may be kept longer, or
                 passed to the police, where the law requires.</li>
               <li><span className="text-slate-200 font-medium">Refused images:</span> an image refused as sexually
                 explicit is held encrypted for up to 30 days for review, then deleted. If it is child sexual abuse material,
@@ -325,8 +329,8 @@ export default async function PrivacyPage() {
               quality report), discussions, documents (including uploaded files and folder names), events,
               projects (with their tasks, status reports and risk logs), principles (with review requests and version notes)
               and flagged content of a private Society are stored encrypted with that Society&apos;s own key. This protects them in our database,
-              backups and storage; the site decrypts them to show them to the Society&apos;s members. If a Society is deleted,
-              its key is deleted too, and its encrypted content can no longer be read.
+              backups and storage; the site decrypts them to show them to the Society&apos;s members. When a deleted Society is
+              erased, at the end of its 30-day hold, its key is deleted too, and its encrypted content can no longer be read.
             </p>
             <p className="mt-3">
               <strong>Polls.</strong> Every poll ballot is stored encrypted with its Society&apos;s key, whether the Society is

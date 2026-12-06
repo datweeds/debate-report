@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
     ? { error: 'This is a local Society: please confirm your age first.', ageCheck: true }
     : { error: areaProblem }, { status: 403 });
 
-  await addMember(invite.customer_id, session.sub);
+  await addMember(invite.customer_id, session.sub, 'invite_link', invite.id);
   await pool.query(
     'UPDATE society_invites SET use_count = use_count + 1, last_used_at = now() WHERE id = $1',
     [invite.id],

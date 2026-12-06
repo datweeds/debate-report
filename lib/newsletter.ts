@@ -82,8 +82,8 @@ export function renderIssueEmail(issue: Pick<Issue, 'id' | 'title' | 'intro_html
         <p style="margin:0 0 8px 0;">
           You're receiving this because you subscribed to the new.vote newsletter (formerly the debate.report newsletter).
           ${unsubscribeUrl
-            ? `<a href="${esc(unsubscribeUrl)}" style="color:#334155;font-weight:600;">Unsubscribe</a> at any time with one click.`
-            : `<span style="color:#94a3b8;">[Test copy: subscribers get a one-click Unsubscribe link here.]</span>`}
+            ? `<a href="${esc(unsubscribeUrl)}" style="display:inline-block;margin-top:6px;padding:8px 16px;border-radius:8px;background:#e2e8f0;color:#1e293b;font-weight:600;text-decoration:none;">Unsubscribe or delete my details</a>`
+            : `<span style="color:#94a3b8;">[Test copy: subscribers get an “Unsubscribe or delete my details” button here.]</span>`}
         </p>
         <p style="margin:0 0 8px 0;">
           new.vote is made and run by <strong style="color:#334155;">Debate Report Limited</strong>,
@@ -108,7 +108,7 @@ export function renderIssueText(issue: Pick<Issue, 'id' | 'title' | 'intro_html'
     ...topics.map(t => `${t.title}\n${fmtDate(t.topic_date)}\n\n${textOf(t.body_html)}\n${t.image_credit ? `(Picture: ${t.image_credit.user} on ${t.image_credit.source})\n` : ''}`),
     `View in your browser: ${issueUrl(issue.id)}`, '',
     `You're receiving this because you subscribed to the new.vote newsletter (formerly the debate.report newsletter).`,
-    unsubscribeUrl ? `Unsubscribe: ${unsubscribeUrl}` : '[Test copy: subscribers get an unsubscribe link here.]', '',
+    unsubscribeUrl ? `Unsubscribe, or delete your details: ${unsubscribeUrl}` : '[Test copy: subscribers get an unsubscribe link here.]', '',
     'new.vote is made and run by Debate Report Limited, a private limited company registered in Scotland, company number SC858643.',
     `About: ${BASE_URL}/about · Privacy: ${BASE_URL}/privacy · Contact: ${BASE_URL}/contact`,
   ].filter(x => x !== '').join('\n');

@@ -1,5 +1,7 @@
 'use client';
 
+import { joinedViaLabel } from '@/lib/joinedVia';
+
 import { TOPIC_OPTIONS, topicLabel, useTopicCounts } from '@/components/societies/societyFind';
 import PlaceSearch from '@/components/areas/PlaceSearch';
 import AgeConcernsCard from '@/components/societies/AgeConcernsCard';
@@ -25,13 +27,13 @@ type Visibility = 'public' | 'apply' | 'invite';
 
 type SocietyRow = {
   id: number; name: string; visibility: Visibility; hero_text: string | null;
-  member_count: number; pending_requests: number; debate_count: number; status: string | null;
+  member_count: number; pending_requests: number; debate_count: number; status: string | null; purge_after?: string | null;
 };
 
 type Detail = {
   contact?: { email: string | null; verified: boolean; source: 'society' | 'owner' | 'none' };
-  society: { id: number; name: string; visibility: Visibility; hero_text: string | null; hero_image: string | null; description: string | null; contact_email: string | null; is_default: boolean; disabled_sections: string[]; subdomain: string | null; allow_sealed: boolean; status: string | null; is_demo: boolean; topics: string[]; invite_message: string | null; contact_email_verified_at: string | null; area: { id: string; label: string; level: string } | null };
-  members: { user_id: string; joined_at: string; user_handle: string | null; user_full_name: string | null; is_moderator: boolean; admin_offered?: boolean; under18?: boolean | null; confirmed_adult?: boolean | null }[];
+  society: { id: number; name: string; visibility: Visibility; hero_text: string | null; hero_image: string | null; description: string | null; contact_email: string | null; is_default: boolean; disabled_sections: string[]; subdomain: string | null; allow_sealed: boolean; status: string | null; purge_after?: string | null; is_demo: boolean; topics: string[]; invite_message: string | null; contact_email_verified_at: string | null; area: { id: string; label: string; level: string } | null };
+  members: { user_id: string; joined_at: string; joined_via?: string | null; invite_label?: string | null; user_handle: string | null; user_full_name: string | null; is_moderator: boolean; admin_offered?: boolean; under18?: boolean | null; confirmed_adult?: boolean | null }[];
   requests: { id: string; user_id: string; message: string | null; created_at: string; user_handle: string | null; user_full_name: string | null; under18?: boolean | null }[];
   invites: { id: string; label: string | null; created_at: string; expires_at: string | null; revoked_at: string | null; use_count: number; last_used_at: string | null }[];
   me: string;
@@ -99,7 +101,9 @@ function ManageSocieties() {
                   }`}>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm text-slate-200 truncate">{s.name}</span>
-                    {s.status === 'closed' && <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] font-semibold text-amber-300">Closed</span>}
+                    {s.purge_after
+                      ? <span className="rounded border border-rose-500/40 bg-rose-500/10 px-1.5 text-[10px] font-semibold text-rose-300" title={`Erased on ${new Date(s.purge_after).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`}>Deletion requested</span>
+                      : s.status === 'closed' && <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] font-semibold text-amber-300">Closed</span>}
                     {s.pending_requests > 0 && (
                       <span className="rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">{s.pending_requests}</span>
                     )}
@@ -420,7 +424,9 @@ function SocietyEditor({ id, onChanged }: { id: number; onChanged: () => void })
         </div>
       </div>
       {rowError && <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">{rowError}</p>}
-      {s.status === 'closed' && (
+      {s.purge_after ? (
+        <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"><strong>Deletion requested.</strong> This Society is closed, and everything in it will be erased on {new Date(s.purge_after).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}. To keep it, <a href="/contact" className="underline underline-offset-2 hover:text-rose-100">contact new.vote</a> before then and we’ll reinstate it.</p>
+      ) : s.status === 'closed' && (
         <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">This Society is <strong>closed</strong>: it’s on no menu or list, and only its Society Admins can open it. Reopen it at the bottom of this page.</p>
       )}
 
@@ -590,14 +596,15 @@ function SocietyEditor({ id, onChanged }: { id: number; onChanged: () => void })
         <ul className="divide-y divide-slate-800/60">
           {data.members.map(m => (
             <li key={m.user_id} className="flex flex-wrap items-center gap-2 py-2">
-              <span className="text-sm text-slate-200">{m.user_full_name || `@${m.user_handle ?? 'unknown'}`}</span>
+              <span className="text-sm text-slate-200">@{m.user_handle ?? 'unknown'}</span>
+              {m.user_full_name && <span className="text-xs text-slate-400">{m.user_full_name}</span>}
               {m.is_moderator && <span className="rounded border border-blue-500/40 bg-blue-500/10 px-1.5 text-[10px] font-semibold text-blue-300">Society Admin</span>}
               {m.admin_offered && <span className="rounded border border-slate-600 px-1.5 text-[10px] font-semibold text-slate-400">Asked to be Society Admin</span>}
               {m.under18 && <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] font-semibold text-amber-300">Under 18</span>}
               {s.area && m.confirmed_adult && <span className="rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 text-[10px] font-semibold text-emerald-300" title="Age confirmed by a check">Confirmed 18+</span>}
               {m.user_id === data.owner && <span className="rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 text-[10px] font-semibold text-emerald-300">Owner: uses their plan</span>}
               {m.user_id === data.me && <span className="text-[10px] text-slate-500">(you)</span>}
-              <span className="text-[11px] text-slate-600">joined {fmt(m.joined_at)}</span>
+              <span className="text-[11px] text-slate-500" title="When and how they joined">joined {fmt(m.joined_at)} · {joinedViaLabel(m.joined_via, m.invite_label)}</span>
               <span className="ml-auto flex gap-3 text-xs">
                 {m.is_moderator && m.user_id !== data.owner && data.owner === data.me && (
                   <button onClick={() => member(m.user_id, 'make_owner')} className="text-emerald-400 hover:text-emerald-300">Make owner</button>
@@ -628,7 +635,7 @@ function SocietyEditor({ id, onChanged }: { id: number; onChanged: () => void })
         <PlanCard societyId={s.id} />
       </div>
 
-      <LifecycleCard id={s.id} name={s.name} status={s.status ?? 'active'} onChanged={() => { load(); onChanged(); }}
+      <LifecycleCard id={s.id} name={s.name} status={s.status ?? 'active'} purgeAfter={s.purge_after ?? null} onChanged={() => { load(); onChanged(); }}
         blocked={s.is_default ? 'This is the site’s default Society, so it can’t be closed or deleted.' : s.is_demo ? 'This is the demo Society, so it can’t be closed or deleted. Ask a Sys Admin to choose another demo first.' : null} />
     </div>
   );

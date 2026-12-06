@@ -20,7 +20,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     ? { error: 'This is a local Society: please confirm your age first.', ageCheck: true }
     : { error: areaProblem }, { status: 403 });
   if (access.visibility === 'public') {
-    await addMember(id, session.sub);
+    await addMember(id, session.sub, 'direct');
     return NextResponse.json({ ok: true, joined: true }, { status: 201 });
   }
 

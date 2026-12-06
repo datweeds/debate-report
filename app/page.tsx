@@ -1,6 +1,7 @@
 'use client';
 
 import PrivacyTile from '@/components/PrivacyTile';
+import FoundingOfferBanner from '@/components/FoundingOfferBanner';
 import { TAGLINES } from '@/lib/taglines';
 import { ClosingCta, OnlyHere, SectionHead, ThreeSteps, ToolkitStrip, UseCases } from '@/components/home/HomeSections';
 import { useState, useEffect } from 'react';
@@ -125,6 +126,7 @@ export default function HomePage() {
               <span key={t} className="rounded-full border border-blue-900/40 px-3 py-1">{t}</span>
             ))}
           </div>
+          <FoundingOfferBanner />
           <p className="mt-5 text-sm text-slate-500">
             New here?{' '}
             <a href="#how-it-works" className="text-blue-500 hover:text-blue-400 underline underline-offset-2 transition-colors">Learn how it works</a>.

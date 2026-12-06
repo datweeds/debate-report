@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import pool from '@/lib/db';
 import { getSessionFromRequest } from '@/lib/auth';
 import { isSocietyModerator } from '@/lib/roles';
-import { deleteSociety, protectedReason, sentenceMatches, reportHold } from '@/lib/societyDelete';
+import { protectedReason, sentenceMatches } from '@/lib/societyDelete';
+import { fmtDay, requestSocietyDeletion } from '@/lib/societyDeletion';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -23,12 +24,16 @@ export async function POST(req: NextRequest, { params }: Params) {
   if (action !== 'close' && action !== 'reopen') return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
   const blocked = await protectedReason(g.id);
   if (blocked) return NextResponse.json({ error: blocked }, { status: blocked === 'Not found' ? 404 : 400 });
+  // A Society waiting to be erased stays closed: only a Sys Admin can reinstate it (Admin → Societies)
+  const { rows: [held] } = await pool.query('SELECT purge_after FROM customers WHERE id = $1 AND deletion_requested_at IS NOT NULL', [g.id]);
+  if (held) return NextResponse.json({ error: `Deletion has been requested for this Society, and it will be erased on ${fmtDay(held.purge_after)}. To keep it, contact new.vote.` }, { status: 409 });
   await pool.query('UPDATE customers SET status = $1, updated_at = now() WHERE id = $2', [action === 'close' ? 'closed' : 'active', g.id]);
   console.log(`[society] ${g.id} ${action === 'close' ? 'closed' : 'reopened'} by ${g.session.sub}`);
   return NextResponse.json({ ok: true, status: action === 'close' ? 'closed' : 'active' });
 }
 
-// DELETE { confirmed: true, sentence } — both confirmations, then everything is erased
+// DELETE { confirmed: true, sentence } — both confirmations, then the Society is closed and held for
+// 30 days before everything is erased (members are told; a Sys Admin can reinstate it meanwhile)
 export async function DELETE(req: NextRequest, { params }: Params) {
   const g = await guard(req, params);
   if (!g) return NextResponse.json({ error: 'Not found' }, { status: 404 });
@@ -39,12 +44,11 @@ export async function DELETE(req: NextRequest, { params }: Params) {
   const blocked = await protectedReason(g.id);
   if (blocked) return NextResponse.json({ error: blocked }, { status: blocked === 'Not found' ? 404 : 400 });
   try {
-    const hold = await reportHold(g.id);
-    if (hold) return NextResponse.json({ error: hold }, { status: 409 });
-    const r = await deleteSociety(g.id, g.session.sub);
+    const r = await requestSocietyDeletion(g.id, g.session.sub);
     return NextResponse.json({ ok: true, ...r });
   } catch (e) {
     console.error('[society delete]', e);
-    return NextResponse.json({ error: 'The Society couldn’t be deleted. Nothing was removed; please try again or contact support.' }, { status: 500 });
+    const msg = (e as Error).message;
+    return NextResponse.json({ error: msg.startsWith('Deletion has already') ? msg : 'The Society couldn’t be deleted. Nothing was removed; please try again or contact support.' }, { status: 500 });
   }
 }

@@ -27,7 +27,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       await pool.query(`UPDATE society_join_requests SET status = 'pending', decided_by = NULL, decided_at = NULL WHERE id = $1`, [requestId]);
       return NextResponse.json({ error: problem === 'CHECK' ? 'They need to confirm their age before joining a local Society. They’ll be asked when they next sign in.' : 'This member can’t join a local Society: it’s for people aged 18 and over.' }, { status: 409 });
     }
-    await addMember(ctx.id, jr.user_id);
+    await addMember(ctx.id, jr.user_id, 'request');
   }
   void notifyJoinDecision(jr.user_id, ctx.id, action === 'approve', 'society');
   return NextResponse.json({ ok: true });

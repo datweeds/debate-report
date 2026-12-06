@@ -1,5 +1,7 @@
 'use client';
 
+import FoundingOfferBanner from '@/components/FoundingOfferBanner';
+
 import { useEffect, useState, Suspense } from 'react';
 import { AGE_BANDS, AGE_LABELS, UNDER_16, type AgeBand } from '@/lib/ageBands';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -213,6 +215,7 @@ function RegisterForm() {
     <div className="min-h-screen bg-dr-base flex items-center justify-center px-4 py-16">
       <div className="card-dr w-full max-w-lg p-8">
 
+        <FoundingOfferBanner compact />
         <div className="mb-4">
           <h1 className="text-xl font-bold text-slate-100 mb-1">
             {inviteToken ? 'Accept invitation' : 'Create your account'}

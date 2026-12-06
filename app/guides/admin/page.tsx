@@ -143,7 +143,7 @@ const SECTIONS: GuideSection[] = [
       <>Private Societies are encrypted at rest with their own key; poll ballots are always encrypted.</>,
       <>The platform team has no routine access to a private Society. In a genuine emergency (for example a serious report or a legal requirement) they can open time-limited access, giving a reason. Every such access appears in your <strong className="text-slate-100">Access log</strong> and is emailed to your contact address.</>,
       <>If you see a <em>Temporarily locked</em> notice, the service has restarted and is waiting for its master key; nothing is lost and it will unlock shortly.</>,
-      <>Deleting a Society deletes its key, so its encrypted content can never be read again. Be sure before you do it.</>,
+      <>Deleting a Society closes it at once and tells its members. It’s held for 30 days, when you can contact us to reinstate it; then it’s erased with its key, so its encrypted content can never be read again. Be sure before you do it.</>,
     ]} />
   </> },
 

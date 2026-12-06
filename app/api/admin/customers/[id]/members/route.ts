@@ -12,7 +12,8 @@ export async function GET(req: NextRequest, { params }: Params) {
 
   const { id } = await params;
   const { rows } = await pool.query(
-    `SELECT cm.user_id, u.user_handle AS handle, cm.joined_at AS created_at
+    `SELECT cm.user_id, u.user_handle AS handle, cm.joined_at AS created_at, cm.joined_via,
+            (SELECT i.label FROM society_invites i WHERE i.id = cm.invite_id) AS invite_label
      FROM customer_members cm
      JOIN users u ON u.id::text = cm.user_id
      WHERE cm.customer_id = $1
@@ -34,7 +35,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   if (!user) return NextResponse.json({ error: 'User not found' }, { status: 404 });
 
   await pool.query(
-    `INSERT INTO customer_members (customer_id, user_id) VALUES ($1, $2)
+    `INSERT INTO customer_members (customer_id, user_id, joined_via) VALUES ($1, $2, 'sys_admin')
      ON CONFLICT (customer_id, user_id) DO NOTHING`,
     [id, user.id]
   );

@@ -39,6 +39,9 @@ export async function register() {
   const { taskReminderPass } = await import('./lib/taskReminders');
   setInterval(() => void taskReminderPass().catch(err => console.error('[reminders] pass', err)), 4 * QUARTER_HOUR).unref();
   // Quarantined images past their time (30 days, or a year after an NCA report)
+  const { purgeDueSocieties } = await import('./lib/societyDeletion');
+  setInterval(() => void purgeDueSocieties().catch(err => console.error('[society deletion] purge pass', err)), 4 * QUARTER_HOUR).unref();
+
   const { purgeQuarantine } = await import('./lib/quarantine');
   setInterval(() => void purgeQuarantine().catch(err => console.error('[quarantine] purge', err)), 4 * QUARTER_HOUR).unref();
 }

@@ -95,7 +95,7 @@ export async function convertGuest(cookie: string | undefined | null, userId: st
   const { areaJoinProblem } = await import('./ageCheck');
   for (const r of rows) {
     if (await areaJoinProblem(userId, r.customer_id)) continue;   // the member can ask to join once they qualify
-    await addMember(r.customer_id, userId);
+    await addMember(r.customer_id, userId, 'guest_invite');
     await pool.query('UPDATE society_guest_invites SET joined_user_id = $2, joined_at = now() WHERE id = $1', [r.id, userId]);
     joined.push(r.customer_id);
   }

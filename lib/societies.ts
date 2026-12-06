@@ -84,10 +84,11 @@ export function societyOpenSql(res: string, uid: string): string {
       OR EXISTS (SELECT 1 FROM customer_roles sr WHERE sr.tenant_id = sx.id AND sr.user_id = ${uid} AND sr.role = 'customer_admin'))))`;
 }
 
-export async function addMember(customerId: number, userId: string) {
+/** Add a member, recording how they joined (kept as it was if they're already a member). */
+export async function addMember(customerId: number, userId: string, via: import('./joinedVia').JoinedVia, inviteId: string | null = null) {
   await pool.query(
-    `INSERT INTO customer_members (customer_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-    [customerId, userId],
+    `INSERT INTO customer_members (customer_id, user_id, joined_via, invite_id) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+    [customerId, userId, via, inviteId],
   );
 }
 

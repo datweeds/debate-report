@@ -1,5 +1,8 @@
 'use client';
 
+import { joinedViaLabel } from '@/lib/joinedVia';
+import UsersTab from '@/components/admin/UsersTab';
+
 import SuspendPanel from '@/components/admin/SuspendPanel';
 import AlertRemindersCard from '@/components/admin/AlertRemindersCard';
 import InviteTemplatesCard from '@/components/admin/InviteTemplatesCard';
@@ -19,7 +22,7 @@ import AnalyticsView, { type Stats } from '@/components/analytics/AnalyticsView'
 // ── Customers tab ─────────────────────────────────────────────────────────────
 
 interface CustomerRow {
-  id: number; name: string; subdomain: string; status: string;
+  id: number; name: string; subdomain: string; status: string; purge_after: string | null;
   hero_text: string | null; contact_email: string | null;
   hero_image: string | null; description: string | null;
   platform_contact_email: string | null; created_at: string;
@@ -28,7 +31,7 @@ interface CustomerRow {
   is_public: boolean; visibility: 'public' | 'apply' | 'invite'; is_default: boolean; is_demo: boolean;
 }
 
-interface CustomerAdmin { user_id: string; handle: string; created_at: string; }
+interface CustomerAdmin { user_id: string; handle: string; created_at: string; joined_via?: string | null; invite_label?: string | null; }
 
 function CustomerAdminsPanel({ customerId }: { customerId: number }) {
   const [admins, setAdmins]   = useState<CustomerAdmin[]>([]);
@@ -155,6 +158,7 @@ function SocietyMembersPanel({ customerId }: { customerId: number }) {
           {members.map(m => (
             <li key={m.user_id} className="flex items-center justify-between text-xs">
               <span className="text-slate-300 font-mono">@{m.handle}</span>
+              <span className="ml-3 mr-auto text-slate-500" title="When and how they joined">joined {new Date(m.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} · {joinedViaLabel(m.joined_via, m.invite_label)}</span>
               <button onClick={() => remove(m.user_id)} className="text-rose-500 hover:text-rose-400 transition-colors">Remove</button>
             </li>
           ))}
@@ -390,6 +394,18 @@ function CustomersTab() {
                     )}
                     {c.is_demo && (
                       <span className="rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-emerald-500/15 text-emerald-300 border-emerald-500/30">Demo</span>
+                    )}
+                    {c.purge_after && (
+                      <span className="rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-rose-500/15 text-rose-300 border-rose-500/30">
+                        Deletion requested · erased {new Date(c.purge_after).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                      </span>
+                    )}
+                    {c.purge_after && (
+                      <button onClick={async () => {
+                        if (!confirm(`Reinstate “${c.name}”? It opens again as it was, and won’t be erased. If its Society Admin deleted their account, add a new Society Admin afterwards.`)) return;
+                        const r = await fetch(`/api/admin/customers/${c.id}/reinstate`, { method: 'POST' });
+                        if (r.ok) window.location.reload(); else alert((await r.json().catch(() => ({}))).error ?? 'Couldn’t reinstate it');
+                      }} className="rounded-full border border-emerald-500/40 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-300 hover:bg-emerald-500/10">Reinstate</button>
                     )}
                     <span className="text-xs text-slate-500 font-mono">{c.subdomain}</span>
                   </div>
@@ -643,7 +659,7 @@ function AccessKeysTab() {
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 
-type AdminTab = 'analytics' | 'customers' | 'keys' | 'moderators' | 'library' | 'scanning' | 'ai' | 'plans' | 'privacy' | 'apiparties';
+type AdminTab = 'analytics' | 'customers' | 'users' | 'keys' | 'moderators' | 'library' | 'scanning' | 'ai' | 'plans' | 'privacy' | 'apiparties';
 
 // A reminder, at the top of each section, of what the Sys Admin is responsible
 // for there and how to carry it out
@@ -652,6 +668,8 @@ const TAB_HELP: Record<AdminTab, string> = {
     'Keep an eye on the platform’s health and growth. Look in weekly: click a tile to see its last 12 months. A rise in Alerts & flags means Society Admins may need support, so check the Review queue. Use Stale debates to nudge owners or close debates that have run their course. If System health shows memory climbing or uptime resetting unexpectedly, the server needs attention.',
   customers:
     'You decide which Societies exist and who runs them. Create a Society here and you become its admin and first member; appoint or remove its admins, set its visibility, and choose the Demo Society. A Society with many open alerts/flags may need its Society Admins prompting. Day-to-day settings belong to each Society’s own Society Admins, under Manage Societies.',
+  users:
+    'Everyone on new.vote, newest first, by their public username: when they signed up, their role, and the Societies they belong to, with when and how they joined each. Names and email addresses aren’t shown here; look only at what you need to support someone or deal with a report.',
   keys:
     'Access keys let named guests, such as reviewers or journalists, read chosen private debates without an account. Create one key per person, pick the debates, and send the link at once: it is shown only once. Revoke a key as soon as the review is over, and use “last used” to spot keys no longer needed.',
   moderators:
@@ -908,9 +926,10 @@ export default function AdminPage() {
           {([
             { id: 'analytics', label: 'Analytics' },
             { id: 'customers', label: 'Societies' },
+            { id: 'users',     label: 'Users' },
             { id: 'keys',      label: 'Access Keys' },
             { id: 'moderators', label: 'Society Admins' },
-            { id: 'library',    label: 'Principles library' },
+            { id: 'library',    label: 'Principles' },
             { id: 'scanning',   label: 'Scanning' },
             { id: 'ai',         label: 'AI' },
             { id: 'plans',      label: 'Plans' },
@@ -920,7 +939,7 @@ export default function AdminPage() {
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
-              className={`whitespace-nowrap px-5 py-3 text-sm font-semibold transition-colors border-b-2 -mb-px ${
+              className={`whitespace-nowrap px-3.5 py-3 text-sm font-semibold transition-colors border-b-2 -mb-px ${
                 tab === t.id
                   ? 'border-blue-500 text-blue-300'
                   : 'border-transparent text-slate-500 hover:text-slate-300'
@@ -955,6 +974,7 @@ export default function AdminPage() {
 
 
         {tab === 'customers' && <div className="space-y-6"><AlertRemindersCard /><CustomersTab /><InviteTemplatesCard /></div>}
+        {tab === 'users'     && <UsersTab />}
         {tab === 'keys'      && <AccessKeysTab />}
         {tab === 'moderators' && <ModeratorRequestsTab />}
         {tab === 'library'    && <PrinciplesLibraryTab />}

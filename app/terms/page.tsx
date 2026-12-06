@@ -33,7 +33,7 @@ export default function TermsPage() {
             <span className="text-slate-300">Terms &amp; Conditions</span>
           </div>
           <h1 className="text-4xl font-bold text-slate-100">Terms &amp; Conditions</h1>
-          <p className="mt-2 text-slate-500 text-sm">Last updated: 30 November 2026</p>
+          <p className="mt-2 text-slate-500 text-sm">Last updated: 6 December 2026</p>
         </div>
 
         <div className="space-y-6">
@@ -216,7 +216,7 @@ export default function TermsPage() {
             </p>
           </Section>
 
-          <Section title="9. Plans and payment">
+          <Section id="plans" title="9. Plans and payment">
             <p>
               <span className={B}>Plans belong to a person.</span> Joining, voting and debating are free. Running
               Societies is free on the Pod plan, up to its limits; the Team and Network plans run more Societies, with
@@ -247,7 +247,15 @@ export default function TermsPage() {
               choose a plan again or swap which ones are active. Nothing is deleted because a plan ends.
             </p>
             <p>
-              If we have given you a plan free of charge, we will give you at least 30 days&apos; notice before it ends.
+              <span className={B}>Founding members offer.</span> Everyone who creates an account by 31 January 2027 (UK time),
+              and everyone who already had one by then, gets the Network plan free of charge for as long as their account is open. We
+              won&apos;t withdraw it or ask you to pay for it. Its features may change over time, as they do for paying members. The
+              AI included with it is subject to fair use: we may change the monthly AI allowance that comes free with it, and will
+              give at least 30 days&apos; notice if we reduce it. The offer is personal and can&apos;t be transferred, and it ends if
+              your account is deleted or closed for breaking these terms.
+            </p>
+            <p>
+              If we have given you any other plan free of charge, we will give you at least 30 days&apos; notice before it ends.
             </p>
           </Section>
 

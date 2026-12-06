@@ -19,11 +19,11 @@ export async function GET(req: NextRequest, { params }: Params) {
   const contact = await societyContact(ctx.id);
   const [{ rows: [society] }, { rows: members }, { rows: requests }, { rows: invites }] = await Promise.all([
     pool.query(
-      `SELECT id, name, visibility, hero_text, hero_image, description, contact_email, subdomain, is_default, disabled_sections, allow_sealed, status, is_demo, topics, invite_message, contact_email_verified_at,
+      `SELECT id, name, visibility, hero_text, hero_image, description, contact_email, subdomain, is_default, disabled_sections, allow_sealed, status, purge_after, is_demo, topics, invite_message, contact_email_verified_at,
               (SELECT json_build_object('id', a.id, 'label', a.label, 'level', a.level) FROM areas a WHERE a.id = customers.area_id) AS area
        FROM customers WHERE id = $1`, [ctx.id]),
     pool.query(
-      `SELECT m.user_id, m.joined_at, u.user_handle, u.user_full_name, u.age_band = '16-17' AS under18, (u.age_source = 'checked' AND u.age_band = '18+') AS confirmed_adult,
+      `SELECT m.user_id, m.joined_at, m.joined_via, (SELECT i.label FROM society_invites i WHERE i.id = m.invite_id) AS invite_label, u.user_handle, u.user_full_name, u.age_band = '16-17' AS under18, (u.age_source = 'checked' AND u.age_band = '18+') AS confirmed_adult,
               EXISTS (SELECT 1 FROM customer_roles r WHERE r.tenant_id = m.customer_id AND r.user_id = m.user_id AND r.role = 'customer_admin') AS is_moderator,
               EXISTS (SELECT 1 FROM society_admin_offers o WHERE o.customer_id = m.customer_id AND o.user_id::text = m.user_id) AS admin_offered
        FROM customer_members m LEFT JOIN users u ON u.id::text = m.user_id

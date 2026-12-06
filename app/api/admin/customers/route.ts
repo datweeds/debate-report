@@ -8,7 +8,7 @@ export async function GET(req: NextRequest) {
 
   const { rows } = await pool.query(`
     SELECT
-      c.id, c.name, c.subdomain, c.status, c.hero_image, c.hero_text, c.description,
+      c.id, c.name, c.subdomain, c.status, c.purge_after, c.hero_image, c.hero_text, c.description,
       c.contact_email, c.platform_contact_email, c.created_at, c.updated_at,
       c.is_public, c.visibility, c.is_default, c.is_demo,
       COALESCE(c.contact_email, (SELECT u.email FROM users u WHERE u.id = c.owner_id)) AS effective_contact,
@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
       [name.trim(), slug, hero_text?.trim() || null, contact_email?.trim() || null, platform_contact_email?.trim() || null, session.sub]
     );
     await client.query(`INSERT INTO customer_roles (tenant_id, user_id, role) VALUES ($1, $2, 'customer_admin')`, [customer.id, session.sub]);
-    await client.query(`INSERT INTO customer_members (customer_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [customer.id, session.sub]);
+    await client.query(`INSERT INTO customer_members (customer_id, user_id, joined_via) VALUES ($1, $2, 'founded') ON CONFLICT DO NOTHING`, [customer.id, session.sub]);
     await client.query('COMMIT');
     return NextResponse.json({ id: customer.id }, { status: 201 });
   } catch (err) {
