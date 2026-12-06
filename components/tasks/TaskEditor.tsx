@@ -3,11 +3,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Chip, inputCls, Modal, RichField, send, TASK_STATUS, taskNo, type Person, type QuickTask, type Swatch } from './shared';
 import CloseButton from '@/components/ui/CloseButton';
+import { cleanNoteHtml } from '@/components/documents/noteHtml';
 
 type Sharing = 'me' | 'all' | 'some';
 
-// Add or edit one of your own tasks. Stays open on a click outside; Cancel,
-// × or Escape ask before throwing away changes.
+// Add or edit one of your own tasks, or update one given to you (its status, notes
+// and your categories). Stays open on a click outside; Cancel, × or Escape ask
+// before throwing away changes.
 export default function TaskEditor({ society, me, task, priorities, categories, canConvert, onSaved, onClose, onConvert }: {
   society: number; me: string; task: QuickTask | null; priorities: Swatch[]; categories: Swatch[]; canConvert: boolean;
   onSaved: () => void; onClose: () => void; onConvert: (t: QuickTask) => void;
@@ -18,7 +20,10 @@ export default function TaskEditor({ society, me, task, priorities, categories, 
     description: task?.description ?? '', notes: task?.notes ?? '', categoryIds: task?.categories ?? [],
     sharing: (task?.shared_all ? 'all' : task?.shares?.length ? 'some' : 'me') as Sharing,
     shareWith: (task?.shares ?? []).map(s => s.id),
-  }), [task]);
+    assigneeId: task?.assignee_id ?? me,
+  }), [task, me]);
+  // Given to you by someone else: you update its progress; the rest is up to its author
+  const limited = !!task && !task.mine;
   const [f, setF] = useState(start);
   const [members, setMembers] = useState<(Person & { name?: string | null })[] | null>(null);
   const [memberQ, setMemberQ] = useState('');
@@ -28,9 +33,9 @@ export default function TaskEditor({ society, me, task, priorities, categories, 
   const dirty = JSON.stringify(f) !== JSON.stringify(start);
 
   useEffect(() => {
-    if (f.sharing !== 'some' || members) return;
+    if (limited || members) return;
     fetch(`/api/societies/${society}/members`).then(r => r.ok ? r.json() : { members: [] }).then(d => setMembers(d.members)).catch(() => setMembers([]));
-  }, [f.sharing, members, society]);
+  }, [limited, members, society]);
 
   function cancel() {
     if (dirty && !confirm('Discard the changes to this task?')) return;
@@ -41,10 +46,10 @@ export default function TaskEditor({ society, me, task, priorities, categories, 
     if (!f.name.trim()) { setError('Give the task a title'); return; }
     if (f.sharing === 'some' && !f.shareWith.length) { setError('Choose who to share it with, or choose “Only me”'); return; }
     setSaving(true); setError('');
-    const body = {
+    const body = limited ? { status: f.status, notes: f.notes || null, categoryIds: f.categoryIds } : {
       name: f.name, status: f.status, priorityId: f.priorityId || null, dueDate: f.dueDate || null,
       description: f.description || null, notes: f.notes || null, categoryIds: f.categoryIds,
-      sharedAll: f.sharing === 'all', shareWith: f.sharing === 'some' ? f.shareWith : [],
+      sharedAll: f.sharing === 'all', shareWith: f.sharing === 'some' ? f.shareWith : [], assigneeId: f.assigneeId,
     };
     const r = task ? await send(`${base}/${task.id}`, 'PATCH', body) : await send(base, 'POST', body);
     setSaving(false);
@@ -67,22 +72,33 @@ export default function TaskEditor({ society, me, task, priorities, categories, 
     <Modal onClose={cancel} keepOpen wide label={task ? `Edit ${taskNo(task.number)}` : 'New task'}>
       <form onSubmit={save} className="space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-base font-semibold text-slate-100">{task ? <><span className="mr-2 font-mono text-sm text-slate-500">{taskNo(task.number)}</span>Edit task</> : 'New task'}</h3>
+          <h3 className="text-base font-semibold text-slate-100">{task ? <><span className="mr-2 font-mono text-sm text-slate-500">{taskNo(task.number)}</span>{limited ? 'Task given to you' : 'Edit task'}</> : 'New task'}</h3>
           <CloseButton onClick={cancel} />
         </div>
-        <input value={f.name} onChange={e => set('name', e.target.value)} maxLength={300} placeholder="Title" aria-label="Title" className={inputCls} autoFocus={!task} />
+        {limited && <p className="rounded-lg border border-violet-500/25 bg-violet-500/5 px-3 py-2 text-xs text-slate-300">@{task!.owner} gave you this task. You can change its status and notes, and add your own categories; the rest is up to them.</p>}
+        <input value={f.name} onChange={e => set('name', e.target.value)} maxLength={300} placeholder="Title" aria-label="Title" className={inputCls} autoFocus={!task} disabled={limited} />
+        {!limited && (
+          <label className="block text-xs"><span className={label}>Given to</span>
+            <select value={f.assigneeId} onChange={e => set('assigneeId', e.target.value)} className={inputCls}>
+              <option value={me}>Me</option>
+              {(members ?? []).filter(m => m.id !== me).map(m => <option key={m.id} value={m.id}>@{m.handle}{m.name ? ` (${m.name})` : ''}</option>)}
+              {!members && f.assigneeId !== me && <option value={f.assigneeId}>@{task?.assignee ?? '…'}</option>}
+            </select>
+            {f.assigneeId !== me && <span className="mt-1 block text-[11px] text-slate-500">They can see it, change its status and add notes, and they’re told it’s theirs. You can still change everything.</span>}
+          </label>
+        )}
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           <label className="text-xs"><span className={label}>Status</span>
             <select value={f.status} onChange={e => set('status', e.target.value)} className={inputCls}>
               {Object.entries(TASK_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
             </select></label>
           <label className="text-xs"><span className={label}>Priority</span>
-            <select value={f.priorityId} onChange={e => set('priorityId', e.target.value)} className={inputCls}>
+            <select value={f.priorityId} onChange={e => set('priorityId', e.target.value)} className={inputCls} disabled={limited}>
               <option value="">None</option>
               {priorities.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select></label>
           <label className="text-xs"><span className={label}>Due</span>
-            <input type="date" value={f.dueDate} onChange={e => set('dueDate', e.target.value)} className={inputCls} /></label>
+            <input type="date" value={f.dueDate} onChange={e => set('dueDate', e.target.value)} className={inputCls} disabled={limited} /></label>
         </div>
 
         <div>
@@ -98,12 +114,16 @@ export default function TaskEditor({ society, me, task, priorities, categories, 
           ) : <p className="text-xs text-slate-500">No categories yet: add some with “Categories” on the Tasks page.</p>}
         </div>
 
-        <div><span className={label}>Description</span>
-          <RichField society={society} value={start.description} onChange={v => set('description', v)} label="Description" /></div>
+        {limited ? (
+          f.description ? <div><span className={label}>Description</span><div className="prose prose-invert prose-sm max-w-none rounded-lg border border-slate-800 px-3 py-2 text-sm text-slate-300" dangerouslySetInnerHTML={{ __html: cleanNoteHtml(f.description) }} /></div> : null
+        ) : (
+          <div><span className={label}>Description</span>
+            <RichField society={society} value={start.description} onChange={v => set('description', v)} label="Description" /></div>
+        )}
         <div><span className={label}>Notes</span>
           <RichField society={society} value={start.notes} onChange={v => set('notes', v)} label="Notes" /></div>
 
-        <fieldset>
+        {!limited && <fieldset>
           <legend className={label}>Who can see it</legend>
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-200">
             {([['me', 'Only me'], ['all', 'Everyone in the Society'], ['some', 'Chosen members']] as const).map(([v, l]) => (
@@ -125,7 +145,7 @@ export default function TaskEditor({ society, me, task, priorities, categories, 
               </div>
             </div>
           )}
-        </fieldset>
+        </fieldset>}
 
         {error && <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">{error}</p>}
         <div className="flex flex-wrap items-center gap-2">
@@ -134,11 +154,11 @@ export default function TaskEditor({ society, me, task, priorities, categories, 
           </button>
           <button type="button" onClick={cancel} className="px-2 text-sm text-slate-500 hover:text-slate-300">Cancel</button>
           <span className="flex-1" />
-          {task && canConvert && (
+          {task && canConvert && !limited && (
             <button type="button" onClick={() => { if (!dirty || confirm('Convert without saving your changes?')) onConvert(task); }}
               className="rounded-lg border border-violet-500/50 px-3 py-1.5 text-xs text-violet-300 hover:bg-violet-500/10">Convert to project task…</button>
           )}
-          {task && <button type="button" onClick={remove} className="px-2 text-xs text-rose-400 hover:text-rose-300">Delete</button>}
+          {task && !limited && <button type="button" onClick={remove} className="px-2 text-xs text-rose-400 hover:text-rose-300">Delete</button>}
         </div>
       </form>
     </Modal>

@@ -31,9 +31,28 @@ export async function taskAccess(req: NextRequest, rawId: string): Promise<{ a: 
   return { a: { ...a, me: a.session.sub } };
 }
 
-/** SQL (task aliased t; $n = the viewer) for "this person may see this task". */
+/** SQL (task aliased t; $n = the viewer) for "this person may see this task": they wrote it,
+ *  it's given to them, or it's shared with everyone or with them. */
 export const canSeeSql = (me: string) =>
-  `(t.owner_id = ${me} OR t.shared_all OR EXISTS (SELECT 1 FROM task_shares s WHERE s.task_id = t.id AND s.user_id = ${me}))`;
+  `(t.owner_id = ${me} OR t.assignee_id = ${me} OR t.shared_all OR EXISTS (SELECT 1 FROM task_shares s WHERE s.task_id = t.id AND s.user_id = ${me}))`;
+
+/** SQL (task aliased t): seen by someone other than its author (shared, or given to another member). */
+export const seenByOthersSql =
+  `(t.shared_all OR t.assignee_id IS DISTINCT FROM t.owner_id OR EXISTS (SELECT 1 FROM task_shares s WHERE s.task_id = t.id))`;
+
+/** A member of this Society (or one of its Society Admins) to give a task to; null if not one. */
+export async function assigneeId(societyId: number, v: unknown): Promise<string | null> {
+  return (await memberIds(societyId, '', [v]))?.[0] ?? null;
+}
+
+/** Tell someone a task has been given to them (the text stays out of the notice). */
+export function notifyAssigned(societyId: number, taskId: string, to: string, by: string) {
+  if (to === by) return;
+  void import('./notify').then(({ notifyNew }) => notifyNew({
+    societyId, kind: 'projects', authorId: by, to: [to], private: true,
+    heading: 'A task in {society} has been given to you', url: `/society/${societyId}/tasks?task=${taskId}`,
+  }));
+}
 
 /** The Society's priorities, created as High / Medium / Low the first time they're needed. */
 export async function priorities(societyId: number) {

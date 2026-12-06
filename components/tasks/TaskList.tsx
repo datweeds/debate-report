@@ -20,7 +20,7 @@ type Sort = { key: SortKey; dir: 1 | -1 };
 
 const SHOW: { v: Show; label: string }[] = [
   { v: 'mine', label: 'My tasks + Project Tasks assigned to me' },
-  { v: 'tasks', label: 'My tasks' },
+  { v: 'tasks', label: 'My tasks (written by or given to me)' },
   { v: 'shared', label: 'Tasks shared with me' },
   { v: 'project-mine', label: 'Project Tasks assigned to me' },
   { v: 'project-all', label: 'All Project Tasks' },
@@ -141,9 +141,14 @@ export default function TaskList({ societyId }: { societyId: number }) {
         status: t.status, priority: prio.get(t.priority_id ?? '')?.p ?? null, prioRank: prio.get(t.priority_id ?? '')?.i ?? 999,
         due: t.due_date, updated: t.updated_at ?? t.created_at, categories: t.categories,
         text: `${t.name} ${plain(t.description)} ${plain(t.notes)} ${t.owner ?? ''}`.toLowerCase(),
-        mine: t.mine, assignedToMe: false, projectId: null,
-        note: t.mine ? (t.shared_all ? 'Shared with everyone' : t.shares?.length ? `Shared with ${t.shares.map(s => '@' + s.handle).join(', ')}` : '') : data.readOnly ? 'Shared with everyone' : 'Shared with you',
-        owner: t.mine ? 'You' : `@${t.owner ?? 'unknown'}`, shared: t.mine && (t.shared_all || !!t.shares?.length),
+        mine: t.mine, assignedToMe: t.assigned_to_me, projectId: null,
+        note: [
+          t.mine && !t.assigned_to_me ? `Given to @${t.assignee ?? 'unknown'}` : !t.mine && t.assigned_to_me ? `Given to you by @${t.owner ?? 'unknown'}` : '',
+          t.mine ? (t.shared_all ? 'Shared with everyone' : t.shares?.length ? `Shared with ${t.shares.map(s => '@' + s.handle).join(', ')}` : '')
+            : t.assigned_to_me ? '' : data.readOnly ? 'Shared with everyone' : 'Shared with you',
+        ].filter(Boolean).join(' · '),
+        // Whose task it is to do: the member it's given to
+        owner: t.assigned_to_me ? 'You' : `@${t.assignee ?? t.owner ?? 'unknown'}`, shared: t.mine && (t.shared_all || !!t.shares?.length),
         q: t,
       })),
       ...projectTasks.map((p): Row => ({
@@ -163,8 +168,8 @@ export default function TaskList({ societyId }: { societyId: number }) {
     const words = f.q.toLowerCase().split(/\s+/).filter(Boolean);
     const today = new Date(); const tk = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     const list = rows.filter(r => {
-      const show = f.show === 'all' || (f.show === 'mine' && (r.kind === 'task' ? r.mine : r.assignedToMe))
-        || (f.show === 'tasks' && r.kind === 'task' && r.mine) || (f.show === 'shared' && r.kind === 'task' && !r.mine)
+      const show = f.show === 'all' || (f.show === 'mine' && (r.kind === 'task' ? r.mine || r.assignedToMe : r.assignedToMe))
+        || (f.show === 'tasks' && r.kind === 'task' && (r.mine || r.assignedToMe)) || (f.show === 'shared' && r.kind === 'task' && !r.mine && !r.assignedToMe)
         || (f.show === 'project-mine' && r.kind === 'project' && r.assignedToMe) || (f.show === 'project-all' && r.kind === 'project');
       if (!show) return false;
       if (f.statuses.length && !f.statuses.includes(r.status)) return false;
@@ -202,13 +207,13 @@ export default function TaskList({ societyId }: { societyId: number }) {
     if (!data || !taskParam || opened.current === taskParam) return;
     opened.current = taskParam;
     const t = data.tasks.find(x => x.id === taskParam);
-    if (t) { if (t.mine) setEditing(t); else setPreview({ kind: 'task', t }); }
+    if (t) { if (t.mine || t.assigned_to_me) setEditing(t); else setPreview({ kind: 'task', t }); }
     else setNotice({ text: 'That task has been deleted, converted, or isn’t shared with you.' });
   }, [data, taskParam]);
   const closeParam = () => { if (taskParam) router.replace(`/society/${societyId}/tasks`); };
 
   function open(r: Row) {
-    if (r.q?.mine) setEditing(r.q);
+    if (r.q?.mine || r.q?.assigned_to_me) setEditing(r.q);
     else if (r.q) setPreview({ kind: 'task', t: r.q });
     else if (r.p) setPreview({ kind: 'project', t: r.p });
   }
@@ -233,7 +238,7 @@ export default function TaskList({ societyId }: { societyId: number }) {
   // How many of your tasks / project tasks carry each of your categories (and how many aren't complete)
   const categoryCounts = useMemo(() => {
     const c: Record<string, { n: number; open: number }> = {};
-    for (const t of [...(data?.tasks.filter(x => x.mine) ?? []), ...(data?.projectTasks ?? [])])
+    for (const t of [...(data?.tasks.filter(x => x.mine || x.assigned_to_me) ?? []), ...(data?.projectTasks ?? [])])
       for (const id of t.categories) { const e = c[id] ?? (c[id] = { n: 0, open: 0 }); e.n++; if (t.status !== 'complete') e.open++; }
     return c;
   }, [data]);
@@ -378,11 +383,11 @@ export default function TaskList({ societyId }: { societyId: number }) {
                         <span className="block truncate text-[11px] text-slate-500">{[r.note, desc].filter(Boolean).join(' · ')}</span>
                       </td>
                       <td className="px-2 py-2 text-xs text-slate-400">{r.kind === 'task' ? 'Task' : 'Project Task'}</td>
-                      <td className={`truncate px-2 py-2 text-xs ${r.owner === 'You' ? 'text-slate-300' : 'font-medium text-violet-300'}`} title={r.kind === 'project' ? `Assigned to ${r.owner}` : r.shared ? r.note : undefined}>
+                      <td className={`truncate px-2 py-2 text-xs ${r.owner === 'You' ? 'text-slate-300' : 'font-medium text-violet-300'}`} title={r.kind === 'project' ? `Assigned to ${r.owner}` : r.note || undefined}>
                         {r.owner}{r.shared && <span className="ml-1" aria-label="shared" title={r.note}>👥</span>}
                       </td>
-                      <td className="px-2 py-2" onClick={e => r.q?.mine && e.stopPropagation()}>
-                        {r.q?.mine ? (
+                      <td className="px-2 py-2" onClick={e => (r.q?.mine || r.q?.assigned_to_me) && e.stopPropagation()}>
+                        {r.q?.mine || r.q?.assigned_to_me ? (
                           <select value={r.status} onChange={e => setStatus(r.q!, e.target.value)} aria-label={`Status of ${r.title}`}
                             className={`rounded-full border px-2 py-0.5 text-xs ${TASK_STATUS[r.status]?.cls ?? ''} bg-transparent`}>
                             {STATUS_ORDER.map(s => <option key={s} value={s} className="bg-slate-900 text-slate-200">{TASK_STATUS[s].label}</option>)}

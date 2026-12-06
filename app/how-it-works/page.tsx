@@ -95,12 +95,10 @@ export default function HowItWorksPage() {
               Want the detail? The Debate Guide explains how debating works in depth: arguments, evidence and votes, with step-by-step help.
             </p>
             <a
-              href="https://debate.support"
-              target="_blank"
-              rel="noopener noreferrer"
+              href="/guides/debate"
               className="inline-flex items-center gap-2 rounded-xl border border-slate-700 px-5 py-2.5 text-sm font-semibold text-slate-200 hover:border-blue-500/60 hover:text-white transition-colors no-underline"
             >
-              Open the Debate Guide ↗
+              Read the Debate Guide →
             </a>
           </div>
 

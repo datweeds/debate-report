@@ -1,5 +1,7 @@
 'use client';
 
+import UpgradeInvite, { isPlanBlock, type PlanBlock } from '@/components/UpgradeInvite';
+
 import { useState, useEffect } from 'react';
 import type { Resolution, FullStatement } from './types';
 
@@ -102,6 +104,7 @@ export default function ScienceModal({ statement, onClose, onAnalysisComplete }:
   const [loading, setLoading]   = useState(true);
   const [running, setRunning]   = useState(false);
   const [error, setError]       = useState('');
+  const [upgrade, setUpgrade] = useState<PlanBlock | null>(null);   // the Society's plan doesn't include this AI feature
 
   useEffect(() => {
     setLoading(true);
@@ -116,11 +119,11 @@ export default function ScienceModal({ statement, onClose, onAnalysisComplete }:
   }, [statement.id]);
 
   async function runAnalysis() {
-    setRunning(true); setError('');
+    setRunning(true); setError(''); setUpgrade(null);
     try {
       const res = await fetch(`/api/statements/${statement.id}/science`, { method: 'POST' });
       const d = await res.json();
-      if (!res.ok) { setError(d.error ?? 'Analysis failed'); return; }
+      if (!res.ok) { if (isPlanBlock(d)) setUpgrade(d); else setError(d.error ?? 'Analysis failed'); return; }
       setAnalysis(d.analysis);
       setRefs(d.refs ?? []);
       onAnalysisComplete?.();
@@ -186,6 +189,7 @@ export default function ScienceModal({ statement, onClose, onAnalysisComplete }:
             </svg>
             <p className="text-sm text-slate-400">No scientific analysis yet for this statement.</p>
             {error && <p className="text-xs text-red-400">{error}</p>}
+            {upgrade && <UpgradeInvite block={upgrade} />}
             <button
               onClick={runAnalysis}
               disabled={running}
@@ -272,6 +276,7 @@ export default function ScienceModal({ statement, onClose, onAnalysisComplete }:
                   )}
                 </button>
                 {error && <p className="text-xs text-red-400">{error}</p>}
+            {upgrade && <UpgradeInvite block={upgrade} />}
               </div>
             </div>
 

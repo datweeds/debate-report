@@ -1,5 +1,7 @@
 'use client';
 
+import UpgradeInvite, { isPlanBlock, type PlanBlock } from '@/components/UpgradeInvite';
+
 import { useState, useEffect, useCallback } from 'react';
 import type { Resolution, FullStatement } from './types';
 
@@ -309,6 +311,7 @@ export default function ArgueModal({ statement, resolution, onClose, onStatement
 
   const [generating, setGenerating] = useState(false);
   const [genError,   setGenError]   = useState('');
+  const [upgrade, setUpgrade] = useState<PlanBlock | null>(null);   // the Society's plan doesn't include this AI feature
 
   const [resExpanded,  setResExpanded]  = useState(false);
   const [stmtExpanded, setStmtExpanded] = useState(false);
@@ -354,7 +357,8 @@ export default function ArgueModal({ statement, resolution, onClose, onStatement
         body: JSON.stringify({}),
       });
       const d = await res.json();
-      if (!res.ok) { setGenError(d.error ?? 'Generation failed'); return; }
+      if (!res.ok) { if (isPlanBlock(d)) setUpgrade(d); else setGenError(d.error ?? 'Generation failed'); return; }
+      setUpgrade(null);
       setSession(d.session);
       setQuota({ quota: d.quota, used: d.used, remaining: d.remaining });
       setSelected(new Set());
@@ -486,6 +490,7 @@ export default function ArgueModal({ statement, resolution, onClose, onStatement
           )}
 
           {genError && <p className="text-xs text-red-400">{genError}</p>}
+          {upgrade && <UpgradeInvite block={upgrade} />}
         </div>
       </div>
 

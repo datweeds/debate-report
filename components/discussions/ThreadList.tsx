@@ -9,10 +9,13 @@ import RefButton, { insertAtCursor } from '@/components/refs/RefButton';
 import SecureAccessDialog from '@/components/sealed/SecureAccessDialog';
 import { useSecureAccess } from '@/components/sealed/useSecureAccess';
 import { allThreadKeys, newSealedThread, openThreadText, type SealedMember } from '@/components/sealed/items';
+import SwatchManager from '@/components/tasks/Managers';
+import type { Swatch } from '@/components/tasks/shared';
 
 type Thread = {
   id: string; title: string; created_at: string; last_post_at: string;
   pinned: boolean; locked: boolean; is_public?: boolean; author: string | null; post_count: number; last_author: string | null; new_count: number;
+  category_id: string; muted?: boolean;
   protection: 'server' | 'sealed'; archived_at?: string | null; archived_by?: string | null; snippet?: string | null;
 };
 
@@ -35,12 +38,32 @@ export function timeAgo(iso: string) {
 // A Society's discussions: the list, and a form to start a new one.
 export default function ThreadList({ societyId }: { societyId: number }) {
   const router = useRouter();
-  const [data, setData] = useState<{ threads: Thread[]; archivedCount?: number; canPost: boolean; canModerate?: boolean; canMarkPublic?: boolean; allowSealed?: boolean; publicOnly?: { visibility: string; pending: boolean } | null } | null>(null);
+  const [data, setData] = useState<{ threads: Thread[]; categories: Swatch[]; archivedCount?: number; canPost: boolean; canModerate?: boolean; canMarkPublic?: boolean; allowSealed?: boolean; publicOnly?: { visibility: string; pending: boolean } | null } | null>(null);
   const access = useSecureAccess();
   const [sealedKeys, setSealedKeys] = useState<{ byThread: Map<string, Map<number, Uint8Array>>; members: SealedMember[] } | null>(null);
   const [sealIt, setSealIt] = useState(false);
   const [dialog, setDialog] = useState<'setup' | 'unlock' | null>(null);
   const [pinnedOpen, setPinnedOpen] = useState(false);   // pinned threads start collapsed
+  // Categories start collapsed; the ones opened stay open for the rest of this visit (e.g. back from a discussion)
+  const openKey = `discussions:open:${societyId}`;
+  const [openCats, setOpenCats] = useState<Set<string>>(() => {
+    try { return new Set(JSON.parse((typeof window !== 'undefined' && sessionStorage.getItem(`discussions:open:${societyId}`)) || '[]')); } catch { return new Set(); }
+  });
+  function toggleCat(id: string) {
+    setOpenCats(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      try { sessionStorage.setItem(openKey, JSON.stringify([...next])); } catch { /* private mode */ }
+      return next;
+    });
+  }
+  const [categoryId, setCategoryId] = useState('');
+  const [managing, setManaging] = useState<{ counts: Record<string, { n: number; open: number }> } | null>(null);
+  async function openCategoryManager() {
+    const r = await fetch(`/api/societies/${societyId}/threads/categories`);
+    const d = r.ok ? await r.json() : {};
+    setManaging({ counts: d.counts ?? {} });
+  }
   const [error, setError] = useState('');
   const [composing, setComposing] = useState(false);
   const [title, setTitle] = useState('');
@@ -105,12 +128,12 @@ export default function ThreadList({ societyId }: { societyId: number }) {
   async function create(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true); setError('');
-    let payload: object = { title, body };
+    let payload: object = { title, body, categoryId };
     if (sealIt) {
       // Sealed here, in the browser, for every member with secure access
       if (access.status !== 'ready' || !access.identity) { setSaving(false); setDialog(access.status === 'locked' ? 'unlock' : 'setup'); return; }
       const members = sealedKeys?.members ?? (await allThreadKeys(`/api/societies/${societyId}`, access.identity)).members;
-      payload = newSealedThread(members, title.trim().slice(0, 200), body.trim());
+      payload = { ...newSealedThread(members, title.trim().slice(0, 200), body.trim()), categoryId };
     }
     const r = await fetch(`/api/societies/${societyId}/threads`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
@@ -156,6 +179,7 @@ export default function ThreadList({ societyId }: { societyId: number }) {
             {t.locked && <span className="mr-1.5" title="Locked">🔒</span>}
             {t.protection === 'sealed' && <span className="mr-1.5" title="Sealed: end-to-end encrypted">🔐</span>}
             {titleOf(t)}
+            {t.muted && <span className="ml-1.5 text-xs" title="You’ve turned off notifications for this discussion">🔕</span>}
             {t.is_public && !data?.publicOnly && <span className="ml-2 rounded-full border border-emerald-500/30 px-1.5 py-px text-[10px] font-semibold text-emerald-300" title="Anyone can read this, signed in or not">Public</span>}
           </p>
           <p className="mt-0.5 text-xs text-slate-500">
@@ -192,6 +216,13 @@ export default function ThreadList({ societyId }: { societyId: number }) {
 
   return (
     <div className="space-y-4">
+      {managing && (
+        <SwatchManager title="Discussion categories" url={`/api/societies/${societyId}/threads/categories`}
+          intro="Every discussion is in one category, and members see each category as a group on the Discussions page. Changes save as you make them."
+          items={data.categories} counts={managing.counts} min={1} noun="discussion" openLabel="not archived"
+          deleteNote="They move to the first category in the list."
+          onChanged={load} onClose={() => setManaging(null)} />
+      )}
       {dialog && <SecureAccessDialog mode={dialog} onDone={() => setDialog(null)} onClose={() => setDialog(null)} />}
       {hasSealed && access.status !== 'ready' && access.status !== 'loading' && access.status !== 'signed-out' && (
         <p className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 px-3 py-2 text-xs text-slate-300">
@@ -210,11 +241,17 @@ export default function ThreadList({ societyId }: { societyId: number }) {
           </div>
           {!archive && <p className="hidden text-sm text-slate-400 sm:block">Talk about anything to do with this Society.</p>}
         </div>
-        {data.canPost && !composing && !archive && (
-          <button onClick={() => setComposing(true)} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500">
-            + Start a discussion
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {data.canModerate && !archive && (
+            <button onClick={openCategoryManager} title="Add, rename, recolour, reorder or delete this Society’s discussion categories"
+              className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-300 hover:border-slate-500">Categories</button>
+          )}
+          {data.canPost && !composing && !archive && (
+            <button onClick={() => setComposing(true)} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500">
+              + Start a discussion
+            </button>
+          )}
+        </div>
       </div>
 
       {archive && (
@@ -230,6 +267,15 @@ export default function ThreadList({ societyId }: { societyId: number }) {
           <input value={title} onChange={e => setTitle(e.target.value)} maxLength={200} required autoFocus
             placeholder="Title"
             className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder-slate-600 focus:border-blue-500 focus:outline-none" />
+          {data.categories.length > 1 && (
+            <label className="flex items-center gap-2 text-xs text-slate-400">
+              Category
+              <select value={categoryId || data.categories[0].id} onChange={e => setCategoryId(e.target.value)}
+                className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-100 focus:border-blue-500 focus:outline-none">
+                {data.categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </label>
+          )}
           <textarea ref={bodyRef} value={body} onChange={e => setBody(e.target.value)} rows={5} maxLength={5000} required
             placeholder="What would you like to discuss? Links are fine."
             className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder-slate-600 focus:border-blue-500 focus:outline-none" />
@@ -302,11 +348,34 @@ export default function ThreadList({ societyId }: { societyId: number }) {
                 {pinnedOpen && <ul className="divide-y divide-slate-800/60 border-t border-slate-800/60">{pinned.map(row)}</ul>}
               </section>
             )}
-            {rest.length > 0 && (
+            {data.categories.length <= 1 ? rest.length > 0 && (
+              // Only the one category: no need to group
               <ul className="divide-y divide-slate-800/60 rounded-2xl border border-slate-800 bg-dr-card overflow-hidden">
                 {rest.map(row)}
               </ul>
-            )}
+            ) : data.categories.map(c => {
+              const list = rest.filter(t => t.category_id === c.id);
+              if (data.publicOnly && !list.length) return null;
+              const unread = list.reduce((n, t) => n + t.new_count, 0);
+              const open = openCats.has(c.id);
+              return (
+                <section key={c.id} className="rounded-2xl border border-slate-800 bg-dr-card overflow-hidden">
+                  <button onClick={() => toggleCat(c.id)} aria-expanded={open}
+                    className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm font-semibold text-slate-100 hover:bg-slate-800/40 transition-colors">
+                    <span className={`text-xs text-slate-500 transition-transform ${open ? 'rotate-90' : ''}`}>▶</span>
+                    <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ background: c.color }} aria-hidden />
+                    <span className="flex-1">
+                      {c.name}{' '}
+                      <span className={unread ? 'text-emerald-300' : 'font-normal text-slate-500'} title="New messages since you last looked">({unread > 999 ? '999+' : unread})</span>
+                    </span>
+                    <span className="text-xs font-normal text-slate-500">{list.length} discussion{list.length === 1 ? '' : 's'}</span>
+                  </button>
+                  {open && (list.length
+                    ? <ul className="divide-y divide-slate-800/60 border-t border-slate-800/60">{list.map(row)}</ul>
+                    : <p className="border-t border-slate-800/60 px-4 py-3 text-xs text-slate-500">No discussions in this category yet.</p>)}
+                </section>
+              );
+            })}
           </>
         );
       })()}

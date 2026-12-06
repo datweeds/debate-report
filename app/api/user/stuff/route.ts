@@ -156,7 +156,7 @@ const QUERIES: Q[] = [
                  t.name AS title, 'T-' || lpad(t.number::text, 4, '0') || COALESCE(' · due ' || ${day('t.due_date::timestamp')}, '') AS sub,
                  c.id AS cid, c.name AS society, c.subdomain AS slug, t.id::text AS l1, NULL AS l2, COALESCE(t.updated_at, t.created_at) AS at, (SELECT json_agg(json_build_object('name', tc.name, 'color', tc.color) ORDER BY tc.sort_order, tc.name) FROM task_category_links l JOIN task_categories tc ON tc.id = l.category_id WHERE l.task_id = t.id AND tc.owner_id = $1) AS cats
           FROM society_tasks t JOIN customers c ON c.id = t.customer_id
-          WHERE t.owner_id = $1 AND t.deleted_at IS NULL AND ${IN_SOCIETY}` },
+          WHERE (t.owner_id = $1 OR t.assignee_id = $1) AND t.deleted_at IS NULL AND ${IN_SOCIETY}` },
 ];
 
 // Messages and notes can hold markup: keep a plain one-line excerpt

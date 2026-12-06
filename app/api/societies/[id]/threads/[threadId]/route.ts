@@ -4,13 +4,14 @@ import { openRows, openText, sealText } from '@/lib/societyCrypto';
 import { discussionAccess, membersOnly, UUID_RE } from '@/lib/discussions';
 import { lockSafe } from '@/lib/lockSafe';
 import { threadText } from '@/lib/sealed/server';
+import { categoryOf, discussionCategories, readCategoryId } from '@/lib/discussionCategories';
 
 type Params = { params: Promise<{ id: string; threadId: string }> };
 
 async function loadThread(societyId: number, threadId: string) {
   if (!UUID_RE.test(threadId)) return null;
   const { rows: [t] } = await pool.query(
-    `SELECT t.id, t.title, t.created_at, t.pinned, t.locked, t.created_by, t.protection, t.sealed_epoch, t.is_public, u.user_handle AS author,
+    `SELECT t.id, t.title, t.created_at, t.pinned, t.locked, t.created_by, t.protection, t.sealed_epoch, t.is_public, t.category_id, u.user_handle AS author,
             t.archived_at, (SELECT au.user_handle FROM users au WHERE au.id = t.archived_by) AS archived_by
      FROM discussion_threads t LEFT JOIN users u ON u.id = t.created_by
      WHERE t.id = $1 AND t.customer_id = $2 AND t.deleted_at IS NULL`,
@@ -44,12 +45,23 @@ export async function GET(req: NextRequest, { params }: Params) {
     [threadId, me],
   );
   await openRows(a.societyId, posts, ['body']);
+  const categories = await discussionCategories(a.societyId);
+  thread.category_id = categoryOf(categories, thread.category_id);
+  // Notified of replies? Their own choice, else yes if they started it or have written in it
+  const canSubscribe = !!me && !a.publicOnly && (a.isMember || a.canModerate);
+  const subscribed = canSubscribe ? (await pool.query(
+    `SELECT COALESCE((SELECT subscribed FROM discussion_thread_subscriptions WHERE thread_id = $1 AND user_id = $2),
+       EXISTS (SELECT 1 FROM discussion_threads WHERE id = $1 AND created_by = $2)
+       OR EXISTS (SELECT 1 FROM discussion_posts WHERE thread_id = $1 AND created_by = $2 AND deleted_at IS NULL)) AS on`,
+    [threadId, me])).rows[0].on as boolean : false;
   // Opening a thread marks its messages as seen (clears its "new" badge in the list)
   if (me) await pool.query(
     `INSERT INTO discussion_thread_seen (user_id, thread_id) VALUES ($1, $2)
      ON CONFLICT (user_id, thread_id) DO UPDATE SET seen_at = now()`, [me, threadId]).catch(() => {});
   return NextResponse.json({
-    thread, posts, me,
+    thread, posts, me, categories, canSubscribe, subscribed,
+    // Society Admins, or the person who started it (while still a member), while it isn't archived
+    canCategorise: !a.publicOnly && !thread.archived_at && (a.canModerate || (!!me && me === thread.created_by && a.isMember)),
     canPost: a.canPost && !a.publicOnly && !thread.locked && !thread.archived_at, canModerate: a.canModerate, canTakeDown: a.canTakeDown,
     // Society Admins, or the person who started it (while still a member)
     canArchive: !a.publicOnly && (a.canModerate || (!!me && me === thread.created_by && a.isMember)),
@@ -59,6 +71,7 @@ export async function GET(req: NextRequest, { params }: Params) {
 
 // PATCH { archived } — Society Admins, or the person who started it: archive a finished
 // discussion (read-only, moved to the Archive) or bring it back.
+// PATCH { categoryId } — Society Admins, or the person who started it: move it to another category.
 // PATCH { pinned?, locked?, title?, isPublic? } — moderators. Public: anyone may read it,
 // signed in or not (public Societies only; never a sealed discussion).
 async function handlePATCH(req: NextRequest, { params }: Params) {
@@ -75,6 +88,14 @@ async function handlePATCH(req: NextRequest, { params }: Params) {
         ? 'UPDATE discussion_threads SET archived_at = now(), archived_by = $2, pinned = false WHERE id = $1 AND archived_at IS NULL'
         : 'UPDATE discussion_threads SET archived_at = NULL, archived_by = NULL WHERE id = $1',
       body.archived ? [threadId, a.session!.sub] : [threadId]);
+    return NextResponse.json({ ok: true });
+  }
+  if (body.categoryId !== undefined) {
+    if (a.publicOnly || !(a.canModerate || (isAuthor && a.isMember))) return NextResponse.json({ error: 'Only Society Admins, or the person who started it, can change its category' }, { status: 403 });
+    if (thread.archived_at) return NextResponse.json({ error: 'This discussion is archived: restore it to change it' }, { status: 403 });
+    const category = await readCategoryId(a.societyId, body.categoryId);
+    if (typeof category !== 'string') return NextResponse.json({ error: category.error }, { status: 400 });
+    await pool.query('UPDATE discussion_threads SET category_id = $2 WHERE id = $1', [threadId, category]);
     return NextResponse.json({ ok: true });
   }
   if (!a.canModerate && !(isAuthor && typeof body.title === 'string' && Object.keys(body).length === 1)) {

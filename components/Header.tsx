@@ -836,7 +836,7 @@ export default function Header() {
 
           {/* ── HELP ── */}
           <NavLabel>Help</NavLabel>
-          <NavLink href="https://debate.support" onClick={close} pathname={pathname} icon={icons.help} external>
+          <NavLink href="/guides/debate" onClick={close} pathname={pathname} icon={icons.help}>
             Debating Guide
           </NavLink>
           <NavLink href="/blog" onClick={close} pathname={pathname} icon={icons.news}>

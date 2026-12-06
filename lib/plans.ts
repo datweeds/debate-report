@@ -153,5 +153,21 @@ export function formatBytes(n: number): string {
   return `${Math.max(1, Math.round(n / 1024))} KB`;
 }
 
+/** An AI feature the Society's plan doesn't cover: HTTP 402 with an invitation to upgrade. canUpgrade: the
+ *  person asking owns the Society, so it's their plan to change; anyone else is asked to tell a Society Admin. */
+export async function aiUpgradeRefusal(message: string, societyId: number | null, userId: string | null | undefined) {
+  const owner = societyId ? await ownerOf(societyId) : null;
+  return NextResponse.json({ error: message, upgrade: true, canUpgrade: !!owner && !!userId && owner.id === userId }, { status: 402 });
+}
+
+/** For AI features that don't go through the AI gateway (Science Reports): the same plan rule, or null if allowed.
+ *  exempt: a Sys Admin using a Society they're a Society Admin of. */
+export async function aiPlanCheck(societyId: number | null, userId: string | null | undefined, exempt = false) {
+  if (!societyId || exempt) return null;
+  const e = await entitlementsFor(societyId);
+  if (!e.enforced || e.limits.aiStandard) return null;
+  return aiUpgradeRefusal(`Science Reports, the AI argument generator, AI reviews in Debate Quality Reports and the AI Project Planner are on the Team and Network plans. This Society is on ${e.name}.`, societyId, userId);
+}
+
 /** A refused plan check: HTTP 402, and the page can offer an upgrade. */
 export const planRefusal = (error: string) => NextResponse.json({ error, upgrade: true }, { status: 402 });

@@ -21,7 +21,7 @@ const E2E_NOTE = '[Sealed in members’ browsers: the server can’t read this. 
 const NEVER = new Set([
   'society_keys', 'sealed_item_keys', 'user_sealed_keys', 'user_sealed_passkeys', 'passkeys', 'sso_tokens',
   'push_subscriptions', 'push_prefs', 'access_keys', 'access_key_debates', 'master_key_state', 'master_key_log',
-  'sysadmin_access', 'society_section_seen', 'discussion_thread_seen', 'users', 'billing_events', 'report_limits', 'site_settings', 'plan_grants', 'society_limit_alerts', 'society_storage_over',
+  'sysadmin_access', 'society_section_seen', 'discussion_thread_seen', 'discussion_thread_subscriptions', 'users', 'billing_events', 'report_limits', 'site_settings', 'plan_grants', 'society_limit_alerts', 'society_storage_over',
   'age_concerns', 'age_check_sessions', 'project_task_reminders',   // concerns name who raised them; sessions hold one-time keys
 ]);
 // Members' personal tools: private to each member, so not in a Society export
@@ -194,9 +194,9 @@ export async function exportSociety(societyId: number) {
         const where = [...own, ...(linked ? [linked] : [])].join(' OR ');
         let { rows } = await client.query(`SELECT * FROM ${q(t)} WHERE ${where}`, params);
         if (t === 'society_tasks') {
-          // Only tasks their owners shared; private ones stay private
+          // Only tasks their owners shared or gave to someone else; private ones stay private
           const shared = new Set((await client.query('SELECT DISTINCT task_id::text AS id FROM task_shares')).rows.map(r => r.id));
-          rows = rows.filter(r => r.shared_all || shared.has(String(r.id)));
+          rows = rows.filter(r => r.shared_all || shared.has(String(r.id)) || (r.assignee_id && String(r.assignee_id) !== String(r.owner_id)));
         }
         if (rows.length !== (tables.get(t)?.length ?? 0)) { tables.set(t, rows); changed = true; }
       }

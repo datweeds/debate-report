@@ -20,6 +20,7 @@ export type QuickTask = {
   status: string; priority_id: string | null; shared_all: boolean; due_date: string | null;
   created_at: string; updated_at: string | null; completed_at: string | null;
   mine: boolean; owner: string | null; shares: Person[] | null; categories: string[];
+  assignee_id: string | null; assignee: string | null; assigned_to_me: boolean;   // who it's given to (by default, its author)
 };
 export type ProjectTask = {
   id: string; project_id: string; project: string; protection: string; name: string;

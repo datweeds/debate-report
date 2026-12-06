@@ -18,7 +18,7 @@ export const DASH_GROUPS: { title: string; tabs: Tab[] }[] = [
     { href: '/dashboard/new-debate',   label: 'New debate' },
     { href: '/dashboard/ai-generator', label: 'AI argument generator' },
     { href: '/dashboard/quality',      label: 'Debate quality' },
-    { href: 'https://debate.support',  label: 'Debating guide', external: true },
+    { href: '/guides/debate',  label: 'Debating guide', external: true },
   ] },
   { title: 'Projects', tabs: [
     { href: '/dashboard/projects',    label: 'Manage' },

@@ -94,7 +94,7 @@ export const REPORT_KINDS: Record<string, Kind> = {
     label: 'Task', type: 'society_task_name',
     sql: `SELECT t.customer_id AS sid, t.owner_id AS author, ${S('t.customer_id', "/tasks?task=' || t.id || '")} AS href, t.name, t.description, t.notes
             FROM society_tasks t WHERE t.id::text = $1 AND t.deleted_at IS NULL
-             AND (t.shared_all OR EXISTS (SELECT 1 FROM task_shares s WHERE s.task_id = t.id))`,
+             AND (t.shared_all OR t.assignee_id IS DISTINCT FROM t.owner_id OR EXISTS (SELECT 1 FROM task_shares s WHERE s.task_id = t.id))`,
     texts: [['name', 'Name'], ['description', 'Description'], ['notes', 'Notes']],
   },
   poll: {

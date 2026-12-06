@@ -25,7 +25,8 @@ type Post = {
   unreadable?: boolean;   // sealed, and this person has no key for it (yet)
 };
 type Data = {
-  thread: { id: string; title: string; pinned: boolean; locked: boolean; is_public?: boolean; created_by: string | null; author: string | null; protection: 'server' | 'sealed'; archived_at?: string | null; archived_by?: string | null };
+  thread: { id: string; title: string; pinned: boolean; locked: boolean; is_public?: boolean; category_id?: string; created_by: string | null; author: string | null; protection: 'server' | 'sealed'; archived_at?: string | null; archived_by?: string | null };
+  categories?: { id: string; name: string; color: string }[]; canCategorise?: boolean; canSubscribe?: boolean; subscribed?: boolean;
   posts: Post[]; me: string | null; canPost: boolean; canModerate: boolean; canTakeDown: boolean; canMarkPublic?: boolean; publicOnly?: boolean; canArchive?: boolean;
 };
 
@@ -213,6 +214,24 @@ export default function ThreadView({ societyId, threadId }: { societyId: number;
     load();
   }
 
+  // Reply notifications for this one discussion: on or off
+  async function setSubscribed(subscribed: boolean) {
+    const r = await fetch(`${base}/threads/${threadId}/subscription`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subscribed }),
+    });
+    if (!r.ok) alert((await r.json().catch(() => ({}))).error ?? 'Couldn’t change your notifications');
+    load();
+  }
+
+  // Move it to another of the Society's categories
+  async function setCategory(categoryId: string) {
+    const r = await fetch(`${base}/threads/${threadId}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ categoryId }),
+    });
+    if (!r.ok) alert((await r.json().catch(() => ({}))).error ?? 'Couldn’t change the category');
+    load();
+  }
+
   // Archive a finished discussion (read-only, moved to the Archive), or bring it back
   async function setArchived(archived: boolean) {
     if (archived && !confirm('Archive this discussion? It becomes read-only and moves to the Archive, where members can still find and read it. You can restore it later.')) return;
@@ -392,6 +411,23 @@ export default function ThreadView({ societyId, threadId }: { societyId: number;
           {data.thread.title}
           {data.thread.is_public && !data.publicOnly && <span className="ml-2 rounded-full border border-emerald-500/30 px-1.5 py-px align-middle text-[10px] font-semibold text-emerald-300" title="Anyone can read this, signed in or not">Public</span>}
         </h2>
+        {data.canSubscribe && (
+          <button onClick={() => setSubscribed(!data.subscribed)} aria-pressed={!!data.subscribed}
+            title={data.subscribed ? 'You’re notified when someone replies here. Click to stop.' : 'You’re not notified about replies here. Click to be notified.'}
+            className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-slate-400 hover:bg-slate-800 hover:text-slate-200">
+            <span aria-hidden>{data.subscribed ? '🔔' : '🔕'}</span>
+            <span className="hidden sm:inline">{data.subscribed ? 'Notifications on' : 'Notifications off'}</span>
+          </button>
+        )}
+        {(data.categories?.length ?? 0) > 1 && (data.canCategorise ? (
+          <select value={data.thread.category_id} onChange={e => setCategory(e.target.value)} aria-label="Category" title="Move it to another category"
+            className="max-w-[9rem] truncate rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-xs text-slate-300 focus:border-blue-500 focus:outline-none">
+            {data.categories!.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        ) : (() => {
+          const c = data.categories!.find(x => x.id === data.thread.category_id);
+          return c ? <span className="hidden max-w-[9rem] truncate rounded-full border border-slate-700 px-2 py-0.5 text-[11px] text-slate-400 sm:inline">{c.name}</span> : null;
+        })())}
         {data.canArchive && (
           <button onClick={() => setArchived(!data.thread.archived_at)}
             title={data.thread.archived_at ? 'Bring it back to the discussions list, open for replies' : 'Finished? Make it read-only and move it to the Archive'}

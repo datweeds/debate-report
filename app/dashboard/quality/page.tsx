@@ -296,7 +296,7 @@ function QualityInner() {
                     </div>
                   )}
                   {report.ai_error && (
-                    <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-300">{report.ai_error}</p>
+                    <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-300">{report.ai_error}{/(Team and Network plans|AI allowance)/.test(report.ai_error) && <> <a href="/pricing" className="font-semibold underline underline-offset-2 hover:text-amber-200">See what the plans include</a></>}</p>
                   )}
 
                   {/* Filters */}

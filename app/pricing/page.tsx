@@ -21,7 +21,7 @@ const TAGLINE: Record<PlanKey, string> = {
 };
 const HIGHLIGHTS: Record<PlanKey, string[]> = {
   free: ['Up to 3 Societies, free', 'Unlimited members', '500 MB of storage, shared', 'Video calls up to 30 minutes, 10 people', 'Live AI quality checks on debates', 'Everything in “On every plan” below'],
-  society: ['Everything in Pod', 'Up to 10 Societies', '5 GB of storage, shared', 'Video calls up to 90 minutes, 25 people', 'Debate Quality Reports, the AI debate helper and the AI Project Planner', 'Voting codes for people without an account', 'Repeating events'],
+  society: ['Everything in Pod', 'Up to 10 Societies', '5 GB of storage, shared', 'Video calls up to 90 minutes, 25 people', 'Science Reports, Debate Quality Reports, the AI argument generator and the AI Project Planner', 'Voting codes for people without an account', 'Repeating events'],
   society_plus: ['Everything in Team', 'Up to 25 Societies', '15 GB of storage, shared', 'Video calls of any length, 50 people', 'Three times the AI allowance', 'Formal ballots for AGMs and elections, with a certified result', 'Email support within 2 working days'],
 };
 
@@ -34,7 +34,7 @@ const ROWS: [string, (k: PlanKey) => string][] = [
   ['Largest file', k => formatBytes(PLANS[k].limits.maxFileBytes)],
   ['Video calls (Meet)', k => { const l = PLANS[k].limits; return `${l.meetMinutes ? `${l.meetMinutes} min` : 'Any length'}, ${l.meetParticipants} people`; }],
   ['Live AI quality checks, shared', k => `About ${(Math.round(PLANS[k].limits.aiUsdMonth / 0.0009 / 50) * 50).toLocaleString('en-GB')} a month`],
-  ['Quality Reports, AI debate helper, AI Project Planner', k => (PLANS[k].limits.aiStandard ? `About ${Math.round(PLANS[k].limits.aiUsdMonth / 0.12)} a month` : no)],
+  ['Science Reports, Quality Reports, AI argument generator, AI Project Planner', k => (PLANS[k].limits.aiStandard ? `About ${Math.round(PLANS[k].limits.aiUsdMonth / 0.12)} a month` : no)],
   ['Your own AI provider', () => 'Unlimited'],
   ['Voting codes for people without an account', k => (PLANS[k].limits.votingCodes ? yes : no)],
   ['Repeating events', k => (PLANS[k].limits.recurringEvents ? yes : no)],

@@ -3,7 +3,7 @@ import pool from '@/lib/db';
 import { openRows, sealText } from '@/lib/societyCrypto';
 import { lockSafe } from '@/lib/lockSafe';
 import {
-  canSeeSql, memberIds, ownCategoryIds, priorityId, QUICK_STATUSES, readDate, readRich, setMyCategories,
+  assigneeId, canSeeSql, memberIds, notifyAssigned, ownCategoryIds, priorityId, QUICK_STATUSES, readDate, readRich, setMyCategories,
   taskAccess, TITLE_MAX, UUID_RE,
 } from '@/lib/tasks';
 
@@ -14,7 +14,9 @@ async function load(societyId: number, me: string, tid: string) {
   const { rows: [t] } = await pool.query(
     `SELECT t.id, t.number, t.owner_id, t.name, t.description, t.notes, t.status, t.priority_id, t.shared_all,
             to_char(t.due_date, 'YYYY-MM-DD') AS due_date, t.created_at, t.updated_at, t.completed_at,
-            t.owner_id = $3 AS mine, u.user_handle AS owner
+            t.owner_id = $3 AS mine, u.user_handle AS owner,
+            t.assignee_id, (SELECT au.user_handle FROM users au WHERE au.id = COALESCE(t.assignee_id, t.owner_id)) AS assignee,
+            COALESCE(t.assignee_id, t.owner_id) = $3 AS assigned_to_me
      FROM society_tasks t LEFT JOIN users u ON u.id = t.owner_id
      WHERE t.id = $1 AND t.customer_id = $2 AND t.deleted_at IS NULL AND ${canSeeSql('$3')}`,
     [tid, societyId, me]);
@@ -34,8 +36,8 @@ export async function GET(req: NextRequest, { params }: Params) {
   return res;
 }
 
-// PATCH — the author only (shared tasks are read-only to others):
-// { name?, description?, notes?, status?, priorityId?, dueDate?, categoryIds?, sharedAll?, shareWith? }
+// PATCH — the author: { name?, description?, notes?, status?, priorityId?, dueDate?, categoryIds?, sharedAll?, shareWith?, assigneeId? }.
+// The member it's given to: { status?, notes?, categoryIds? } (their own categories). Shared tasks are read-only to others.
 async function handlePATCH(req: NextRequest, { params }: Params) {
   const { id, tid } = await params;
   const r = await taskAccess(req, id);
@@ -43,8 +45,13 @@ async function handlePATCH(req: NextRequest, { params }: Params) {
   const { a } = r;
   const t = await load(a.societyId, a.me, tid);
   if (!t) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  if (!t.mine) return NextResponse.json({ error: 'Only the task’s author can change it' }, { status: 403 });
   const b = await req.json().catch(() => ({}));
+  if (!t.mine) {
+    const allowed = ['status', 'notes', 'categoryIds'];
+    if (!t.assigned_to_me || Object.keys(b).some(k => !allowed.includes(k))) {
+      return NextResponse.json({ error: t.assigned_to_me ? 'You can change its status and notes; the rest is up to its author' : 'Only the task’s author can change it' }, { status: 403 });
+    }
+  }
 
   const sets: string[] = []; const vals: unknown[] = [];
   const set = (c: string, v: unknown) => { vals.push(v); sets.push(`${c} = $${vals.length}`); };
@@ -75,11 +82,18 @@ async function handlePATCH(req: NextRequest, { params }: Params) {
     set('priority_id', p);
   }
   if (typeof b.sharedAll === 'boolean') set('shared_all', b.sharedAll);
+  let newAssignee: string | null = null;
+  if (b.assigneeId !== undefined) {
+    const who = b.assigneeId == null || b.assigneeId === '' || b.assigneeId === a.me ? a.me : await assigneeId(a.societyId, b.assigneeId);
+    if (!who) return NextResponse.json({ error: 'That person isn’t a member of this Society' }, { status: 400 });
+    if (who !== (t.assignee_id ?? t.owner_id)) { set('assignee_id', who); newAssignee = who; }
+  }
   if (sets.length) {
     vals.push(tid);
     await pool.query(`UPDATE society_tasks SET ${sets.join(', ')}, updated_at = now() WHERE id = $${vals.length}`, vals);
   }
-  const shareWith = await memberIds(a.societyId, a.me, b.shareWith);
+  if (newAssignee) notifyAssigned(a.societyId, tid, newAssignee, a.me);
+  const shareWith = t.mine ? await memberIds(a.societyId, a.me, b.shareWith) : undefined;
   if (shareWith) {
     await pool.query('DELETE FROM task_shares WHERE task_id = $1 AND NOT (user_id = ANY($2::uuid[]))', [tid, shareWith]);
     for (const u of shareWith) await pool.query('INSERT INTO task_shares (task_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [tid, u]);

@@ -71,7 +71,7 @@ export default function Footer() {
             <FooterColumn title="Help">
               <li><FooterLink href="/guides">Guides</FooterLink></li>
               <li><FooterLink href="/young-people">For young people</FooterLink></li>
-              <li><FooterLink href="https://debate.support" external>Debate guide</FooterLink></li>
+              <li><FooterLink href="/guides/debate">Debate guide</FooterLink></li>
               <li><FooterLink href="/service">Service description</FooterLink></li>
               <li><FooterLink href="/status">Status</FooterLink></li>
               <li><FooterLink href="/contact">Contact</FooterLink></li>

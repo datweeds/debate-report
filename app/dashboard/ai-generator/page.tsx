@@ -1,5 +1,7 @@
 'use client';
 
+import UpgradeInvite, { isPlanBlock, type PlanBlock } from '@/components/UpgradeInvite';
+
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import { useRouter } from 'next/navigation';
@@ -117,6 +119,7 @@ export default function AiGeneratorPage() {
   const [session,     setSession]     = useState<Session | null>(null);
   const [generating,  setGenerating]  = useState(false);
   const [genError,    setGenError]    = useState('');
+  const [upgrade, setUpgrade] = useState<PlanBlock | null>(null);   // the Society's plan doesn't include this AI feature
 
   const [selected,    setSelected]    = useState<Set<string>>(new Set());
   const [adding,      setAdding]      = useState(false);
@@ -165,11 +168,11 @@ export default function AiGeneratorPage() {
 
   async function generate() {
     if (!stmtId) return;
-    setGenerating(true); setGenError(''); setAddError(''); setAddSuccess('');
+    setGenerating(true); setGenError(''); setAddError(''); setAddSuccess(''); setUpgrade(null);
     try {
       const r = await fetch(`/api/statements/${stmtId}/argue`, { method: 'POST' });
       const d = await r.json();
-      if (!r.ok) { setGenError(d.error ?? 'Generation failed'); return; }
+      if (!r.ok) { if (isPlanBlock(d)) setUpgrade(d); else setGenError(d.error ?? 'Generation failed'); return; }
       setSession(d.session);
       setQuota({ quota: d.quota, used: d.used, remaining: d.remaining });
       setSelected(new Set());
@@ -355,6 +358,7 @@ export default function AiGeneratorPage() {
             <p className="text-xs text-amber-400 mt-3">Monthly quota reached. Resets at the start of next month.</p>
           )}
           {genError && <p className="text-sm text-rose-400 mt-3">{genError}</p>}
+          {upgrade && <div className="mt-3"><UpgradeInvite block={upgrade} /></div>}
         </div>
       )}
 

@@ -5,6 +5,8 @@ import { statementAccess } from '@/lib/debateAccess';
 import { AI_OFF, debateE2E, openDebateText, sealDebate } from '@/lib/debateCrypto';
 import { openDeep } from '@/lib/societyCrypto';
 import { lockSafe } from '@/lib/lockSafe';
+import { aiPlanCheck } from '@/lib/plans';
+import { isSocietyModerator } from '@/lib/roles';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -40,6 +42,10 @@ async function handlePOST(_req: NextRequest, { params }: Params) {
   const access = await statementAccess(session, id);
   if (!access?.viewable) return NextResponse.json({ error: 'Statement not found' }, { status: 404 });
   if (await debateE2E(access.resolutionId)) return NextResponse.json({ error: AI_OFF }, { status: 409 });
+  // An AI feature: on the Team and Network plans (a Sys Admin may use it in any Society they run)
+  const blocked = await aiPlanCheck(access.customerId, session.sub,
+    !!session.isSysAdmin && await isSocietyModerator(session, access.customerId));
+  if (blocked) return blocked;
   const resolutionId = access.resolutionId;
 
   const { rows: [stmt] } = await pool.query(

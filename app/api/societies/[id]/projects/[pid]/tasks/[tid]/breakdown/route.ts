@@ -1,3 +1,4 @@
+import { aiUpgradeRefusal } from '@/lib/plans';
 import { NextRequest, NextResponse } from 'next/server';
 import pool from '@/lib/db';
 import { openText, sealText } from '@/lib/societyCrypto';
@@ -122,7 +123,7 @@ Rules:
     if (!m) throw new Error('No JSON in the reply');
     raw = JSON.parse(m[0]);
   } catch (err) {
-    if (err instanceof AiUnavailable) return NextResponse.json({ error: `AI isn’t available for this Society: ${err.message}` }, { status: 503 });
+    if (err instanceof AiUnavailable) return err.upgrade ? aiUpgradeRefusal(err.message, sid, c.a.session?.sub) : NextResponse.json({ error: `AI isn’t available for this Society: ${err.message}` }, { status: 503 });
     console.error('[projects.breakdown]', err);
     return NextResponse.json({ error: 'The AI couldn’t break this task down this time. Please try again.' }, { status: 502 });
   }

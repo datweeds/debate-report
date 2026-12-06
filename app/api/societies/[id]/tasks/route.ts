@@ -4,7 +4,7 @@ import { openRows, sealText } from '@/lib/societyCrypto';
 import { lockSafe } from '@/lib/lockSafe';
 import { societyContentAccess } from '@/lib/societies';
 import {
-  canSeeSql, memberIds, priorityId, myCategories, ownCategoryIds, priorities, QUICK_STATUSES, readDate, readRich, setMyCategories,
+  assigneeId, canSeeSql, memberIds, notifyAssigned, priorityId, myCategories, ownCategoryIds, priorities, QUICK_STATUSES, readDate, readRich, setMyCategories,
   taskAccess, TITLE_MAX,
 } from '@/lib/tasks';
 
@@ -32,6 +32,8 @@ export async function GET(req: NextRequest, { params }: Params) {
       `SELECT t.id, t.number, t.name, t.description, t.notes, t.status, t.priority_id, t.shared_all,
               to_char(t.due_date, 'YYYY-MM-DD') AS due_date, t.created_at, t.updated_at, t.completed_at,
               t.owner_id = $2 AS mine, u.user_handle AS owner,
+              t.assignee_id, (SELECT au.user_handle FROM users au WHERE au.id = COALESCE(t.assignee_id, t.owner_id)) AS assignee,
+              COALESCE(t.assignee_id, t.owner_id) = $2 AS assigned_to_me,
               CASE WHEN t.owner_id = $2 THEN COALESCE((SELECT json_agg(json_build_object('id', su.id, 'handle', su.user_handle) ORDER BY su.user_handle)
                 FROM task_shares s JOIN users su ON su.id = s.user_id WHERE s.task_id = t.id), '[]') END AS shares,
               COALESCE((SELECT json_agg(l.category_id) FROM task_category_links l JOIN task_categories c ON c.id = l.category_id
@@ -91,7 +93,8 @@ async function demoView(societyId: number) {
     pool.query(
       `SELECT t.id, t.number, t.name, t.description, t.notes, t.status, t.priority_id, t.shared_all,
               to_char(t.due_date, 'YYYY-MM-DD') AS due_date, t.created_at, t.updated_at, t.completed_at,
-              false AS mine, u.user_handle AS owner, NULL AS shares, '[]'::json AS categories
+              false AS mine, u.user_handle AS owner, NULL AS shares, '[]'::json AS categories,
+              t.assignee_id, (SELECT au.user_handle FROM users au WHERE au.id = COALESCE(t.assignee_id, t.owner_id)) AS assignee, false AS assigned_to_me
        FROM society_tasks t LEFT JOIN users u ON u.id = t.owner_id
        WHERE t.customer_id = $1 AND t.deleted_at IS NULL AND t.shared_all
        ORDER BY t.number`, [societyId]),
@@ -121,7 +124,8 @@ async function disabled(societyId: number, feature: string) {
   return Array.isArray(c?.disabled_sections) && c.disabled_sections.includes(feature);
 }
 
-// POST { name, description?, notes?, status?, priorityId?, dueDate?, categoryIds?, sharedAll?, shareWith? }
+// POST { name, description?, notes?, status?, priorityId?, dueDate?, categoryIds?, sharedAll?, shareWith?, assigneeId? }
+// (assigneeId: another member to give it to; by default, the author)
 async function handlePOST(req: NextRequest, { params }: Params) {
   const r = await taskAccess(req, (await params).id);
   if ('error' in r) return NextResponse.json({ error: r.error }, { status: r.status });
@@ -140,6 +144,8 @@ async function handlePOST(req: NextRequest, { params }: Params) {
   if (priority === false) return NextResponse.json({ error: 'That priority wasn’t found' }, { status: 400 });
   const cats = await ownCategoryIds(a.societyId, a.me, b.categoryIds) ?? [];
   const shareWith = await memberIds(a.societyId, a.me, b.shareWith) ?? [];
+  const assignee = b.assigneeId == null || b.assigneeId === '' || b.assigneeId === a.me ? a.me : await assigneeId(a.societyId, b.assigneeId);
+  if (!assignee) return NextResponse.json({ error: 'That person isn’t a member of this Society' }, { status: 400 });
 
   const client = await pool.connect();
   let id: string, number: number;
@@ -147,16 +153,17 @@ async function handlePOST(req: NextRequest, { params }: Params) {
     await client.query('BEGIN');
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`society_tasks:${a.societyId}`]);
     ({ rows: [{ id, number }] } = await client.query(
-      `INSERT INTO society_tasks (customer_id, number, owner_id, name, description, notes, status, priority_id, due_date, shared_all, completed_at)
+      `INSERT INTO society_tasks (customer_id, number, owner_id, name, description, notes, status, priority_id, due_date, shared_all, completed_at, assignee_id)
        VALUES ($1, (SELECT COALESCE(MAX(number), 0) + 1 FROM society_tasks WHERE customer_id = $1), $2, $3, $4, $5, $6, $7, $8, $9,
-               CASE WHEN $6 = 'complete' THEN now() END)
+               CASE WHEN $6 = 'complete' THEN now() END, $10)
        RETURNING id, number`,
       [a.societyId, a.me, await sealText(a.societyId, name, true), await sealText(a.societyId, description ?? null, true),
-       await sealText(a.societyId, notes ?? null, true), status, priority, due ?? null, b.sharedAll === true]));
+       await sealText(a.societyId, notes ?? null, true), status, priority, due ?? null, b.sharedAll === true, assignee]));
     for (const u of shareWith) await client.query('INSERT INTO task_shares (task_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [id, u]);
     await client.query('COMMIT');
   } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
   if (cats.length) await setMyCategories(a.me, { taskId: id }, cats);
+  notifyAssigned(a.societyId, id, assignee, a.me);
   return NextResponse.json({ id, number }, { status: 201 });
 }
 

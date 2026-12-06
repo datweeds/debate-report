@@ -1,3 +1,4 @@
+import { aiUpgradeRefusal } from '@/lib/plans';
 import { NextRequest, NextResponse } from 'next/server';
 import pool from '@/lib/db';
 import { getSession } from '@/lib/auth';
@@ -177,7 +178,7 @@ Rules:
     results = JSON.parse(jsonMatch[0]);
   } catch (err) {
     if (err instanceof AiUnavailable) {
-      return NextResponse.json({ error: `AI isn’t available for this Society: ${err.message}` }, { status: 503 });
+      return err.upgrade ? aiUpgradeRefusal(err.message, stmt.customer_id ?? null, session.sub) : NextResponse.json({ error: `AI isn’t available for this Society: ${err.message}` }, { status: 503 });
     }
     console.error('AI argue error:', err);
     return NextResponse.json({ error: 'AI generation failed' }, { status: 500 });

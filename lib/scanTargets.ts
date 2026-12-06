@@ -61,11 +61,11 @@ export const SCAN_TARGETS: ScanTarget[] = [
     from: 'document_folders t', society: 't.customer_id', author: 't.created_by',
     href: `'/society/' || t.customer_id || '/documents?folder=' || t.id`,
   },
-  // Tasks are private to their author: only shared ones are checked
+  // Tasks are private to their author: only ones others can see (shared, or given to someone) are checked
   ...(['name', 'description', 'notes'] as const).map(c => ({
     type: `society_task_${c}`, label: c === 'name' ? 'Task title' : `Task ${c}`, table: 'society_tasks', column: c, idColumn: 'id',
     from: 'society_tasks t',
-    where: 't.deleted_at IS NULL AND (t.shared_all OR EXISTS (SELECT 1 FROM task_shares s WHERE s.task_id = t.id))',
+    where: 't.deleted_at IS NULL AND (t.shared_all OR t.assignee_id IS DISTINCT FROM t.owner_id OR EXISTS (SELECT 1 FROM task_shares s WHERE s.task_id = t.id))',
     society: 't.customer_id', author: 't.owner_id',
     href: `'/society/' || t.customer_id || '/tasks?task=' || t.id`,
   })),

@@ -13,12 +13,14 @@ type Group = { id: string; icon?: string; eyebrow: string; title: string; lead?:
 
 // Each Society tool (ids match lib/features.ts, so the toolkit tiles link here), then the platform around them
 const GROUPS: Group[] = [
-  { id: 'debates', icon: 'debates', eyebrow: 'Debate', title: 'Arguments you can see', items: [
+  { id: 'debates', icon: 'debates', eyebrow: 'Debate', title: 'Arguments you can see',
+    more: { href: '/guides/debate', label: 'Read the Debate guide →' }, items: [
     { title: 'Argument maps', text: 'Every debate drawn as a map of claims, warrants, evidence, rebuttals and impacts, for and against.' },
     { title: 'Votes on every point', text: 'Agree or disagree with each statement, and vote on the motion itself.' },
     { title: 'Evidence first', text: 'Back claims with sources, and see which points are left unsupported.' },
     { title: 'Quality checks', text: 'Rule-based and AI reviews flag weak links, repetition and fallacies, for Society Admins to act on.' },
     { title: 'AI debate helper', text: 'Suggests the strongest arguments for and against a point, with evidence and warrants, for you to edit and post under your own name (Team and Network).' },
+    { title: 'Science Reports', text: 'Check a claim against peer-reviewed research: the evidence for and against, a summary, and links to the papers (Team and Network).' },
     { title: 'Public, Apply or Invite', text: 'Each debate can be open to all, by request, or for invited people only.' },
     { title: 'Closing decisions', text: 'Society Admins close a debate with a decision and a written rationale.' },
   ] },
@@ -39,6 +41,9 @@ const GROUPS: Group[] = [
   ] },
   { id: 'discussions', icon: 'discussions', eyebrow: 'Discussions', title: 'Conversation for members', items: [
     { title: 'Threads', text: 'Members-only threads, with reactions, pinning and locking.' },
+    { title: 'Categories', text: 'Society Admins sort discussions into categories. Each shows as its own group, with the number of unread messages.' },
+    { title: 'Follow or mute', text: 'Turn reply notifications on or off for any single discussion.' },
+    { title: 'Archive', text: 'Move finished discussions to a read-only Archive that members can still search.' },
     { title: 'Report a message', text: 'Members flag a message to the Society Admins in one click.' },
     { title: 'Encrypted when private', text: 'In a private Society every message is stored encrypted.' },
   ] },
@@ -54,6 +59,7 @@ const GROUPS: Group[] = [
   ] },
   { id: 'events', icon: 'events', eyebrow: 'Events', title: 'The Society’s calendar', items: [
     { title: 'Month and day views', text: 'With project deadlines shown alongside events.' },
+    { title: 'Event tags', text: 'Colour-coded tags set by Society Admins, with a filter on the calendar.' },
     { title: 'Add to your calendar', text: 'Download any event for Apple, Google or Outlook.' },
     { title: 'Repeating events', text: 'Weekly meetings, monthly socials: every day, week, fortnight or month, changed one at a time or all together (Team and Network).' },
     { title: 'Who’s coming', text: 'Members say whether they plan to attend; you choose who sees the answers.' },
@@ -75,6 +81,7 @@ const GROUPS: Group[] = [
   { id: 'tasks', icon: 'tasks', eyebrow: 'Tasks', title: 'Your own to-do list', items: [
     { title: 'Private by default', text: 'Your tasks are yours: no one else sees them unless you share them.' },
     { title: 'Share when it helps', text: 'Share a task with everyone in the Society, or with chosen members, to read.' },
+    { title: 'Hand it on', text: 'Give a task to another member: it appears on their list, and they’re told it’s theirs.' },
     { title: 'Organise your way', text: 'Your own categories, the Society’s priorities, due dates, and filters and sorting that are remembered.' },
     { title: 'On the calendar', text: 'Tasks with a due date appear on the Society calendar, only for those who can see them.' },
     { title: 'Becomes a project task', text: 'When a task needs a team, turn it into a project task in one step.' },
@@ -89,7 +96,7 @@ const GROUPS: Group[] = [
     { title: 'Encryption at rest', text: 'Private Societies’ content is stored encrypted with each Society’s own key. It is decrypted on our server to show to members, so it is not end-to-end encrypted (Meet rooms can be).' },
     { title: 'A master key kept offline', text: 'The key that unlocks Society keys can be kept off our servers entirely.' },
     { title: 'No routine admin access', text: 'Emergency access only, time-limited, with a reason, logged and shown to the Society. Sealed items, encrypted on members’ own devices, stay out of reach even then: only the Society’s members can read them.' },
-    { title: 'Passkeys, not passwords', text: 'Sign in with a passkey; no personal details needed to join.' },
+    { title: 'Passkeys, not passwords', text: 'Sign in with a passkey; no personal details needed to join. Lose your device and four simple recovery words get you back in.' },
     { title: 'No ads or tracking', text: 'Only the cookies the site needs to work.' },
     { title: 'Deleted means gone', text: 'Delete a Society and its key goes too, so its encrypted content can no longer be read. Copies in our encrypted backups expire after 90 days.' },
   ] },

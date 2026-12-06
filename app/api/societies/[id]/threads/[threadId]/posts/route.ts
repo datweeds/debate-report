@@ -35,10 +35,18 @@ async function handlePOST(req: NextRequest, { params }: Params) {
     [threadId, reply, msg.sealed ? msg.text : await sealText(a.societyId, msg.text, true), a.session!.sub],
   );
   await pool.query('UPDATE discussion_threads SET last_post_at = now() WHERE id = $1', [threadId]);
-  // Tell the people taking part (who started it or have written in it)
+  // Tell the people taking part (who started it or have written in it) and anyone following it,
+  // except those who turned notifications off for it, and only while they still belong to the Society
   const { rows: people } = await pool.query(
-    `SELECT created_by::text AS id FROM discussion_threads WHERE id = $1 AND created_by IS NOT NULL
-     UNION SELECT DISTINCT created_by::text FROM discussion_posts WHERE thread_id = $1 AND created_by IS NOT NULL AND deleted_at IS NULL`, [threadId]);
+    `SELECT p.id FROM (
+       SELECT created_by AS id FROM discussion_threads WHERE id = $1 AND created_by IS NOT NULL
+       UNION SELECT created_by FROM discussion_posts WHERE thread_id = $1 AND created_by IS NOT NULL AND deleted_at IS NULL
+       UNION SELECT user_id FROM discussion_thread_subscriptions WHERE thread_id = $1 AND subscribed
+     ) p
+     WHERE NOT EXISTS (SELECT 1 FROM discussion_thread_subscriptions s WHERE s.thread_id = $1 AND s.user_id = p.id AND NOT s.subscribed)
+       AND (EXISTS (SELECT 1 FROM customer_members m WHERE m.customer_id = $2 AND m.user_id::text = p.id::text)
+         OR EXISTS (SELECT 1 FROM customer_roles r WHERE r.tenant_id = $2 AND r.role = 'customer_admin' AND r.user_id::text = p.id::text))`,
+    [threadId, a.societyId]);
   notifyNew({ societyId: a.societyId, kind: 'messages', authorId: a.session!.sub, private: true, to: people.map(r => r.id),
     url: `/society/${a.societyId}/discussions/${threadId}` });
   return NextResponse.json({ id: p.id }, { status: 201 });

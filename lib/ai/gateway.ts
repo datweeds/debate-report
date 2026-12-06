@@ -18,7 +18,10 @@ import { decryptSecret } from './secrets';
 import { complete, ProviderError, type Completion, type ProviderConfig } from './providers';
 import type { Adapter } from './presets';
 
-export class AiUnavailable extends Error {}
+// upgrade: the Society's plan is what stops it (the page invites an upgrade rather than reporting an error)
+export class AiUnavailable extends Error {
+  constructor(message: string, readonly upgrade = false) { super(message); }
+}
 
 export type Tier = 'light' | 'standard';
 
@@ -131,10 +134,10 @@ export async function resolveRoute(societyId: number | null, tier: Tier, estimat
     const e = await entitlementsFor(societyId);
     if (e.enforced) {
       if (tier === 'standard' && !e.limits.aiStandard) {
-        throw new AiUnavailable(`Debate Quality Reports, the AI debate helper and the AI Project Planner are on the Team and Network plans; this Society is on ${e.name}.`);
+        throw new AiUnavailable(`Science Reports, the AI argument generator, AI reviews in Debate Quality Reports and the AI Project Planner are on the Team and Network plans. This Society is on ${e.name}.`, true);
       }
       if (await aiUsedThisMonth(societyId) + estimate > e.limits.aiUsdMonth) {
-        throw new AiUnavailable('This Society has used its AI allowance for the month; it renews on the 1st. A Society Admin can upgrade the plan, or connect the Society’s own AI provider.');
+        throw new AiUnavailable('This Society has used its AI allowance for the month. It renews on the 1st, or a bigger plan gives more (a Society Admin can also connect the Society’s own AI provider).', true);
       }
     }
   }

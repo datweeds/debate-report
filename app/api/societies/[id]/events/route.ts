@@ -49,7 +49,7 @@ export async function GET(req: NextRequest, { params }: Params) {
     `SELECT t.id, t.name AS title, NULL AS project, t.status, to_char(t.due_date, 'YYYY-MM-DD') AS due_at, t.number
      FROM society_tasks t
      WHERE t.customer_id = $1 AND t.deleted_at IS NULL AND t.due_date BETWEEN $2::date AND $3::date
-       AND (t.owner_id = $4 OR t.shared_all OR EXISTS (SELECT 1 FROM task_shares s WHERE s.task_id = t.id AND s.user_id = $4))
+       AND (t.owner_id = $4 OR t.assignee_id = $4 OR t.shared_all OR EXISTS (SELECT 1 FROM task_shares s WHERE s.task_id = t.id AND s.user_id = $4))
      ORDER BY t.due_date`,
     [a.societyId, from, to, me]) : { rows: [] };
   await openRows(a.societyId, quick, ['title']);

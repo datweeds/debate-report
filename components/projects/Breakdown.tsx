@@ -1,5 +1,7 @@
 'use client';
 
+import UpgradeInvite, { isPlanBlock, type PlanBlock } from '@/components/UpgradeInvite';
+
 import { useEffect, useMemo, useState } from 'react';
 import { schedulePlan, type PlanPerson, type PlanTask } from '@/lib/projectPlan';
 import { fmtDate, Sheet } from './shared';
@@ -19,6 +21,7 @@ export default function Breakdown({ base, task, tasks, team, onClose, onDone, on
   const [start, setStart] = useState<string>(task.start_date ?? new Date().toISOString().slice(0, 10));
   const [busy, setBusy] = useState<'' | 'drafting' | 'saving'>('');
   const [error, setError] = useState('');
+  const [upgrade, setUpgrade] = useState<PlanBlock | null>(null);   // the Society's plan doesn't include this AI feature
   const [tooSmall, setTooSmall] = useState('');
   const [moves, setMoves] = useState<CascadeResult | null>(null);
   const [moveThem, setMoveThem] = useState(true);
@@ -38,11 +41,11 @@ export default function Breakdown({ base, task, tasks, team, onClose, onDone, on
   const set = (key: string, patch: Partial<PlanTask>) => setDraft(d => d && d.map(t => t.key === key ? { ...t, ...patch } : t));
 
   async function generate() {
-    setBusy('drafting'); setError(''); setTooSmall('');
+    setBusy('drafting'); setError(''); setTooSmall(''); setUpgrade(null);
     try {
       const r = await fetch(`${base}/tasks/${task.id}/breakdown`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) { setError(d.error ?? 'That didn’t work'); return; }
+      if (!r.ok) { if (isPlanBlock(d)) setUpgrade(d); else setError(d.error ?? 'That didn’t work'); return; }
       if (d.tooSmall) { setTooSmall(d.reason); return; }
       setStart(d.start); setDraft(d.tasks);
     } finally { setBusy(''); }
@@ -74,6 +77,7 @@ export default function Breakdown({ base, task, tasks, team, onClose, onDone, on
             <p className="text-[11px] text-slate-500">The AI is sent the project and task names and descriptions, and the team’s roles and hours, never names. It counts towards this Society’s AI use (Team and Network plans).</p>
             {tooSmall && <p className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-300">The AI thinks this task doesn’t need breaking down: {tooSmall}</p>}
             {error && <p className="text-sm text-rose-400">{error}</p>}
+            {upgrade && <UpgradeInvite block={upgrade} />}
             <button onClick={generate} disabled={!!busy} className="rounded-xl bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-40">
               {busy === 'drafting' ? 'Drafting sub-tasks… (up to a minute)' : '✨ Draft sub-tasks'}
             </button>
@@ -134,6 +138,7 @@ export default function Breakdown({ base, task, tasks, team, onClose, onDone, on
             <button onClick={() => setDraft(ds => { if (!ds) return ds; let i = 1; while (ds.some(x => x.key === `N${i}`)) i++; return [...ds, { key: `N${i}`, name: 'New sub-task', description: '', effortHours: 2, who: null, dependsOn: [] }]; })}
               className="text-xs font-semibold text-blue-400 hover:text-blue-300">+ Add a sub-task</button>
             {error && <p className="text-sm text-rose-400">{error}</p>}
+            {upgrade && <UpgradeInvite block={upgrade} />}
             <div className="flex flex-wrap items-center gap-3">
               <button onClick={apply} disabled={!!busy || !draft.length} className="rounded-xl bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-40">
                 {busy === 'saving' ? 'Adding…' : `Add ${draft.length} sub-tasks`}

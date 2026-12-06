@@ -1,5 +1,7 @@
 'use client';
 
+import UpgradeInvite, { isPlanBlock, type PlanBlock } from '@/components/UpgradeInvite';
+
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -39,6 +41,7 @@ function NewProject() {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [busy, setBusy] = useState<'' | 'generating' | 'creating'>('');
   const [error, setError] = useState('');
+  const [upgrade, setUpgrade] = useState<PlanBlock | null>(null);   // the Society's plan doesn't include this AI feature
 
   useEffect(() => { if (!loading && !user) router.replace('/login?next=/dashboard/new-project'); }, [loading, user, router]);
   useEffect(() => {
@@ -93,12 +96,12 @@ function NewProject() {
   });
 
   async function generate() {
-    setError(''); setBusy('generating');
+    setError(''); setUpgrade(null); setBusy('generating');
     try {
       const r = await fetch('/api/manage/projects/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ societyId: sid, name, description, startDate, people: people.map(({ userId: _u, ...p }) => p) }) });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) { setError(d.error ?? 'That didn’t work'); return; }
+      if (!r.ok) { if (isPlanBlock(d)) setUpgrade(d); else setError(d.error ?? 'That didn’t work'); return; }
       setPlan(d.plan);
     } finally { setBusy(''); }
   }
@@ -231,6 +234,7 @@ function NewProject() {
                 </button>
                 {!canGenerate && <span className="text-xs text-slate-500">Needs a name, a start date, and everyone on the team chosen with their hours.</span>}
                 {error && <span className="text-sm text-rose-400">{error}</span>}
+                {upgrade && <div className="w-full"><UpgradeInvite block={upgrade} /></div>}
               </div>
             </div>
 
