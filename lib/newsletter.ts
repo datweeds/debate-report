@@ -6,15 +6,17 @@ import pool from './db';
 
 const POSTMARK_API = 'https://api.postmarkapp.com';
 const TOKEN    = process.env.POSTMARK_SERVER_TOKEN ?? '';
-const FROM     = process.env.POSTMARK_FROM_EMAIL ?? 'hello@new.vote';
+const FROM     = process.env.NEWSLETTER_FROM_EMAIL || process.env.POSTMARK_FROM_EMAIL || 'hello@new.vote';
+const FROM_NAME = process.env.NEWSLETTER_FROM_NAME || 'new.vote Newsletter';   // the sender name readers see
 const STREAM   = process.env.POSTMARK_BROADCAST_STREAM ?? 'broadcast';   // newsletters must not use the transactional stream
 export const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL ?? 'https://new.vote';
 
 export type Credit = { source: 'Pixabay'; user: string; url: string };
 export type Topic = { id: string; title: string; image_path: string | null; image_credit?: Credit | null; topic_date: string; body_html: string; issue_id: string | null; position: number };
-export type Issue = { id: string; title: string; subject: string | null; intro_html: string; status: 'draft' | 'sending' | 'sent'; sent_at: string | null; sent_count: number; failed_count: number; created_at: string };
+export type Issue = { id: string; title: string; subject: string | null; intro_html: string; cover_color?: string | null; status: 'draft' | 'sending' | 'sent'; sent_at: string | null; sent_count: number; failed_count: number; created_at: string };
 
 export { cleanHtml } from './cleanHtml';
+import { coverOf } from './newsletterCovers';
 import { cleanHtml } from './cleanHtml';
 
 export const textOf = (html: string) =>
@@ -39,8 +41,19 @@ export function greeting(name: string | null | undefined): string {
   return `Dear ${parts[0]},`;
 }
 
+// Links in topics: a dark blue (6.7:1 on white) set on each link, so mail apps don't substitute a pale one
+const darkLinks = (html: string) => html.replace(/<a(?![^>]*\bstyle=)/g, '<a style="color:#1d4ed8;text-decoration:underline;"');
+
 // An issue as an email: light, table-based and inline-styled so mail clients render it
-export function renderIssueEmail(issue: Pick<Issue, 'id' | 'title' | 'intro_html'>, topics: Topic[], unsubscribeUrl: string | null, name?: string | null): string {
+export function renderIssueEmail(issue: Pick<Issue, 'id' | 'title' | 'intro_html' | 'cover_color'>, topics: Topic[], unsubscribeUrl: string | null, name?: string | null): string {
+  const cover = coverOf(issue.cover_color);
+  // Links in the intro take the title page's link colour, so they stay readable on it
+  const introHtml = issue.intro_html.trim()
+    ? cleanHtml(issue.intro_html).replace(/<a(?![^>]*\bstyle=)/g, `<a style="color:${cover.link};text-decoration:underline;"`)
+    : '';
+  const contents = topics.length > 1 ? `
+        <p style="margin:24px 0 8px 0;font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:${cover.muted};">In this issue</p>
+        <ul style="margin:0;padding:0 0 0 20px;font-size:15px;line-height:1.75;color:${cover.fg};">${topics.map(t => `<li>${esc(t.title)}</li>`).join('')}</ul>` : '';
   const topicHtml = topics.map(t => {
     const img = absolute(t.image_path);
     const c = t.image_credit;
@@ -55,7 +68,7 @@ export function renderIssueEmail(issue: Pick<Issue, 'id' | 'title' | 'intro_html
       <tr><td style="padding:28px 32px 0 32px;">${figure}
         <p style="margin:0 0 4px 0;font-size:12px;color:#64748b;">${esc(fmtDate(t.topic_date))}</p>
         <h2 style="margin:0 0 12px 0;font-size:22px;line-height:1.3;color:#0f172a;">${esc(t.title)}</h2>
-        <div style="font-size:15px;line-height:1.65;color:#1e293b;">${cleanHtml(t.body_html)}</div>
+        <div style="font-size:15px;line-height:1.65;color:#1e293b;">${darkLinks(cleanHtml(t.body_html))}</div>
         <div style="clear:both;font-size:0;line-height:0;">&nbsp;</div>
       </td></tr>
       <tr><td style="padding:24px 32px 0 32px;"><hr style="border:none;border-top:1px solid #e2e8f0;margin:0;" /></td></tr>`;
@@ -69,20 +82,24 @@ export function renderIssueEmail(issue: Pick<Issue, 'id' | 'title' | 'intro_html
         <a href="${BASE_URL}" style="text-decoration:none;">
           <img src="${BASE_URL}/email/nv-mark.png" width="49" height="26" alt="" style="display:inline-block;vertical-align:middle;border:0;margin:0 10px 0 0;" /><span style="vertical-align:middle;font-size:24px;font-weight:800;letter-spacing:-0.3px;color:#f8fafc;">new<span style="color:#60a5fa;">.vote</span></span>
         </a>
-        <p style="margin:6px 0 0 0;font-size:13px;color:#94a3b8;">${esc(issue.title)}</p>
       </td></tr>
-      <tr><td style="padding:28px 32px 0 32px;font-size:15px;line-height:1.65;color:#1e293b;">
-        <p style="margin:0 0 12px 0;">${esc(greeting(name))}</p>${issue.intro_html.trim() ? cleanHtml(issue.intro_html) : ''}
+      <tr><td style="background:${cover.bg};padding:34px 32px 32px 32px;font-size:15px;line-height:1.65;color:${cover.fg};">
+        <p style="margin:0 0 6px 0;font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:${cover.muted};">Newsletter</p>
+        <h1 style="margin:0 0 20px 0;font-size:30px;line-height:1.2;font-weight:800;color:${cover.fg};">${esc(issue.title)}</h1>
+        <p style="margin:0 0 12px 0;color:${cover.fg};">${esc(greeting(name))}</p>
+        <div style="color:${cover.fg};">${introHtml}</div>${contents}
       </td></tr>
       ${topicHtml}
       <tr><td style="padding:24px 32px 8px 32px;font-size:12px;line-height:1.6;color:#64748b;">
-        <a href="${issueUrl(issue.id)}" style="color:#2563eb;">View this issue in your browser</a>
+        <a href="${issueUrl(issue.id)}" style="color:#1d4ed8;">View this issue in your browser</a>
       </td></tr>
       <tr><td style="background:#f8fafc;border-top:1px solid #e2e8f0;padding:20px 32px 26px 32px;font-size:12px;line-height:1.7;color:#64748b;">
         <p style="margin:0 0 8px 0;">
           You're receiving this because you subscribed to the new.vote newsletter (formerly the debate.report newsletter).
+        </p>
+        <p style="margin:0 0 14px 0;">
           ${unsubscribeUrl
-            ? `<a href="${esc(unsubscribeUrl)}" style="display:inline-block;margin-top:6px;padding:8px 16px;border-radius:8px;background:#e2e8f0;color:#1e293b;font-weight:600;text-decoration:none;">Unsubscribe or delete my details</a>`
+            ? `<a href="${esc(unsubscribeUrl)}" style="display:inline-block;padding:8px 16px;border-radius:8px;background:#e2e8f0;color:#1e293b;font-weight:600;text-decoration:none;">Unsubscribe or delete my details</a>`
             : `<span style="color:#94a3b8;">[Test copy: subscribers get an “Unsubscribe or delete my details” button here.]</span>`}
         </p>
         <p style="margin:0 0 8px 0;">
@@ -101,10 +118,11 @@ export function renderIssueEmail(issue: Pick<Issue, 'id' | 'title' | 'intro_html
 </body></html>`;
 }
 
-export function renderIssueText(issue: Pick<Issue, 'id' | 'title' | 'intro_html'>, topics: Topic[], unsubscribeUrl: string | null, name?: string | null): string {
+export function renderIssueText(issue: Pick<Issue, 'id' | 'title' | 'intro_html' | 'cover_color'>, topics: Topic[], unsubscribeUrl: string | null, name?: string | null): string {
   return [
     `new.vote · ${issue.title}`, '', greeting(name), '',
     issue.intro_html.trim() ? textOf(issue.intro_html) + '\n' : '',
+    topics.length > 1 ? `In this issue:\n${topics.map(t => `- ${t.title}`).join('\n')}\n` : '',
     ...topics.map(t => `${t.title}\n${fmtDate(t.topic_date)}\n\n${textOf(t.body_html)}\n${t.image_credit ? `(Picture: ${t.image_credit.user} on ${t.image_credit.source})\n` : ''}`),
     `View in your browser: ${issueUrl(issue.id)}`, '',
     `You're receiving this because you subscribed to the new.vote newsletter (formerly the debate.report newsletter).`,
@@ -124,7 +142,7 @@ export async function loadIssue(id: string): Promise<{ issue: Issue; topics: Top
   return { issue, topics };
 }
 
-type Message = { To: string; Subject: string; HtmlBody: string; TextBody: string; unsubscribeUrl: string | null };
+type Message = { To: string; Subject: string; HtmlBody: string; TextBody: string; unsubscribeUrl: string | null; oneClickUrl?: string | null };
 
 // Send in Postmark batches (up to 500 per call). Returns how many were accepted.
 export async function sendMessages(messages: Message[]): Promise<{ sent: number; failed: string[] }> {
@@ -138,9 +156,13 @@ export async function sendMessages(messages: Message[]): Promise<{ sent: number;
         method: 'POST',
         headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-Postmark-Server-Token': TOKEN },
         body: JSON.stringify(chunk.map(m => ({
-          From: `new.vote <${FROM}>`, To: m.To, Subject: m.Subject, HtmlBody: m.HtmlBody, TextBody: m.TextBody,
+          From: `"${FROM_NAME}" <${FROM}>`, To: m.To, Subject: m.Subject, HtmlBody: m.HtmlBody, TextBody: m.TextBody,
           MessageStream: STREAM, TrackOpens: false, TrackLinks: 'None',
-          Headers: m.unsubscribeUrl ? [{ Name: 'List-Unsubscribe', Value: `<${m.unsubscribeUrl}>` }] : [],
+          // The mail app's own Unsubscribe button: one click (RFC 8058) where we have a token, else our page.
+          // (While Postmark manages unsubscribes on the stream, it replaces these with its own.)
+          Headers: m.oneClickUrl
+            ? [{ Name: 'List-Unsubscribe', Value: `<${m.oneClickUrl}>` }, { Name: 'List-Unsubscribe-Post', Value: 'List-Unsubscribe=One-Click' }]
+            : m.unsubscribeUrl ? [{ Name: 'List-Unsubscribe', Value: `<${m.unsubscribeUrl}>` }] : [],
         }))),
       });
       if (!res.ok) { console.error('[newsletter] batch', res.status, await res.text()); failed.push(...chunk.map(m => m.To)); continue; }
@@ -158,6 +180,7 @@ export async function sendMessages(messages: Message[]): Promise<{ sent: number;
 }
 
 export const unsubscribeUrlFor = (token: string) => `${BASE_URL}/blog/unsubscribe?token=${encodeURIComponent(token)}`;
+export const oneClickUrlFor = (token: string) => `${BASE_URL}/api/blog/unsubscribe/one-click?token=${encodeURIComponent(token)}`;
 
 // Lines like "jane@example.org", "Jane Doe <jane@example.org>", "jane@example.org, Jane Doe"
 // or a CSV row with the email in any column.

@@ -19,7 +19,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   const contact = await societyContact(ctx.id);
   const [{ rows: [society] }, { rows: members }, { rows: requests }, { rows: invites }] = await Promise.all([
     pool.query(
-      `SELECT id, name, visibility, hero_text, hero_image, description, contact_email, subdomain, is_default, disabled_sections, allow_sealed, status, purge_after, is_demo, topics, invite_message, contact_email_verified_at,
+      `SELECT id, name, visibility, hero_text, hero_image, description, contact_email, subdomain, is_default, disabled_sections, allow_sealed, allow_calendar_feeds, status, purge_after, is_demo, topics, invite_message, contact_email_verified_at,
               (SELECT json_build_object('id', a.id, 'label', a.label, 'level', a.level) FROM areas a WHERE a.id = customers.area_id) AS area
        FROM customers WHERE id = $1`, [ctx.id]),
     pool.query(
@@ -40,7 +40,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   return NextResponse.json({ society, members, requests, invites, me: ctx.session.sub, owner: own?.owner ?? null, contact });
 }
 
-// PATCH { name?, visibility?, hero_text?, description?, allow_sealed? }
+// PATCH { name?, visibility?, hero_text?, description?, allow_sealed?, allow_calendar_feeds? }
 export async function PATCH(req: NextRequest, { params }: Params) {
   const ctx = await moderatedSociety(req, params);
   if (!ctx) return NextResponse.json({ error: 'Not found' }, { status: 404 });
@@ -88,6 +88,11 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   }
   // Members may create Sealed (end-to-end encrypted) items
   if (typeof body.allow_sealed === 'boolean') set('allow_sealed', body.allow_sealed);
+  // Members may make secret calendar links (iCal feeds) of the events. Turning it off ends every link.
+  if (typeof body.allow_calendar_feeds === 'boolean') {
+    set('allow_calendar_feeds', body.allow_calendar_feeds);
+    if (!body.allow_calendar_feeds) await pool.query('DELETE FROM calendar_feeds WHERE customer_id = $1', [ctx.id]);
+  }
   if (typeof body.slug === 'string') {
     const slug = body.slug.trim().toLowerCase();
     const problem = slugProblem(slug);

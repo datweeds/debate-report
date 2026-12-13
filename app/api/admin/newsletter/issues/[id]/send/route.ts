@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import pool from '@/lib/db';
 import { getSessionFromRequest } from '@/lib/auth';
-import { loadIssue, renderIssueEmail, renderIssueText, sendMessages, unsubscribeUrlFor } from '@/lib/newsletter';
+import { BASE_URL, loadIssue, oneClickUrlFor, renderIssueEmail, renderIssueText, sendMessages, unsubscribeUrlFor } from '@/lib/newsletter';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -22,7 +22,11 @@ export async function POST(req: NextRequest, { params }: Params) {
     // The test greets you as subscribers will be greeted: by name if you have one on file
     const { rows: [me] } = await pool.query('SELECT user_full_name FROM users WHERE id = $1', [session.sub]);
     const name = me?.user_full_name ?? null;
-    const r = await sendMessages([{ To: to, Subject: `[Test] ${subject}`, HtmlBody: renderIssueEmail(d.issue, d.topics, null, name), TextBody: renderIssueText(d.issue, d.topics, null, name), unsubscribeUrl: null }]);
+    // The test shows the real button: your own subscription's link if you're on the list, else the page itself
+    const { rows: [sub] } = await pool.query('SELECT unsubscribe_token FROM blog_subscribers WHERE lower(email) = lower($1)', [to]);
+    const unsub = sub ? unsubscribeUrlFor(sub.unsubscribe_token) : `${BASE_URL}/blog/unsubscribe?sample=1`;
+    const r = await sendMessages([{ To: to, Subject: `[Test] ${subject}`, HtmlBody: renderIssueEmail(d.issue, d.topics, unsub, name), TextBody: renderIssueText(d.issue, d.topics, unsub, name),
+      unsubscribeUrl: unsub, oneClickUrl: sub ? oneClickUrlFor(sub.unsubscribe_token) : null }]);
     return r.sent ? NextResponse.json({ ok: true, test: to }) : NextResponse.json({ error: 'The test email could not be sent' }, { status: 502 });
   }
 
@@ -34,7 +38,8 @@ export async function POST(req: NextRequest, { params }: Params) {
   const { rows: subs } = await pool.query(`SELECT email, name, unsubscribe_token FROM blog_subscribers WHERE active = true ORDER BY created_at`);
   const r = await sendMessages(subs.map(s => {
     const unsub = unsubscribeUrlFor(s.unsubscribe_token);
-    return { To: s.email, Subject: subject, HtmlBody: renderIssueEmail(d.issue, d.topics, unsub, s.name), TextBody: renderIssueText(d.issue, d.topics, unsub, s.name), unsubscribeUrl: unsub };
+    return { To: s.email, Subject: subject, HtmlBody: renderIssueEmail(d.issue, d.topics, unsub, s.name), TextBody: renderIssueText(d.issue, d.topics, unsub, s.name),
+      unsubscribeUrl: unsub, oneClickUrl: oneClickUrlFor(s.unsubscribe_token) };
   }));
   // Archived: the issue and its topics are now a read-only record
   await pool.query(

@@ -22,7 +22,7 @@ const NEVER = new Set([
   'society_keys', 'sealed_item_keys', 'user_sealed_keys', 'user_sealed_passkeys', 'passkeys', 'sso_tokens',
   'push_subscriptions', 'push_prefs', 'access_keys', 'access_key_debates', 'master_key_state', 'master_key_log',
   'sysadmin_access', 'society_section_seen', 'discussion_thread_seen', 'discussion_thread_subscriptions', 'users', 'billing_events', 'report_limits', 'site_settings', 'plan_grants', 'society_limit_alerts', 'society_storage_over',
-  'age_concerns', 'age_check_sessions', 'project_task_reminders',   // concerns name who raised them; sessions hold one-time keys
+  'age_concerns', 'age_check_sessions', 'project_task_reminders', 'calendar_feeds',   // concerns name who raised them; sessions hold one-time keys
 ]);
 // Members' personal tools: private to each member, so not in a Society export
 const PERSONAL = new Set(['task_categories', 'task_category_links']);
@@ -107,7 +107,7 @@ async function documentFile(cid: number, storedName: string): Promise<Buffer | s
   return fileIsSealed(data) ? openFile(cid, data) : data;
 }
 
-async function addDocuments(zip: ZipWriter, docs: Row[], skipped: string[]) {
+async function addDocuments(zip: ZipWriter, docs: Row[], skipped: string[], folder = 'documents') {
   for (const d of docs) {
     if (!d.stored_name || d.deleted_at) continue;
     const cid = d.customer_id as number;
@@ -115,7 +115,7 @@ async function addDocuments(zip: ZipWriter, docs: Row[], skipped: string[]) {
     const label = await openText(cid, (d.file_name ?? d.title ?? null) as string | null);
     const name = `${d.id}-${safeName(String(isEndToEnd(label) || !label ? 'file' : label))}`;
     if (typeof data === 'string') skipped.push(`${name}: ${data}`);
-    else await zip.add(`files/documents/${name}`, data);
+    else await zip.add(`files/${folder}/${name}`, data);
   }
 }
 
@@ -224,6 +224,7 @@ export async function exportSociety(societyId: number) {
         if (rows.length && t !== 'customers') await zip.add(`tables/${t}.json`, json(await cleanRows(rows, societyId)));
       }
       await addDocuments(zip, tables.get('documents') ?? [], skipped);
+      await addDocuments(zip, tables.get('document_versions') ?? [], skipped, 'document-versions');
       await addPublicFile(zip, soc.hero_image, 'societies');
       for (const s of tables.get('statements') ?? []) await addPublicFile(zip, s.image_path, 'debates');
       if (skipped.length) await zip.add('skipped.txt', skipped.join('\n') + '\n');
@@ -308,6 +309,7 @@ export async function exportUser(userId: string) {
         await zip.add(`tables/${t}.json`, json(await cleanRows(rows, null)));
       }
       await addDocuments(zip, tables.get('documents') ?? [], skipped);
+      await addDocuments(zip, tables.get('document_versions') ?? [], skipped, 'document-versions');
       for (const s of tables.get('statements') ?? []) await addPublicFile(zip, s.image_path, 'debates');
       if (skipped.length) await zip.add('skipped.txt', skipped.join('\n') + '\n');
     }).then(r => ({ ...r, filename: `new.vote-my-data-${safeName(me.user_handle)}-${stamp()}.zip` }));

@@ -1,5 +1,7 @@
 'use client';
 
+import { COVERS, DEFAULT_COVER } from '@/lib/newsletterCovers';
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cleanHtml } from '@/lib/cleanHtml';
 import StockImagePicker from '@/components/societies/StockImagePicker';
@@ -13,10 +15,14 @@ type Topic = {
 };
 type Credit = { source: 'Pixabay'; user: string; url: string };
 type Issue = {
-  id: string; title: string; subject: string | null; intro_html: string; status: 'draft' | 'sending' | 'sent';
+  id: string; title: string; subject: string | null; intro_html: string; cover_color?: string | null; status: 'draft' | 'sending' | 'sent';
   sent_at: string | null; sent_count: number; failed_count: number; created_at: string; topic_count: number;
 };
 type Data = { topics: Topic[]; issues: Issue[]; subscribers: { active: number; total: number }; myEmail: string | null };
+
+// What went wrong, in words: an expired sign-in says so, and how to keep what's on screen
+const EXPIRED = 'Your sign-in has expired. Sign in again in another tab, then come back and try again: what you’ve typed here is kept.';
+const why = (status: number, d: { error?: string }, fallback: string) => status === 401 ? EXPIRED : (d.error ?? fallback);
 
 // The address test copies go to: the last one used on this device, else your account's email
 const TEST_KEY = 'dr_newsletter_test_to';
@@ -55,7 +61,7 @@ function TopicForm({ topic, onDone }: { topic: Topic | null; onDone: (saved: boo
     const r = await fetch('/api/admin/newsletter/image', { method: 'POST', body: fd });
     const d = await r.json().catch(() => ({}));
     setBusy(false);
-    if (r.ok) { setImage(d.imagePath); setCredit(null); } else setErr(d.error ?? 'Upload failed');
+    if (r.ok) { setImage(d.imagePath); setCredit(null); } else setErr(why(r.status, d, 'Upload failed'));
   }
   // A picture from the library Society Admins use (Pixabay), credited under it
   async function pickStock(h: { id: number }): Promise<string | null> {
@@ -73,7 +79,7 @@ function TopicForm({ topic, onDone }: { topic: Topic | null; onDone: (saved: boo
     });
     const d = await r.json().catch(() => ({}));
     setBusy(false);
-    if (r.ok) onDone(true); else setErr(d.error ?? 'Could not save');
+    if (r.ok) onDone(true); else setErr(why(r.status, d, 'Could not save'));
   }
 
   return (
@@ -136,6 +142,7 @@ function IssueForm({ issue, topics, onDone }: { issue: Issue | null; topics: Top
   const [title, setTitle] = useState(issue?.title ?? '');
   const [subject, setSubject] = useState(issue?.subject ?? '');
   const [intro, setIntro] = useState(issue?.intro_html ?? '');
+  const [cover, setCover] = useState(issue?.cover_color ?? DEFAULT_COVER);
   const [chosen, setChosen] = useState<string[]>(
     issue ? topics.filter(t => t.issue_id === issue.id).sort((a, b) => a.position - b.position).map(t => t.id) : []);
   const [busy, setBusy] = useState(false);
@@ -151,11 +158,11 @@ function IssueForm({ issue, topics, onDone }: { issue: Issue | null; topics: Top
     setBusy(true); setErr('');
     const r = await fetch(issue ? `/api/admin/newsletter/issues/${issue.id}` : '/api/admin/newsletter/issues', {
       method: issue ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, subject, intro_html: intro, topicIds: chosen }),
+      body: JSON.stringify({ title, subject, intro_html: intro, cover_color: cover, topicIds: chosen }),
     });
     const d = await r.json().catch(() => ({}));
     setBusy(false);
-    if (!r.ok) { setErr(d.error ?? 'Could not save'); return; }
+    if (!r.ok) { setErr(why(r.status, d, 'Could not save')); return; }
     if (d.skipped) window.alert(`${d.skipped} topic(s) were already in another issue and were left out.`);
     onDone(true);
   }
@@ -165,7 +172,17 @@ function IssueForm({ issue, topics, onDone }: { issue: Issue | null; topics: Top
       <h2 className="text-sm font-semibold text-slate-200">{issue ? 'Edit issue' : 'New issue'}</h2>
       <input value={title} onChange={e => setTitle(e.target.value)} maxLength={200} placeholder='Issue name, e.g. "Issue 1 · December 2026"' className={input} />
       <input value={subject} onChange={e => setSubject(e.target.value)} maxLength={250} placeholder="Email subject (optional: defaults to new.vote · issue name)" className={input} />
-      <textarea value={intro} onChange={e => setIntro(e.target.value)} rows={3} placeholder="Introduction (optional, HTML)" className={`${input} font-mono text-xs`} />
+      <textarea value={intro} onChange={e => setIntro(e.target.value)} rows={3} placeholder="Introduction for the title page (optional, HTML)" className={`${input} font-mono text-xs`} />
+      <div>
+        <p className="mb-1.5 text-xs text-slate-400">Title page colour: the band at the top with the issue name, greeting, intro and “In this issue”</p>
+        <div role="radiogroup" aria-label="Title page colour" className="flex flex-wrap gap-2">
+          {COVERS.map(c => (
+            <button key={c.key} type="button" role="radio" aria-checked={cover === c.key} onClick={() => setCover(c.key)}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold ring-offset-2 ring-offset-slate-900 ${cover === c.key ? 'ring-2 ring-blue-400' : ''}`}
+              style={{ background: c.bg, color: c.fg }}>{c.label}</button>
+          ))}
+        </div>
+      </div>
       <div>
         <p className="mb-1.5 text-xs text-slate-400">Topics in this issue ({chosen.length}), in order</p>
         {chosen.length > 0 && (
@@ -216,10 +233,15 @@ function IssueCard({ issue, subscribers, myEmail, onEdit, onChanged }: { issue: 
   const [busy, setBusy] = useState(false);
   const sent = issue.status !== 'draft';
 
+  const [previewing, setPreviewing] = useState(false);
   async function preview() {
     if (html) { setHtml(null); return; }
-    const r = await fetch(`/api/admin/newsletter/issues/${issue.id}`);
-    if (r.ok) setHtml((await r.json()).html);
+    setPreviewing(true); setMsg('');
+    const r = await fetch(`/api/admin/newsletter/issues/${issue.id}`, { cache: 'no-store' }).catch(() => null);
+    setPreviewing(false);
+    if (!r) { setMsg('The preview couldn’t be loaded: check your connection and try again.'); return; }
+    const d = await r.json().catch(() => ({}));
+    if (r.ok && d.html) setHtml(d.html); else setMsg(why(r.status, d, 'The preview couldn’t be loaded.'));
   }
   async function send(body: object, confirmText?: string) {
     if (confirmText && !window.confirm(confirmText)) return;
@@ -227,7 +249,7 @@ function IssueCard({ issue, subscribers, myEmail, onEdit, onChanged }: { issue: 
     const r = await fetch(`/api/admin/newsletter/issues/${issue.id}/send`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const d = await r.json().catch(() => ({}));
     setBusy(false);
-    if (!r.ok) { setMsg(d.error ?? 'Could not send'); return; }
+    if (!r.ok) { setMsg(why(r.status, d, 'Could not send')); return; }
     if (d.test) {
       try { localStorage.setItem(TEST_KEY, d.test); } catch {}
       setMsg(`Test sent to ${d.test}. Check your inbox (and spam folder) before sending to everyone.`);
@@ -255,7 +277,7 @@ function IssueCard({ issue, subscribers, myEmail, onEdit, onChanged }: { issue: 
         </span>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <button onClick={preview} className={ghost}>{html ? 'Hide preview' : 'Preview email'}</button>
+        <button onClick={preview} disabled={previewing} className={ghost}>{previewing ? 'Loading preview…' : html ? 'Hide preview' : 'Preview email'}</button>
         {sent ? (
           <a href={`/newsletter/${issue.id}`} target="_blank" rel="noopener noreferrer" className={ghost}>View on the web ↗</a>
         ) : (
@@ -281,7 +303,7 @@ function IssueCard({ issue, subscribers, myEmail, onEdit, onChanged }: { issue: 
           </button>
         </div>
       )}
-      {msg && <p role="status" className="text-xs text-emerald-300">{msg}</p>}
+      {msg && <p role="status" className={`text-xs ${/^(Test sent|Sent to)/.test(msg) ? 'text-emerald-300' : 'text-amber-300'}`}>{msg}</p>}
     </div>
   );
 }

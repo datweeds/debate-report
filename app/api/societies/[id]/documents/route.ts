@@ -89,8 +89,12 @@ export async function GET(req: NextRequest, { params }: Params) {
        WHERE f.customer_id = $1 AND f.parent_id IS NOT DISTINCT FROM $2`, [a.societyId, folderId]),
     pool.query(
       `SELECT d.id, d.kind, d.title, d.description, d.url, d.file_name, d.mime_type, d.size_bytes, d.protection, d.is_public,
-              d.created_at, d.open_count, d.download_count, d.uploaded_by, u.user_handle AS uploader
-       FROM documents d LEFT JOIN users u ON u.id = d.uploaded_by
+              d.created_at, d.open_count, d.download_count, d.uploaded_by, u.user_handle AS uploader,
+              d.version, d.updated_at, ub.user_handle AS updated_by_handle,
+              d.checked_out_by, co.user_handle AS checked_out_handle, d.checked_out_at, ci.user_handle AS checked_in_handle, d.checked_in_at,
+              (SELECT count(*)::int FROM document_versions v WHERE v.document_id = d.id) AS version_count
+       FROM documents d LEFT JOIN users u ON u.id = d.uploaded_by LEFT JOIN users ub ON ub.id = d.updated_by
+       LEFT JOIN users co ON co.id = d.checked_out_by LEFT JOIN users ci ON ci.id = d.checked_in_by
        WHERE d.customer_id = $1 AND d.folder_id IS NOT DISTINCT FROM $2 AND d.deleted_at IS NULL
        ORDER BY d.created_at DESC`, [a.societyId, folderId]),
   ]);
@@ -121,6 +125,7 @@ export async function GET(req: NextRequest, { params }: Params) {
     canSeal: a.canModerate && a.isMember && await allowsSealed(a.societyId),
     me: a.session?.sub ?? null,
     canPost: a.canPost, canModerate: a.canModerate, canTakeDown: a.canTakeDown,
+    canCollaborate: a.isMember && !here,   // check out, check in, restore: members, not in sealed folders
     canMarkPublic: a.canModerate && a.societyPublic,
     maxBytes: limit, maxLabel: formatBytes(limit),
   });

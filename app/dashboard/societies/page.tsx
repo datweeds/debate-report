@@ -32,7 +32,7 @@ type SocietyRow = {
 
 type Detail = {
   contact?: { email: string | null; verified: boolean; source: 'society' | 'owner' | 'none' };
-  society: { id: number; name: string; visibility: Visibility; hero_text: string | null; hero_image: string | null; description: string | null; contact_email: string | null; is_default: boolean; disabled_sections: string[]; subdomain: string | null; allow_sealed: boolean; status: string | null; purge_after?: string | null; is_demo: boolean; topics: string[]; invite_message: string | null; contact_email_verified_at: string | null; area: { id: string; label: string; level: string } | null };
+  society: { id: number; name: string; visibility: Visibility; hero_text: string | null; hero_image: string | null; description: string | null; contact_email: string | null; is_default: boolean; disabled_sections: string[]; subdomain: string | null; allow_sealed: boolean; allow_calendar_feeds?: boolean; status: string | null; purge_after?: string | null; is_demo: boolean; topics: string[]; invite_message: string | null; contact_email_verified_at: string | null; area: { id: string; label: string; level: string } | null };
   members: { user_id: string; joined_at: string; joined_via?: string | null; invite_label?: string | null; user_handle: string | null; user_full_name: string | null; is_moderator: boolean; admin_offered?: boolean; under18?: boolean | null; confirmed_adult?: boolean | null }[];
   requests: { id: string; user_id: string; message: string | null; created_at: string; user_handle: string | null; user_full_name: string | null; under18?: boolean | null }[];
   invites: { id: string; label: string | null; created_at: string; expires_at: string | null; revoked_at: string | null; use_count: number; last_used_at: string | null }[];
@@ -515,7 +515,7 @@ function SocietyEditor({ id, onChanged }: { id: number; onChanged: () => void })
 
       <SocietyAiCard societyId={s.id} />
 
-      <AccessLogCard key={`privacy-${s.id}`} societyId={s.id} visibility={s.visibility} allowSealed={!!s.allow_sealed} />
+      <AccessLogCard key={`privacy-${s.id}`} societyId={s.id} visibility={s.visibility} allowSealed={!!s.allow_sealed} allowCalendarFeeds={!!s.allow_calendar_feeds} />
 
       {(s.visibility === 'apply' || data.requests.length > 0) && (
         <Card title={`Requests to join (${data.requests.length})`}>

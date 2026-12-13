@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import DocViewer from './DocViewer';
 import ShareDialog from './ShareDialog';
+import VersionsDialog from './VersionsDialog';
 import NoteEditor from './NoteEditor';
 import NoteViewer from './NoteViewer';
 import RefPopup from '@/components/refs/RefPopup';
@@ -21,12 +22,16 @@ type Item = {
   file_name: string | null; mime_type: string | null; size_bytes: number | null; created_at: string;
   open_count: number; download_count: number; uploaded_by: string | null; uploader: string | null;
   protection: 'server' | 'sealed'; seal_root: string | null; is_public?: boolean;
+  // Collaboration: version, last update, and check-out status
+  version?: number; version_count?: number; updated_at?: string | null; updated_by_handle?: string | null;
+  checked_out_by?: string | null; checked_out_handle?: string | null; checked_out_at?: string | null;
+  checked_in_handle?: string | null; checked_in_at?: string | null;
 };
 type Data = {
   folderId: string | null; path: { id: string; name: string; seal_root: string | null }[]; folders: Folder[]; items: Item[];
   me: string | null; canPost: boolean; canModerate: boolean; canTakeDown: boolean; maxBytes: number; maxLabel: string;
   sealed: { id: string; epoch: number; pending: number } | null; canSeal: boolean;
-  canMarkPublic?: boolean; publicOnly?: boolean;
+  canMarkPublic?: boolean; publicOnly?: boolean; canCollaborate?: boolean;
 };
 const SEALED_FOLDER = 'Sealed folder: its documents (the files themselves, their titles, descriptions and links) and its folder names are end-to-end encrypted, so only members can read them, not new.vote. File types and sizes stay visible. Sealed documents can’t be moved or copied elsewhere, and there is no AI, abuse scanning or Sys Admin emergency access.';
 const aadOf = (rootId: string) => itemAad('folder', rootId);
@@ -41,6 +46,7 @@ function bytes(n: number | null) {
   return `${(n / 1024 / 1024).toFixed(1).replace(/\.0$/, '')} MB`;
 }
 const day = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const dayTime = (d: string) => new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 function TypeIcon({ item }: { item: Item }) {
   const label = item.kind === 'link' ? 'LINK' : item.kind === 'note' ? 'NOTE'
@@ -87,6 +93,8 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
   const [converting, setConverting] = useState<string | null>(null);
   const [viewUrl, setViewUrl] = useState<string | null>(null);
   const [sharing, setSharing] = useState<Item | null>(null);
+  // Details and versions of one document (opened ready to check in, from the row's button)
+  const [versionsOf, setVersionsOf] = useState<{ id: string; checkIn?: boolean } | null>(null);
   // Notes: one being read, and one being written or edited
   type NoteOpen = { id: string; title: string; body: string; byline: string; sealed: boolean; canEdit: boolean };
   const [noteView, setNoteView] = useState<NoteOpen | null>(null);
@@ -160,7 +168,7 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
 
   // Seal (or unseal) an existing folder: names first, then each document, converted here
   async function sealFolder(f: Folder) {
-    if (!confirm(`Seal the folder “${f.name}” and everything in it?\n\n${SEALED_FOLDER}\n\nEach document is downloaded, encrypted in this browser and uploaded again, which can take a while for large files.`)) return;
+    if (!confirm(`Seal the folder “${f.name}” and everything in it?\n\n${SEALED_FOLDER}\n\nEach document is downloaded, encrypted in this browser and uploaded again, which can take a while for large files. Older versions of its documents are deleted, and any check-outs are cancelled.`)) return;
     if (access.status !== 'ready') { setDialog(access.status === 'locked' ? 'unlock' : 'setup'); return; }
     setError(''); setConverting('Sealing folder names…');
     try {
@@ -400,11 +408,12 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
     setError('');
     try {
       const n = await fetchNote(id);
-      const who = data?.items.find(i => i.id === id)?.uploader;
+      const listed = data?.items.find(i => i.id === id);
+      const who = listed?.uploader;
       setNoteView({
         id, title: n.title, body: n.body, sealed: n.protection === 'sealed',
         byline: [who ? `@${who}` : '', day(n.updated_at ?? n.created_at) + (n.updated_at ? ' (edited)' : '')].filter(Boolean).join(' · '),
-        canEdit: !!data && (n.uploaded_by === data.me || data.canModerate) && (n.protection !== 'sealed' || !!rootKeys.get(n.seal_root)?.keys.size),
+        canEdit: !!data && !!listed && canEdit(listed) && (n.protection !== 'sealed' || !!rootKeys.get(n.seal_root)?.keys.size),
       });
     } catch (e) { setError((e as Error).message); }
   }
@@ -470,7 +479,15 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
   if (!data || keysPending) return error ? <p className="text-sm text-rose-400">{error}</p> : <div className="h-40 rounded-2xl bg-slate-800/40 animate-pulse" />;
 
   const openHref = (i: Item) => i.kind === 'link' ? `${base}/documents/${i.id}/open` : i.kind === 'note' ? `/society/${societyId}/documents?note=${i.id}` : `${base}/documents/${i.id}/file`;
-  const canEdit = (i: Item) => i.uploaded_by === data.me || data.canModerate;
+  const heldByOther = (i: Item) => !!i.checked_out_by && i.checked_out_by !== data.me;
+  const canEdit = (i: Item) => !heldByOther(i) && (i.uploaded_by === data.me || data.canModerate || (!!i.checked_out_by && i.checked_out_by === data.me));
+  const versioned = (i: Item) => (i.kind === 'file' || i.kind === 'note') && i.protection !== 'sealed';
+  async function checkOut(i: Item) {
+    setError('');
+    const r = await fetch(`${base}/documents/${i.id}/checkout`, { method: 'POST' });
+    if (!r.ok) setError((await r.json().catch(() => ({}))).error ?? 'Couldn’t check it out');
+    void load();
+  }
   const canDelete = (i: Item) => i.uploaded_by === data.me || data.canTakeDown;
   // Links for people outside the Society: moderators, files only (sealed ones need this browser to hold the key)
   const shareOutside = (i: Item) => data.canModerate && i.kind === 'file' && (i.protection !== 'sealed' || !!(i.seal_root && rootKeys.get(i.seal_root)?.keys.size));
@@ -710,6 +727,16 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
                           {i.uploader ? ` · @${i.uploader}` : ''}
                           {i.description ? ` · ${i.description}` : ''}
                         </p>
+                        {versioned(i) && (i.checked_out_handle || i.checked_in_handle || i.updated_at || (i.version ?? 1) > 1) && (
+                          <p className="truncate text-[11px] text-slate-500">
+                            {i.checked_out_handle
+                              ? <span className="text-amber-300">🔒 Checked out by {i.checked_out_by === data.me ? 'you' : `@${i.checked_out_handle}`} · {dayTime(i.checked_out_at!)}</span>
+                              : i.checked_in_handle
+                                ? <span className="text-emerald-300/90">Checked in by @{i.checked_in_handle} · {dayTime(i.checked_in_at!)}</span>
+                                : i.updated_at ? <span>Updated {dayTime(i.updated_at)}{i.updated_by_handle ? ` by @${i.updated_by_handle}` : ''}</span> : null}
+                            {(i.version ?? 1) > 1 && <span> · version {i.version}</span>}
+                          </p>
+                        )}
                       </div>
                     </div>
                     {/* On phones these show as a compact line under the name */}
@@ -720,7 +747,18 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
                     <p className="sm:hidden mt-1 pl-12 text-[11px] text-slate-500">
                       {i.kind === 'file' ? `${bytes(i.size_bytes)} · ` : ''}{day(i.created_at)} · {i.open_count} opens{i.kind === 'file' ? ` · ${i.download_count} downloads` : ''}
                     </p>
-                    <span className="mt-1 flex justify-end gap-3 pl-12 text-xs sm:mt-0 sm:pl-0">
+                    <span className="mt-1 flex flex-wrap justify-end gap-x-3 gap-y-1 pl-12 text-xs sm:mt-0 sm:pl-0">
+                      {data.canCollaborate && versioned(i) && !i.checked_out_by && (
+                        <button onClick={() => void checkOut(i)} className="text-amber-300 hover:text-amber-200" title="Register yourself as working on it: nobody else can change it until you check it in">Check out</button>
+                      )}
+                      {data.canCollaborate && versioned(i) && i.checked_out_by === data.me && (
+                        <button onClick={() => setVersionsOf({ id: i.id, checkIn: true })} className="font-semibold text-emerald-300 hover:text-emerald-200">Check in</button>
+                      )}
+                      {!data.publicOnly && versioned(i) && (
+                        <button onClick={() => setVersionsOf({ id: i.id })} className="text-slate-300 hover:text-slate-100" title="Details, status and earlier versions">
+                          Versions{i.version_count ? ` (${i.version_count})` : ''}
+                        </button>
+                      )}
                       {i.kind === 'file' && i.protection === 'sealed' && (
                         <button onClick={() => downloadSealed(i)} className="text-blue-400 hover:text-blue-300">Download</button>
                       )}
@@ -750,6 +788,11 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
         </div>
       )}
 
+      {versionsOf && (
+        <VersionsDialog base={base} docId={versionsOf.id} canModerate={data.canModerate} startCheckIn={versionsOf.checkIn}
+          onEditNote={() => { const id = versionsOf.id; setVersionsOf(null); void editNote(id); }}
+          onClose={() => setVersionsOf(null)} onChanged={() => void load()} />
+      )}
       {sharing && <ShareDialog base={base} society={societyId} outside={shareOutside(sharing)} doc={sharing} plainBytes={() => plainBytes(sharing)} onClose={() => setSharing(null)} />}
 
       {!data.canPost && !data.publicOnly && (

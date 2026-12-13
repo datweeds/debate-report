@@ -6,7 +6,7 @@ type Entry = { id: string; sysadmin: string | null; reason: string; created_at: 
 const fmt = (d: string) => new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 // Manage Society: privacy, and every Sys Admin emergency access to this Society
-export default function AccessLogCard({ societyId, visibility, allowSealed }: { societyId: number; visibility: string; allowSealed: boolean }) {
+export default function AccessLogCard({ societyId, visibility, allowSealed, allowCalendarFeeds = false }: { societyId: number; visibility: string; allowSealed: boolean; allowCalendarFeeds?: boolean }) {
   const [log, setLog] = useState<Entry[] | null>(null);
   useEffect(() => {
     fetch(`/api/manage/societies/${societyId}/access-log`).then(r => r.ok ? r.json() : { log: [] }).then(d => setLog(d.log));
@@ -14,6 +14,15 @@ export default function AccessLogCard({ societyId, visibility, allowSealed }: { 
   const priv = visibility !== 'public';
   const [sealed, setSealed] = useState(allowSealed);
   const [saving, setSaving] = useState(false);
+  const [feeds, setFeeds] = useState(allowCalendarFeeds);
+  async function toggleFeeds(on: boolean) {
+    if (on && !confirm('Allow members to make calendar links? Each member who makes one gets a private web address that their calendar app (Proton, Apple, Google, Outlook) reads without signing in. Anyone who gets hold of a link can read every event in this Society’s calendar: titles, places, details and meeting links. Members must agree to keep their link private, and can replace it at any time.')) return;
+    if (!on && !confirm('Turn off calendar links? Every member’s link stops working straight away, and turning this back on won’t bring the old links back.')) return;
+    setSaving(true);
+    const r = await fetch(`/api/manage/societies/${societyId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ allow_calendar_feeds: on }) });
+    setSaving(false);
+    if (r.ok) setFeeds(on);
+  }
   async function toggleSealed(on: boolean) {
     if (on && !confirm('Allow members to create Sealed discussions? Only members can read them, end-to-end encrypted: not new.vote, and not you as an admin unless you are a member with secure access set up. AI, abuse scanning and Sys Admin emergency access don’t work inside them, and lost keys can’t be recovered by us.')) return;
     setSaving(true);
@@ -37,6 +46,18 @@ export default function AccessLogCard({ societyId, visibility, allowSealed }: { 
             Members can choose to seal a discussion: end-to-end encrypted in members’ browsers, so only members can read it, not new.vote.
             Inside a sealed discussion there is no AI, abuse scanning or Sys Admin emergency access, and each member keeps a recovery phrase.
             Turning this off later doesn’t unseal existing discussions.
+          </span>
+        </span>
+      </label>
+      <label className="mt-3 flex items-start gap-3 rounded-xl border border-slate-800 p-3">
+        <input type="checkbox" checked={feeds} disabled={saving} onChange={e => toggleFeeds(e.target.checked)} className="mt-0.5 accent-amber-500" />
+        <span className="text-xs text-slate-300">
+          <span className="font-semibold text-slate-100">📅 Allow calendar links</span>
+          <span className="mt-1 block text-slate-400">
+            Members can make a private link that puts the Society’s events into their own calendar app (Proton, Apple, Google, Outlook) and keeps them up to date.
+            The app reads the link without signing in, so anyone who has a member’s link can read the events, including their places, details and meeting links.
+            Members agree to keep their link private before they get one. Links stop working when someone leaves, and turning this off ends them all.
+            Sealed calendars can’t be shared this way.
           </span>
         </span>
       </label>

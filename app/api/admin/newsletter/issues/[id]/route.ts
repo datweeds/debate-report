@@ -1,3 +1,4 @@
+import { isCoverKey } from '@/lib/newsletterCovers';
 import { NextRequest, NextResponse } from 'next/server';
 import pool from '@/lib/db';
 import { getSessionFromRequest } from '@/lib/auth';
@@ -27,7 +28,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   const title = typeof b.title === 'string' && b.title.trim() ? b.title.trim().slice(0, 200) : d.issue.title;
   const subject = typeof b.subject === 'string' ? (b.subject.trim().slice(0, 250) || null) : d.issue.subject;
   const intro = typeof b.intro_html === 'string' ? b.intro_html.slice(0, 50_000) : d.issue.intro_html;
-  await pool.query(`UPDATE newsletter_issues SET title = $2, subject = $3, intro_html = $4, updated_at = now() WHERE id = $1`, [d.issue.id, title, subject, intro]);
+  const cover = isCoverKey(b.cover_color) ? b.cover_color : (d.issue.cover_color ?? null);
+  await pool.query(`UPDATE newsletter_issues SET title = $2, subject = $3, intro_html = $4, cover_color = $5, updated_at = now() WHERE id = $1`, [d.issue.id, title, subject, intro, cover]);
   const r = Array.isArray(b.topicIds) ? await setIssueTopics(d.issue.id, b.topicIds) : { skipped: 0 };
   return NextResponse.json({ ok: true, ...r });
 }

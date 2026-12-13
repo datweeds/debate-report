@@ -5,6 +5,7 @@ import { sealText } from '@/lib/societyCrypto';
 import { societyContentAccess } from '@/lib/societies';
 import { NOTE_MAX_CHARS, NOTE_SEALED_MAX, isBrowserSealed, isHttpUrl, removeFile, saveFile, saveSealedBytes } from '@/lib/documents';
 import { lockSafe } from '@/lib/lockSafe';
+import { removeVersions } from '@/lib/documentVersions';
 import { sealedFor } from '@/lib/sealed/server';
 import { sealRootOf } from '@/lib/sealed/folders';
 
@@ -41,6 +42,11 @@ async function handlePOST(req: NextRequest, { params }: Params) {
   const title = get('title'), description = get('description');
   if (!ok(title, true) || !ok(description, false)) return NextResponse.json({ error: 'That wasn’t understood' }, { status: 400 });
   const plain = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+  if (sealing) {
+    // Older versions stay encrypted only with the Society's key, so they can't stay in a sealed folder
+    await removeVersions(a.societyId, docId);
+    await pool.query('UPDATE documents SET checked_out_by = NULL, checked_out_at = NULL, version_note = NULL WHERE id = $1', [docId]);
+  }
 
   if (d.kind === 'note') {
     const nb = get('body');

@@ -67,12 +67,21 @@ const SECTIONS: GuideSection[] = [
 
   { id: 'together', title: 'Working together', short: 'Organise', body: <>
     <List items={[
-      <Item name="Documents:">open and download shared files and links; upload your own (up to 10 MB each).</Item>,
-      <Item name="Events:">see what’s coming up and add any event to your own calendar.</Item>,
+      <Item name="Documents:">open and download shared files and links; upload your own (up to 10 MB each). To work on a file or note together, <strong>Check out</strong> it: it’s registered as yours and nobody else can change it until you <strong>Check in</strong> the new version. The version it replaces goes to the archive, named with the date and time; <strong>Versions</strong> lists every earlier version to view, download or restore. (Not in sealed folders.)</Item>,
+      <Item name="Events:">see what’s coming up, filter by tag or by your response (attending, not attending, not responded), and add any event to your own calendar.</Item>,
       <Item name="Projects:">see the plan, update the tasks you’re allocated, file status reports, and log risks and issues.</Item>,
       <Item name="Principles:">read the rules your Society runs by, ask for a principle to be reviewed, discuss it, or debate it.</Item>,
       <Item name="News:">read the Society’s magazine of stories on its topics.</Item>,
     ]} />
+    <Sub title="Events in your own calendar app">
+      <P>If your Society’s admins allow calendar links, you can have all its events appear in Proton, Apple, Google or Outlook calendars, kept up to date.</P>
+      <Steps items={[
+        <>In the Society’s Events tab, choose <strong className="text-slate-100">Subscribe</strong>.</>,
+        <>Read why the link must stay private, tick to agree, and choose <strong className="text-slate-100">Make my link</strong>. Copy it straight away: it’s shown only once.</>,
+        <>In your calendar app, add it as a subscription: in Proton Calendar, next to “Other calendars” choose + → Add calendar from URL; in Apple Calendar, New Calendar Subscription; in Google Calendar, Other calendars → + → From URL; in Outlook, Add calendar → Subscribe from web.</>,
+      ]} />
+      <Note>Anyone who has your link can read every event, including places and meeting links, without signing in. Keep it to your own calendar app. If it might have been shared, choose Subscribe → Make a new link, and the old one stops working. Apps check for changes every few hours, and the link stops working if you leave the Society.</Note>
+    </Sub>
   </> },
 
   { id: 'privacy', title: 'Your privacy', short: 'Privacy', body: <>

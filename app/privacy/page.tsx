@@ -34,7 +34,7 @@ export default async function PrivacyPage() {
             <span className="text-slate-300">Privacy Policy</span>
           </div>
           <h1 className="text-4xl font-bold text-slate-100">Privacy Policy</h1>
-          <p className="mt-2 text-slate-500 text-sm">Last updated: 6 December 2026</p>
+          <p className="mt-2 text-slate-500 text-sm">Last updated: 13 December 2026</p>
         </div>
 
         <div className="space-y-6">
@@ -67,6 +67,15 @@ export default async function PrivacyPage() {
               Poll ballots are stored encrypted in every Society, public or private. Everything else, including public
               Societies&apos; content, public debates, and For and Against votes on debates and statements, is encrypted
               while travelling to and from us (HTTPS) but stored without encryption.
+            </p>
+            <p>
+              <span className="text-slate-200 font-medium">Calendar links.</span>{' '}
+              If a Society&apos;s admins allow it, a member can make a private calendar link, so their own calendar app (such as
+              Proton, Apple, Google or Outlook) shows the Society&apos;s events. The app fetches the events from us without signing
+              in, so we decrypt them to send them, and the app&apos;s provider then holds a copy under its own privacy terms. We
+              store only a scrambled form of the link, when it was made and when it was last used. A link stops working when the
+              member replaces or turns it off, leaves the Society, or the Society&apos;s admins turn calendar links off. Sealed
+              calendars can&apos;t be shared this way.
             </p>
             <p>
               <span className="text-slate-200 font-medium">Private Societies are closed to our administrators.</span>{' '}
@@ -243,6 +252,11 @@ export default async function PrivacyPage() {
                 reinstate it. It is then erased with everything in it, and its encrypted content can no longer be read, because its key
                 is deleted with it. If you delete your account while you are the only Society Admin of a Society, you can delete that
                 Society at the same time, in the same way.</li>
+              <li><span className="text-slate-200 font-medium">Earlier versions of documents</span> (kept when a member
+                checks in a new version): until the document is deleted, its folder is sealed, it moves to another Society, or
+                a Society Admin deletes that version. They are encrypted like the document itself.</li>
+              <li><span className="text-slate-200 font-medium">Calendar links:</span> until the member replaces or turns
+                off the link, leaves the Society or deletes their account, or the Society&apos;s admins turn calendar links off.</li>
               <li><span className="text-slate-200 font-medium">Web server and application logs:</span> 14 days.</li>
               <li><span className="text-slate-200 font-medium">Records of AI requests</span> (no content): kept for
                 accounting while the Society exists.</li>

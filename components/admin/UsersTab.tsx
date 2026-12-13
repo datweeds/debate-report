@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { joinedViaLabel } from '@/lib/joinedVia';
+import SignupAlertsCard from './SignupAlertsCard';
 
 // System Admin → Users: everyone on new.vote by public username, when they signed up, and the
 // Societies they belong to, with when and how they joined each.
@@ -34,6 +35,7 @@ export default function UsersTab() {
 
   return (
     <div className="space-y-4">
+      <SignupAlertsCard />
       <div className="flex flex-wrap items-center gap-3">
         <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search by username…" aria-label="Search users by username"
           className="w-64 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder-slate-600 focus:border-blue-500 focus:outline-none" />

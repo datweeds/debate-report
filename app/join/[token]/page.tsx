@@ -45,10 +45,13 @@ export default async function JoinPage({ params }: { params: Promise<{ token: st
         ) : session ? (
           <AcceptInviteButton token={token} />
         ) : (
-          <div className="space-y-3">
-            <Link href={`/login?next=${next}`} className="inline-block rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-500">Log in to join</Link>
-            <p className="text-xs text-slate-500">
-              New to new.vote? <Link href="/pricing" className="text-blue-400 hover:underline">Create an account</Link>, then open this link again.
+          <div className="space-y-4">
+            <div>
+              <Link href={`/register?next=${next}`} className="inline-block rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-500">New to new.vote? Create your account</Link>
+              <p className="mt-2 text-xs text-slate-400">It takes a minute, with a passkey (your fingerprint, face or device PIN) instead of a password. You’ll come straight back here to join.</p>
+            </div>
+            <p className="text-sm text-slate-400">
+              Already have an account? <Link href={`/login?next=${next}`} className="font-semibold text-blue-400 hover:underline">Log in to join</Link>
             </p>
           </div>
         )}

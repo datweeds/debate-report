@@ -4,14 +4,19 @@ import { getAllPosts, formatDate } from '@/lib/blog';
 import BlogSubscribeForm from '@/components/BlogSubscribeForm';
 import pool from '@/lib/db';
 import { fmtDate } from '@/lib/newsletter';
+import { coverOf } from '@/lib/newsletterCovers';
 
 export const dynamic = 'force-dynamic';
 
-// Sent newsletter issues, newest first, with their topic titles
-async function sentIssues(): Promise<{ id: string; title: string; sent_at: string; topics: string[] }[]> {
+type SentIssue = { id: string; title: string; sent_at: string; topics: string[]; cover_color: string | null; image: string | null };
+
+// Sent newsletter issues, newest first, with their topic titles and title image (the first topic's picture)
+async function sentIssues(): Promise<SentIssue[]> {
   try {
     const { rows } = await pool.query(
-      `SELECT i.id, i.title, i.sent_at, COALESCE(array_agg(t.title ORDER BY t.position) FILTER (WHERE t.id IS NOT NULL), '{}') AS topics
+      `SELECT i.id, i.title, i.sent_at, i.cover_color,
+              COALESCE(array_agg(t.title ORDER BY t.position) FILTER (WHERE t.id IS NOT NULL), '{}') AS topics,
+              (SELECT x.image_path FROM newsletter_topics x WHERE x.issue_id = i.id ORDER BY x.position, x.topic_date DESC LIMIT 1) AS image
        FROM newsletter_issues i LEFT JOIN newsletter_topics t ON t.issue_id = i.id
        WHERE i.status = 'sent' GROUP BY i.id ORDER BY i.sent_at DESC LIMIT 50`);
     return rows;
@@ -41,17 +46,15 @@ export default async function BlogPage() {
         </div>
 
         {issues.length > 0 && (
-          <div className="mb-12 space-y-3">
-            <h2 className="text-sm font-semibold uppercase tracking-widest text-slate-500">Issues</h2>
-            {issues.map(i => (
-              <Link key={i.id} href={`/newsletter/${i.id}`} className="group block card-dr p-5 transition-all hover:border-blue-500/40">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h3 className="text-lg font-bold text-slate-100 group-hover:text-blue-300 transition-colors">{i.title}</h3>
-                  <span className="text-xs text-slate-500">{fmtDate(i.sent_at)}</span>
-                </div>
-                {i.topics.length > 0 && <p className="mt-1 text-sm text-slate-400">{i.topics.join(' · ')}</p>}
-              </Link>
-            ))}
+          <div className="mb-12 space-y-4">
+            <h2 className="text-sm font-semibold uppercase tracking-widest text-slate-500">Latest issue</h2>
+            <LatestIssue i={issues[0]} />
+            {issues.length > 1 && (
+              <>
+                <h2 className="pt-4 text-sm font-semibold uppercase tracking-widest text-slate-500">Earlier issues</h2>
+                <div className="space-y-3">{issues.slice(1).map(i => <ArchivedIssue key={i.id} i={i} />)}</div>
+              </>
+            )}
           </div>
         )}
 
@@ -103,5 +106,52 @@ export default async function BlogPage() {
         <BlogSubscribeForm />
       </div>
     </div>
+  );
+}
+
+// The newest issue: a large card with its title image (or its title-page colour)
+function LatestIssue({ i }: { i: SentIssue }) {
+  const cover = coverOf(i.cover_color);
+  return (
+    <Link href={`/newsletter/${i.id}`} className="group block overflow-hidden card-dr transition-all hover:border-blue-500/40">
+      {i.image ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={i.image} alt="" className="h-56 w-full object-cover transition-transform duration-500 group-hover:scale-[1.02] sm:h-72" />
+      ) : (
+        <div className="h-28 w-full sm:h-36" style={{ background: cover.bg }} aria-hidden />
+      )}
+      <div className="p-6 sm:p-8">
+        <p className="text-xs font-semibold uppercase tracking-widest text-blue-400">{fmtDate(i.sent_at)}</p>
+        <h3 className="mt-2 text-2xl font-extrabold leading-tight text-slate-50 transition-colors group-hover:text-blue-300 sm:text-3xl">{i.title}</h3>
+        {i.topics.length > 0 && (
+          <ul className="mt-4 space-y-1.5 text-sm text-slate-300">
+            {i.topics.map(t => <li key={t} className="flex gap-2"><span className="text-blue-400" aria-hidden>›</span>{t}</li>)}
+          </ul>
+        )}
+        <p className="mt-5 text-sm font-semibold text-blue-400 group-hover:text-blue-300">Read this issue →</p>
+      </div>
+    </Link>
+  );
+}
+
+// An earlier issue: a compact row with a thumbnail
+function ArchivedIssue({ i }: { i: SentIssue }) {
+  const cover = coverOf(i.cover_color);
+  return (
+    <Link href={`/newsletter/${i.id}`} className="group flex items-stretch gap-4 overflow-hidden card-dr p-3 transition-all hover:border-blue-500/40">
+      {i.image ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={i.image} alt="" className="h-20 w-28 flex-shrink-0 rounded-lg object-cover sm:w-36" />
+      ) : (
+        <div className="h-20 w-28 flex-shrink-0 rounded-lg sm:w-36" style={{ background: cover.bg }} aria-hidden />
+      )}
+      <div className="min-w-0 py-1">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+          <h3 className="font-bold text-slate-100 transition-colors group-hover:text-blue-300">{i.title}</h3>
+          <span className="text-xs text-slate-500">{fmtDate(i.sent_at)}</span>
+        </div>
+        {i.topics.length > 0 && <p className="mt-1 line-clamp-2 text-sm text-slate-400">{i.topics.join(' · ')}</p>}
+      </div>
+    </Link>
   );
 }

@@ -1,3 +1,4 @@
+import { isCoverKey } from '@/lib/newsletterCovers';
 import { NextRequest, NextResponse } from 'next/server';
 import pool from '@/lib/db';
 import { getSessionFromRequest } from '@/lib/auth';
@@ -11,9 +12,9 @@ export async function POST(req: NextRequest) {
   const title = typeof b.title === 'string' ? b.title.trim().slice(0, 200) : '';
   if (!title) return NextResponse.json({ error: 'Give the issue a title, e.g. "Issue 1 · December 2026"' }, { status: 400 });
   const { rows: [i] } = await pool.query(
-    `INSERT INTO newsletter_issues (title, subject, intro_html, created_by) VALUES ($1, $2, $3, $4) RETURNING id`,
+    `INSERT INTO newsletter_issues (title, subject, intro_html, created_by, cover_color) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
     [title, typeof b.subject === 'string' && b.subject.trim() ? b.subject.trim().slice(0, 250) : null,
-     typeof b.intro_html === 'string' ? b.intro_html.slice(0, 50_000) : '', session.sub]);
+     typeof b.intro_html === 'string' ? b.intro_html.slice(0, 50_000) : '', session.sub, isCoverKey(b.cover_color) ? b.cover_color : null]);
   const r = await setIssueTopics(i.id, Array.isArray(b.topicIds) ? b.topicIds : []);
   return NextResponse.json({ id: i.id, ...r }, { status: 201 });
 }

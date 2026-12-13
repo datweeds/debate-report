@@ -14,6 +14,9 @@ import { toIcs, type Responses, type ResponseVisibility } from '@/lib/events';
 import EventResponses from './EventResponses';
 import PublicOnlyNote, { PublicBadge } from '@/components/societies/PublicOnlyNote';
 import CalendarTaskPreview from './CalendarTaskPreview';
+import { HolidayControls, useHolidays, type Holiday } from './Holidays';
+import CalendarFeedDialog from './CalendarFeedDialog';
+import EventTable from './EventTable';
 import SwatchManager from '@/components/tasks/Managers';
 import { Chip, type Swatch } from '@/components/tasks/shared';
 
@@ -25,6 +28,8 @@ type Ev = {
 };
 // A project task on its due date ('YYYY-MM-DD', a calendar date with no time zone).
 type Task = { id: string; kind?: 'project' | 'task'; title: string; project: string; due_at: string; status: string; done?: boolean; href: string };
+export type CalEvent = Ev;
+export type CalTask = Task;
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const inputCls = 'w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder-slate-600 focus:border-blue-500 focus:outline-none';
@@ -68,6 +73,23 @@ function monthGrid(year: number, month: number) {
   return Array.from({ length: 42 }, (_, i) => new Date(year, month, 1 - offset + i));
 }
 
+// Events by the viewer's own response. "Not responded" means events that ask for responses
+// and that they haven't answered; events that don't ask for responses only show under "All".
+type RespFilter = '' | 'going' | 'not_going' | 'none';
+const RESP_FILTERS: [RespFilter, string, string][] = [
+  ['', 'All', 'border-slate-400 bg-slate-700 text-slate-100'],
+  ['going', 'Attending', 'border-emerald-500 bg-emerald-500/20 text-emerald-200'],
+  ['not_going', 'Not attending', 'border-rose-500 bg-rose-500/20 text-rose-200'],
+  ['none', 'Not responded', 'border-amber-500 bg-amber-500/20 text-amber-200'],
+];
+function matchesResponse(e: Ev, f: RespFilter): boolean {
+  if (!f) return true;
+  const r = e.responses;
+  if (!r || r.visibility === 'off') return false;
+  if (f === 'none') return !r.mine && r.canRespond;
+  return r.mine === f;
+}
+
 // ── Component ────────────────────────────────────────────────────────────────
 
 export default function SocietyCalendar({ societyId }: { societyId: number }) {
@@ -79,8 +101,10 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
   const [showTasks, setShowTasks] = useState(true);            // your own (and shared) tasks
   const [showProjectTasks, setShowProjectTasks] = useState(true);
   const [showCompleted, setShowCompleted] = useState(false);   // completed tasks stay out unless asked for
-  const [data, setData] = useState<{ events: Ev[]; tasks: Task[]; canModerate: boolean; sealed: { id: string; epoch: number } | null; canSeal: boolean; publicOnly?: boolean; canMarkPublic?: boolean; tags: Swatch[] } | null>(null);
-  const [tagFilter, setTagFilter] = useState('');   // '' = all tags
+  const [data, setData] = useState<{ events: Ev[]; tasks: Task[]; canModerate: boolean; sealed: { id: string; epoch: number } | null; canSeal: boolean; publicOnly?: boolean; canMarkPublic?: boolean; tags: Swatch[]; canSubscribe?: boolean; feedsAllowed?: boolean; memberCount?: number | null; societyName?: string } | null>(null);
+  const [subscribing, setSubscribing] = useState(false);
+  const [tagFilter, setTagFilter] = useState<string[]>([]);   // none chosen = all tags
+  const [respFilter, setRespFilter] = useState<RespFilter>('');   // events by the viewer's own response
   const [managingTags, setManagingTags] = useState<{ counts: Record<string, { n: number; open: number }> } | null>(null);
   // A sealed calendar: its text is opened and sealed here, with this person's keys
   const societyBase = `/api/societies/${societyId}`;
@@ -97,6 +121,10 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
   const [askDelete, setAskDelete] = useState(false);   // a series: which events to delete
 
   const grid = useMemo(() => monthGrid(cursor.y, cursor.m), [cursor]);
+  // Public holidays for the dates on screen (off unless the viewer turns them on)
+  const hol = useHolidays(...(view === 'month'
+    ? [localKey(grid[0]), localKey(grid[41])]
+    : [localKey(today), localKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 120))]) as [string, string]);
 
   const load = useCallback(async () => {
     const from = view === 'month' ? grid[0] : new Date(today.getFullYear(), today.getMonth(), today.getDate());
@@ -145,8 +173,9 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
   const tagById = useMemo(() => new Map((data?.tags ?? []).map(t => [t.id, t])), [data?.tags]);
   const tagsOf = (e: Ev) => (e.tag_ids ?? []).map(id => tagById.get(id)).filter((t): t is Swatch => !!t);
   const colorOf = (e: Ev) => tagsOf(e)[0]?.color ?? '#3b82f6';
-  const activeFilter = tagFilter && tagById.has(tagFilter) ? tagFilter : '';
-  const events = showEvents ? opened.filter(e => !activeFilter || e.tag_ids?.includes(activeFilter)) : [];
+  const activeFilter = tagFilter.filter(id => tagById.has(id));   // a deleted tag drops out
+  const events = showEvents ? opened.filter(e => (!activeFilter.length || e.tag_ids?.some(id => activeFilter.includes(id))) && matchesResponse(e, respFilter)) : [];
+  const toggleFilter = (id: string) => setTagFilter(f => (f.includes(id) ? f.filter(x => x !== id) : [...f, id]));
   async function openTagManager() {
     const r = await fetch(`${base}/tags`);
     const d = r.ok ? await r.json() : {};
@@ -156,6 +185,7 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
   const dayItems = (key: string) => ({
     ev: events.filter(e => onDay(e, key)),
     tk: tasks.filter(t => t.due_at === key),
+    hd: hol.on(key),
   });
 
   function move(delta: number) {
@@ -254,13 +284,6 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
         <label className="flex items-center gap-1.5 text-xs text-slate-400">
           <input type="checkbox" checked={showEvents} onChange={e => setShowEvents(e.target.checked)} className="accent-blue-500" /> Events
         </label>
-        {data.tags.length > 0 && (
-          <select value={activeFilter} onChange={e => setTagFilter(e.target.value)} disabled={!showEvents} aria-label="Show events with this tag"
-            className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-slate-200 focus:border-blue-500 focus:outline-none disabled:opacity-50">
-            <option value="">All tags</option>
-            {data.tags.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
-        )}
         {data.canModerate && (
           <button onClick={openTagManager} title="Add, rename, recolour or delete this Society’s event tags"
             className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:border-slate-500">Event tags</button>
@@ -274,6 +297,7 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
         <label className={`flex items-center gap-1.5 text-xs ${showTasks || showProjectTasks ? 'text-slate-400' : 'text-slate-600'}`} title="Include tasks and project tasks that are already complete">
           <input type="checkbox" checked={showCompleted} disabled={!showTasks && !showProjectTasks} onChange={e => setShowCompleted(e.target.checked)} className="accent-emerald-500" /> Completed
         </label>
+        <HolidayControls prefs={hol.prefs} setPrefs={hol.setPrefs} />
         <div className="flex overflow-hidden rounded-lg border border-slate-700 text-xs">
           {(['month', 'list'] as const).map(v => (
             <button key={v} onClick={() => setView(v)} className={`px-3 py-1.5 ${view === v ? 'bg-slate-700 text-slate-100' : 'text-slate-400 hover:text-slate-200'}`}>
@@ -286,10 +310,46 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
             {busy || '🔐 Seal calendar'}
           </button>
         )}
+        {data.canSubscribe && (data.feedsAllowed || data.canModerate) && (
+          <button onClick={() => setSubscribing(true)} title="A private link that puts these events into Proton, Apple, Google or Outlook calendars"
+            className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:border-slate-500">Subscribe</button>
+        )}
         {data.canModerate && canWrite && (
           <button onClick={() => setEditing({ date: selectedDay })} className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-500">+ Add event</button>
         )}
       </div>
+      {/* Filter events by tag: one or several; applies to Month and List */}
+      {showEvents && (data.tags.length > 1 || data.canSubscribe) && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {data.tags.length > 1 && (
+        <div role="group" aria-label="Show events with these tags" className="flex flex-wrap items-center gap-1.5">
+          <span className="mr-0.5 text-xs text-slate-500">Event tags:</span>
+          <button onClick={() => setTagFilter([])} aria-pressed={!activeFilter.length}
+            className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${!activeFilter.length ? 'border-slate-400 bg-slate-700 text-slate-100' : 'border-slate-700 text-slate-400 hover:text-slate-200'}`}>All</button>
+          {data.tags.map(t => {
+            const on = activeFilter.includes(t.id);
+            return (
+              <button key={t.id} onClick={() => toggleFilter(t.id)} aria-pressed={on}
+                className="flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium"
+                style={on ? { background: t.color + '33', color: t.color, borderColor: t.color } : { color: '#94a3b8', borderColor: '#334155' }}>
+                <span className="h-2 w-2 rounded-full" style={{ background: t.color }} aria-hidden />{t.name}
+              </button>
+            );
+          })}
+          {activeFilter.length > 0 && <span className="text-xs text-slate-500">Showing only events with {activeFilter.length === 1 ? 'this tag' : 'any of these tags'}</span>}
+        </div>
+        )}
+        {data.canSubscribe && (
+          <div role="group" aria-label="Show events by your response" className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-0.5 text-xs text-slate-500">My response:</span>
+            {RESP_FILTERS.map(([v, label, cls]) => (
+              <button key={v} onClick={() => setRespFilter(v)} aria-pressed={respFilter === v}
+                className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${respFilter === v ? cls : 'border-slate-700 text-slate-400 hover:text-slate-200'}`}>{label}</button>
+            ))}
+          </div>
+        )}
+        </div>
+      )}
 
       {view === 'month' ? (
         <>
@@ -302,8 +362,9 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
                 const key = localKey(d);
                 const inMonth = d.getMonth() === cursor.m;
                 const isToday = key === localKey(today);
-                const { ev, tk } = dayItems(key);
-                const count = ev.length + tk.length;
+                const { ev, tk, hd } = dayItems(key);
+                const count = ev.length + tk.length + hd.length;
+                const isHoliday = hd.some(h => h.kind === 'public');
                 return (
                   <div key={key}
                     onClick={() => setSelectedDay(key)}
@@ -311,25 +372,27 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
                     className={`min-h-[3.25rem] sm:min-h-[6.5rem] cursor-pointer border-b border-r border-slate-800/70 p-1 sm:p-1.5 transition-colors ${
                       selectedDay === key ? 'bg-blue-500/10' : 'hover:bg-slate-800/30'} ${inMonth ? '' : 'opacity-40'}`}>
                     <div className="flex items-center justify-between">
-                      <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs ${isToday ? 'bg-blue-600 font-bold text-white' : 'text-slate-300'}`}>{d.getDate()}</span>
+                      <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs ${isToday ? 'bg-blue-600 font-bold text-white' : isHoliday ? 'font-semibold text-rose-300' : 'text-slate-300'}`}>{d.getDate()}</span>
                     </div>
                     {/* Phones: dots */}
                     {count > 0 && (
                       <div className="mt-1 flex justify-center gap-0.5 sm:hidden">
+                        {hd.slice(0, 1).map(h => <span key={h.name} className="h-1.5 w-1.5 rounded-full bg-rose-400" />)}
                         {ev.slice(0, 3).map(e => <span key={e.id} className="h-1.5 w-1.5 rounded-full" style={{ background: colorOf(e) }} />)}
                         {tk.slice(0, 2).map(t => <span key={t.id} className={`h-1.5 w-1.5 rounded-full ${t.kind === 'task' ? 'bg-violet-400' : 'bg-amber-400'}`} />)}
                       </div>
                     )}
                     {/* Larger screens: chips */}
                     <div className="mt-1 hidden space-y-0.5 sm:block">
-                      {ev.slice(0, 3).map(e => (
+                      {hd.slice(0, 3).map(h => <HolidayChip key={h.name} h={h} />)}
+                      {ev.slice(0, Math.max(0, 3 - hd.length)).map(e => (
                         <button key={e.id} onClick={ev2 => { ev2.stopPropagation(); setOpen(e); }}
                           style={{ borderLeftColor: colorOf(e) }}
                           className="block w-full truncate rounded border-l-[3px] bg-blue-500/20 px-1.5 py-0.5 text-left text-[11px] text-blue-100 hover:bg-blue-500/30">
                           {!e.all_day && <span className="text-blue-300">{timeLabel(e)} </span>}{e.title}
                         </button>
                       ))}
-                      {tk.slice(0, Math.max(0, 3 - ev.length)).map(t => (
+                      {tk.slice(0, Math.max(0, 3 - hd.length - ev.length)).map(t => (
                         <a key={t.id} href={t.href} onClick={e2 => { e2.stopPropagation(); if (plainClick(e2)) { e2.preventDefault(); setTaskOpen(t); } }}
                           className={`block truncate rounded px-1.5 py-0.5 text-[11px] ${t.kind === 'task' ? 'bg-violet-500/15 text-violet-100 hover:bg-violet-500/25' : 'bg-amber-500/15 text-amber-100 hover:bg-amber-500/25'}${t.done ? ' line-through opacity-60' : ''}`}>
                           {t.kind === 'task' ? '☑' : '◆'} {t.title}
@@ -346,12 +409,18 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
           {/* The selected day's items (the main view on phones) */}
           <DayList
             title={new Date(selectedDay + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
-            events={sel.ev} tasks={sel.tk} onOpen={setOpen} onTask={setTaskOpen} tagsOf={tagsOf}
+            events={sel.ev} tasks={sel.tk} holidays={sel.hd} onOpen={setOpen} onTask={setTaskOpen} tagsOf={tagsOf}
             empty={data.canModerate ? 'Nothing on this day. Double-click a day, or use “Add event”.' : 'Nothing on this day.'}
           />
         </>
       ) : (
-        <UpcomingList events={events} tasks={tasks} onOpen={setOpen} onTask={setTaskOpen} tagsOf={tagsOf} />
+        <EventTable events={events} tasks={tasks} holidays={hol.holidays} tagsOf={tagsOf} onOpen={setOpen} onTask={setTaskOpen}
+          memberCount={data.memberCount ?? null} societyName={data.societyName ?? 'Society'}
+          filterNote={[
+            activeFilter.length ? `Tags: ${activeFilter.map(id => tagById.get(id)?.name).join(', ')}` : '',
+            respFilter ? `My response: ${RESP_FILTERS.find(f => f[0] === respFilter)?.[1]}` : '',
+            !showEvents ? 'Events hidden' : '',
+          ].filter(Boolean).join(' · ')} />
       )}
 
       {open && (
@@ -370,6 +439,8 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
             {data.canModerate && canWrite && (
               <>
                 <button onClick={() => { setEditing(toForm(open)); setOpen(null); }} className="text-slate-400 hover:text-slate-200">Edit</button>
+                <button onClick={() => { setEditing(duplicateOf(open)); setOpen(null); }} title="A new event with the same details, on a date you choose"
+                  className="text-slate-400 hover:text-slate-200">Duplicate</button>
                 {open.series_id && askDelete ? (
                   <span className="flex flex-wrap items-center gap-2 text-xs text-slate-400">Delete:
                     <button onClick={() => remove(open, 'one')} className="rounded border border-rose-500/40 px-2 py-1 text-rose-300 hover:bg-rose-500/10">this event</button>
@@ -389,12 +460,52 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
         </Modal>
       )}
 
+      {data.canSubscribe && (data.feedsAllowed || data.canModerate) && (
+        <details className="rounded-2xl border border-slate-800 bg-dr-card px-4 py-3 text-sm text-slate-300">
+          <summary className="cursor-pointer font-semibold text-slate-200">📅 See these events in your own calendar app</summary>
+          {data.feedsAllowed ? (
+            <div className="mt-3 space-y-3">
+              <ol className="list-decimal space-y-1.5 pl-5">
+                <li>Choose <button onClick={() => setSubscribing(true)} className="font-semibold text-blue-300 hover:underline">Subscribe</button> (also at the top of the calendar).</li>
+                <li>Read why the link must stay private, tick to agree, and choose <span className="text-slate-100">Make my link</span>.</li>
+                <li>Copy the link straight away: it’s only shown once.</li>
+                <li>Paste it into your calendar app as a subscription, not as a single event:
+                  <ul className="mt-1 list-disc space-y-1 pl-5 text-slate-400">
+                    <li><span className="text-slate-300">Proton Calendar</span>: next to “Other calendars”, choose + → Add calendar from URL.</li>
+                    <li><span className="text-slate-300">Apple Calendar</span>: File → New Calendar Subscription (Mac); Settings → Calendar → Accounts → Add Subscribed Calendar (iPhone).</li>
+                    <li><span className="text-slate-300">Google Calendar</span> (web): Other calendars → + → From URL.</li>
+                    <li><span className="text-slate-300">Outlook</span>: Add calendar → Subscribe from web.</li>
+                  </ul>
+                </li>
+              </ol>
+              <p className="text-xs text-slate-400">
+                Your app then shows the past month and the next year of this Society’s events, and checks for changes every few hours, so new or changed
+                events take a while to appear. It’s read-only: to respond to an event, or add one, use new.vote.
+              </p>
+              <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-slate-300">
+                <span className="font-semibold text-amber-200">Keep it private.</span> Anyone with your link can read every event, places and meeting links included,
+                without signing in. Don’t paste it into chats, emails or shared calendars. If it may have been shared, choose Subscribe → Make a new link (the old
+                one stops working), then update your app. If you leave the Society, your link stops working.
+              </p>
+            </div>
+          ) : (
+            <p className="mt-3 text-xs text-slate-400">
+              Calendar links are off for this Society. As a Society Admin you can allow them in{' '}
+              <a href={`/dashboard/societies?society=${societyId}`} className="text-blue-300 hover:underline">Manage Society → Privacy</a>.
+              Members then get a Subscribe button here, with these instructions.
+            </p>
+          )}
+        </details>
+      )}
+
+      {subscribing && <CalendarFeedDialog societyId={societyId} onClose={() => setSubscribing(false)} />}
+
       {taskOpen && (
         <CalendarTaskPreview key={taskOpen.id} society={societyId} kind={taskOpen.kind === 'task' ? 'task' : 'project'} id={taskOpen.id} onClose={() => setTaskOpen(null)} />
       )}
 
       {editing && (
-        <EventForm society={societyId} initial={editing.tagIds ? editing : { ...editing, tagIds: activeFilter ? [activeFilter] : data.tags.length === 1 ? [data.tags[0].id] : [] }}
+        <EventForm society={societyId} initial={editing.tagIds ? editing : { ...editing, tagIds: activeFilter.length ? activeFilter : data.tags.length === 1 ? [data.tags[0].id] : [] }}
           tags={data.tags} base={base} seal={seal} canMarkPublic={!!data.canMarkPublic} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />
       )}
 
@@ -411,14 +522,30 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
 // A plain click opens a preview; Ctrl/⌘/Shift-click or middle-click still follow the link
 const plainClick = (e: React.MouseEvent) => e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey;
 
-function DayList({ title, events, tasks, onOpen, onTask, empty, tagsOf }: { title: string; events: Ev[]; tasks: Task[]; onOpen: (e: Ev) => void; onTask: (t: Task) => void; empty: string; tagsOf: (e: Ev) => Swatch[] }) {
+// A public holiday (rose); an observance, like Mother’s Day, is fainter and dashed
+function HolidayChip({ h }: { h: Holiday }) {
+  return (
+    <p title={h.kind === 'public' ? `${h.name} (holiday)` : h.name}
+      className={`truncate rounded px-1.5 py-0.5 text-[11px] ${h.kind === 'public' ? 'bg-rose-500/15 text-rose-100' : 'border border-dashed border-rose-400/30 text-rose-200/80'}`}>
+      {h.name}
+    </p>
+  );
+}
+
+function DayList({ title, events, tasks, holidays = [], onOpen, onTask, empty, tagsOf }: { title: string; events: Ev[]; tasks: Task[]; holidays?: Holiday[]; onOpen: (e: Ev) => void; onTask: (t: Task) => void; empty: string; tagsOf: (e: Ev) => Swatch[] }) {
   return (
     <div className="rounded-2xl border border-slate-800 bg-dr-card p-4">
       <p className="text-sm font-semibold text-slate-200 mb-2">{title}</p>
-      {events.length + tasks.length === 0 ? (
+      {events.length + tasks.length + holidays.length === 0 ? (
         <p className="text-xs text-slate-500">{empty}</p>
       ) : (
         <ul className="space-y-2">
+          {holidays.map(h => (
+            <li key={h.name} className="flex items-start gap-3">
+              <span className="w-14 flex-shrink-0 text-xs text-rose-300">{h.kind === 'public' ? 'Holiday' : 'Day'}</span>
+              <span className={`min-w-0 text-sm ${h.kind === 'public' ? 'text-rose-100' : 'text-rose-200/80'}`}>{h.name}</span>
+            </li>
+          ))}
           {events.map(e => (
             <li key={e.id}>
               <button onClick={() => onOpen(e)} className="flex w-full items-start gap-3 text-left">
@@ -438,24 +565,6 @@ function DayList({ title, events, tasks, onOpen, onTask, empty, tagsOf }: { titl
           ))}
         </ul>
       )}
-    </div>
-  );
-}
-
-function UpcomingList({ events, tasks, onOpen, onTask, tagsOf }: { events: Ev[]; tasks: Task[]; onOpen: (e: Ev) => void; onTask: (t: Task) => void; tagsOf: (e: Ev) => Swatch[] }) {
-  const todayKey = localKey(new Date());
-  const groups = new Map<string, { ev: Ev[]; tk: Task[] }>();
-  const add = (k: string) => { if (!groups.has(k)) groups.set(k, { ev: [], tk: [] }); return groups.get(k)!; };
-  for (const e of events) { const [a, b] = eventDays(e); add(a < todayKey && b >= todayKey ? todayKey : a).ev.push(e); }
-  for (const t of tasks) add(t.due_at).tk.push(t);
-  const keys = [...groups.keys()].filter(k => k >= todayKey).sort();
-  if (!keys.length) return <div className="rounded-2xl border border-slate-800 bg-dr-card p-10 text-center text-sm text-slate-500">Nothing coming up.</div>;
-  return (
-    <div className="space-y-3">
-      {keys.map(k => (
-        <DayList key={k} events={groups.get(k)!.ev} tasks={groups.get(k)!.tk} onOpen={onOpen} onTask={onTask} empty="" tagsOf={tagsOf}
-          title={new Date(k + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} />
-      ))}
     </div>
   );
 }
@@ -484,6 +593,7 @@ type FormState = {
   id?: string; title: string; date: string; startTime: string; endDate: string; endTime: string;
   allDay: boolean; location: string; description: string; responseVisibility: ResponseVisibility; isPublic: boolean;
   seriesId?: string | null; scope: 'one' | 'following' | 'all'; repeat: Repeat; until: string; tagIds: string[];
+  dup?: boolean;   // a copy of another event: only its dates are new
 };
 const plusMonths = (key: string, n: number) => { const d = new Date(`${key}T12:00:00`); d.setMonth(d.getMonth() + n); return localKey(d); };
 
@@ -496,6 +606,12 @@ function toForm(e: Ev): Partial<FormState> {
     date: e.all_day ? utcKey(s) : localKey(s), startTime: e.all_day ? '' : hm(s),
     endDate: en ? (e.all_day ? utcKey(en) : localKey(en)) : '', endTime: en && !e.all_day ? hm(en) : '',
   };
+}
+
+// A copy of an event as a new one (not part of its series, no responses): the same time of day,
+// length, text, tags and settings, for the person to give a new start date
+function duplicateOf(e: Ev): Partial<FormState> {
+  return { ...toForm(e), id: undefined, seriesId: null, scope: 'one', dup: true };
 }
 
 function EventForm({ society, initial, tags, base, seal, canMarkPublic, onClose, onSaved }: {
@@ -526,7 +642,14 @@ function EventForm({ society, initial, tags, base, seal, canMarkPublic, onClose,
   }, [f.repeat, f.until, f.date, f.startTime, f.endDate, f.endTime, f.allDay]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const set = (k: keyof FormState, v: string | boolean) => setF(p => ({ ...p, [k]: v }));
+  const set = (k: keyof FormState, v: string | boolean) => setF(p => {
+    if (k === 'date' && typeof v === 'string' && v && p.date && p.endDate) {
+      const days = Math.round((Date.parse(p.endDate) - Date.parse(p.date)) / 86400000);
+      const end = new Date(`${v}T12:00:00`); end.setDate(end.getDate() + days);
+      return { ...p, date: v, endDate: localKey(end) };
+    }
+    return { ...p, [k]: v };
+  });
   const tagIds = f.tagIds.filter(id => tags.some(t => t.id === id));   // a deleted tag drops out
   const toggleTag = (id: string) => setF(p => ({ ...p, tagIds: p.tagIds.includes(id) ? p.tagIds.filter(x => x !== id) : [...p.tagIds, id] }));
   const details = useRef<HTMLTextAreaElement>(null);
@@ -557,14 +680,16 @@ function EventForm({ society, initial, tags, base, seal, canMarkPublic, onClose,
   return (
     <Modal onClose={onClose} keepOpen>
       <form onSubmit={save} className="space-y-3">
-        <h3 className="text-lg font-semibold text-slate-100">{f.id ? 'Edit event' : 'New event'}</h3>
-        <input value={f.title} onChange={e => set('title', e.target.value)} required maxLength={200} placeholder="Title" className={inputCls} autoFocus />
+        <h3 className="text-lg font-semibold text-slate-100">{f.id ? 'Edit event' : f.dup ? 'Duplicate event' : 'New event'}</h3>
+        {f.dup && <p className="text-xs text-slate-400">Everything is copied from the original. Choose the new start date, change anything else you like, and save.</p>}
+        <input value={f.title} onChange={e => set('title', e.target.value)} required maxLength={200} placeholder="Title" className={inputCls} autoFocus={!f.dup} />
         <label className="flex items-center gap-2 text-sm text-slate-300">
           <input type="checkbox" checked={f.allDay} onChange={e => set('allDay', e.target.checked)} className="accent-blue-500" /> All day
         </label>
         <div className="grid grid-cols-2 gap-2">
           <label className="text-xs text-slate-400">Starts
-            <input type="date" value={f.date} onChange={e => set('date', e.target.value)} required className={`${inputCls} mt-1`} />
+            <input type="date" value={f.date} onChange={e => set('date', e.target.value)} required autoFocus={f.dup}
+              className={`${inputCls} mt-1${f.dup ? ' border-blue-500 ring-1 ring-blue-500/40' : ''}`} />
           </label>
           {!f.allDay && (
             <label className="text-xs text-slate-400">at

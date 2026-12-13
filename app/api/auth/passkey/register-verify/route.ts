@@ -1,4 +1,5 @@
 import { grantFoundingPlan } from '@/lib/foundingGrant';
+import { alertSysAdminsOfSignup } from '@/lib/signupAlerts';
 import { convertGuest, GUEST_COOKIE } from '@/lib/guestInvites';
 import { NextRequest, NextResponse } from 'next/server';
 import { isAgeBand } from '@/lib/ageBands';
@@ -89,6 +90,8 @@ export async function POST(req: NextRequest) {
     await client.query('COMMIT');
     // Founding members offer: Network free for life for accounts made by 31 January 2027
     await grantFoundingPlan(user.id).catch(err => console.error('[founding offer] grant', user.id, err));
+    // Sys Admins hear about each new account (Admin → Users switches this off); not waited for
+    void alertSysAdminsOfSignup(user.user_handle, user.id).catch(err => console.error('[signup alert]', err));
 
     const token = await createToken({
       sub:        user.id,

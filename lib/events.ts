@@ -54,31 +54,63 @@ export function readEvent(body: Record<string, unknown>, sealed?: (v: unknown) =
   };
 }
 
-// One event as an iCalendar file, so people can add it to their own calendar.
-export function toIcs(e: {
+type IcsEvent = {
   id: string; title: string; description: string | null; location: string | null;
   starts_at: Date; ends_at: Date | null; all_day: boolean;
-}, societyName: string, url: string): string {
-  const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
-  const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+};
+const icsEsc = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+const icsStamp = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+
+// Lines longer than 75 bytes are folded (RFC 5545), without splitting a character
+function fold(line: string): string {
+  const out: string[] = [];
+  let cur = '', bytes = 0;
+  for (const ch of line) {
+    const n = Buffer.byteLength(ch);
+    if (bytes + n > (out.length ? 74 : 75)) { out.push(cur); cur = ''; bytes = 0; }
+    cur += ch; bytes += n;
+  }
+  out.push(cur);
+  return out.join('\r\n ');
+}
+
+// One VEVENT's lines
+export function icsEventLines(e: IcsEvent, societyName: string, url: string, stamp = new Date()): string[] {
   const date = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, '');
   // All-day events are stored at midnight UTC on their first and last day;
   // an iCalendar all-day end date is exclusive, so it's the day after the last.
   const end = e.all_day
     ? new Date((e.ends_at ?? e.starts_at).getTime() + 86400000)
     : e.ends_at ?? new Date(e.starts_at.getTime() + 3600000);
-  const lines = [
-    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//new.vote//Society calendar//EN', 'CALSCALE:GREGORIAN',
+  return [
     'BEGIN:VEVENT',
     `UID:${e.id}@new.vote`,
-    `DTSTAMP:${stamp(new Date())}`,
-    e.all_day ? `DTSTART;VALUE=DATE:${date(e.starts_at)}` : `DTSTART:${stamp(e.starts_at)}`,
-    e.all_day ? `DTEND;VALUE=DATE:${date(end)}` : `DTEND:${stamp(end)}`,
-    `SUMMARY:${esc(e.title)}`,
-    `DESCRIPTION:${esc([e.description, `${societyName} — ${url}`].filter(Boolean).join('\n\n'))}`,
-    ...(e.location ? [`LOCATION:${esc(e.location)}`] : []),
+    `DTSTAMP:${icsStamp(stamp)}`,
+    e.all_day ? `DTSTART;VALUE=DATE:${date(e.starts_at)}` : `DTSTART:${icsStamp(e.starts_at)}`,
+    e.all_day ? `DTEND;VALUE=DATE:${date(end)}` : `DTEND:${icsStamp(end)}`,
+    `SUMMARY:${icsEsc(e.title)}`,
+    `DESCRIPTION:${icsEsc([e.description, `${societyName} — ${url}`].filter(Boolean).join('\n\n'))}`,
+    ...(e.location ? [`LOCATION:${icsEsc(e.location)}`] : []),
     `URL:${url}`,
-    'END:VEVENT', 'END:VCALENDAR',
+    'END:VEVENT',
   ];
-  return lines.join('\r\n') + '\r\n';
+}
+
+// A whole calendar. `feed`: a subscribed calendar's name, and how often apps should check it.
+export function icsCalendar(events: string[][], feed?: { name: string; description: string }): string {
+  const lines = [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//new.vote//Society calendar//EN', 'CALSCALE:GREGORIAN',
+    ...(feed ? [
+      'METHOD:PUBLISH', `X-WR-CALNAME:${icsEsc(feed.name)}`, `X-WR-CALDESC:${icsEsc(feed.description)}`,
+      'REFRESH-INTERVAL;VALUE=DURATION:PT3H', 'X-PUBLISHED-TTL:PT3H',
+    ] : []),
+    ...events.flat(),
+    'END:VCALENDAR',
+  ];
+  return lines.map(fold).join('\r\n') + '\r\n';
+}
+
+// One event as an iCalendar file, so people can add it to their own calendar.
+export function toIcs(e: IcsEvent, societyName: string, url: string): string {
+  return icsCalendar([icsEventLines(e, societyName, url)]);
 }

@@ -104,8 +104,8 @@ const SECTIONS: GuideSection[] = [
       <List items={[
         <>Discussions: pin, lock or remove threads and posts; act on members’ reports.</>,
         <>Meet: create audio or video rooms, choose end-to-end encryption for sensitive calls, and mute, remove or ban people in a call.</>,
-        <>Documents: create folders; Society Admins upload files up to 50 MB (members up to 10 MB); move or copy material between your Societies.</>,
-        <>Events: add and edit events; members can add them to their own calendars.</>,
+        <>Documents: create folders; Society Admins upload files up to 50 MB (members up to 10 MB); move or copy material between your Societies. Members can check files and notes out and in; every earlier version is kept in the archive and counts towards storage. You can release a check-out someone has forgotten, and delete an older version for good (for example one that should never have been uploaded). Sealing a folder deletes its documents’ older versions, and moving a document to another Society leaves its older versions behind, deleted.</>,
+        <>Events: add and edit events; members can add them to their own calendars. In Manage Society → Privacy you can allow calendar links: each member can then make a private link that keeps the events up to date in Proton, Apple, Google or Outlook. Members agree to keep their link private first, because anyone who has it can read the events. Turning the setting off ends every link.</>,
       ]} />
     </Sub>
     <Sub title="Projects and Principles">

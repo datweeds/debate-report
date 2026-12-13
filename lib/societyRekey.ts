@@ -38,11 +38,11 @@ export async function recryptRow(q: Q, table: string, id: string, cols: string[]
 
 /** After a document row and its file moved or were copied from Society `from` to `to`. */
 export async function recryptDocument(q: Q, docId: string, from: number, to: number) {
-  const { rows: [d] } = await q.query('SELECT title, description, url, file_name, body, stored_name FROM documents WHERE id = $1', [docId]);
+  const { rows: [d] } = await q.query('SELECT title, description, url, file_name, body, version_note, stored_name FROM documents WHERE id = $1', [docId]);
   if (!d) return;
-  await q.query('UPDATE documents SET title = $2, description = $3, url = $4, file_name = $5, body = $6 WHERE id = $1', [
+  await q.query('UPDATE documents SET title = $2, description = $3, url = $4, file_name = $5, body = $6, version_note = $7 WHERE id = $1', [
     docId, await recrypt(from, to, d.title), await recrypt(from, to, d.description),
-    await recrypt(from, to, d.url), await recrypt(from, to, d.file_name), await recrypt(from, to, d.body),
+    await recrypt(from, to, d.url), await recrypt(from, to, d.file_name), await recrypt(from, to, d.body), await recrypt(from, to, d.version_note),
   ]);
   if (d.stored_name) await recryptFile(from, to, d.stored_name);
 }
@@ -56,7 +56,8 @@ const TARGETS: { table: string; cols: string[]; society: string; join?: string; 
   { table: 'poll_ballots', cols: ['response'], society: 'sp.customer_id', join: 'JOIN society_polls sp ON sp.id = t.poll_id', always: true },
   { table: 'poll_codes', cols: ['label'], society: 'sp.customer_id', join: 'JOIN society_polls sp ON sp.id = t.poll_id', always: true },
   { table: 'discussion_posts', cols: ['body'], society: 'th.customer_id', join: 'JOIN discussion_threads th ON th.id = t.thread_id', always: true },
-  { table: 'documents', cols: ['title', 'description', 'url', 'file_name', 'body'], society: 't.customer_id' },
+  { table: 'documents', cols: ['title', 'description', 'url', 'file_name', 'body', 'version_note'], society: 't.customer_id' },
+  { table: 'document_versions', cols: ['title', 'file_name', 'body', 'note'], society: 't.customer_id' },
   { table: 'document_folders', cols: ['name'], society: 't.customer_id' },
   { table: 'society_events', cols: ['title', 'description', 'location'], society: 't.customer_id' },
   { table: 'society_event_tags', cols: ['name'], society: 't.customer_id' },
@@ -109,7 +110,9 @@ export async function reencryptSociety(customerId: number): Promise<number> {
     }
   }
   changed += await reencryptSocietyDebates(customerId);
-  const { rows: files } = await pool.query('SELECT stored_name FROM documents WHERE customer_id = $1 AND stored_name IS NOT NULL', [customerId]);
+  const { rows: files } = await pool.query(
+    `SELECT stored_name FROM documents WHERE customer_id = $1 AND stored_name IS NOT NULL
+     UNION ALL SELECT stored_name FROM document_versions WHERE customer_id = $1 AND stored_name IS NOT NULL`, [customerId]);
   for (const f of files) {
     const file = storedPath(customerId, f.stored_name);
     const data = await readFile(file).catch(() => null);

@@ -123,7 +123,8 @@ async function storageOf(ids: number[]): Promise<number> {
   if (!ids.length) return 0;
   const { rows: [r] } = await pool.query(
     `SELECT COALESCE((SELECT sum(size_bytes) FROM documents WHERE customer_id = ANY($1) AND deleted_at IS NULL AND kind = 'file'), 0)
-          + COALESCE((SELECT sum(size_bytes) FROM document_shares WHERE customer_id = ANY($1) AND stored_name IS NOT NULL AND revoked_at IS NULL), 0) AS n`,
+          + COALESCE((SELECT sum(size_bytes) FROM document_shares WHERE customer_id = ANY($1) AND stored_name IS NOT NULL AND revoked_at IS NULL), 0)
+          + COALESCE((SELECT sum(size_bytes) FROM document_versions WHERE customer_id = ANY($1) AND kind = 'file'), 0) AS n`,
     [ids]);
   return Number(r.n);
 }

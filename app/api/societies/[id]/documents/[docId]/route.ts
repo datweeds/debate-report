@@ -7,6 +7,7 @@ import { societyContentAccess } from '@/lib/societies';
 import { NOTE_MAX_CHARS, NOTE_SEALED_MAX, removeFile } from '@/lib/documents';
 import { lockSafe } from '@/lib/lockSafe';
 import { revokeShares } from '@/lib/documentShares';
+import { archiveCurrent, inTx, lockDoc, notVersionable, removeVersions } from '@/lib/documentVersions';
 
 type Params = { params: Promise<{ id: string; docId: string }> };
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -14,7 +15,7 @@ const UUID = /^[0-9a-f-]{36}$/i;
 async function load(societyId: number, docId: string) {
   if (!UUID.test(docId)) return null;
   const { rows: [d] } = await pool.query(
-    'SELECT id, kind, uploaded_by, stored_name, folder_id, protection FROM documents WHERE id = $1 AND customer_id = $2 AND deleted_at IS NULL',
+    'SELECT id, kind, uploaded_by, stored_name, folder_id, protection, checked_out_by FROM documents WHERE id = $1 AND customer_id = $2 AND deleted_at IS NULL',
     [docId, societyId],
   );
   return d ?? null;
@@ -47,9 +48,21 @@ async function handlePATCH(req: NextRequest, { params }: Params) {
   const a = await societyContentAccess(req, id);
   const doc = a ? await load(a.societyId, docId) : null;
   if (!a || !doc) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  if (doc.uploaded_by !== a.session?.sub && !a.canModerate) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  const me = a.session?.sub ?? null;
+  const holder = !!me && doc.checked_out_by === me;
+  // Checked out by someone else: nobody else edits it until it's checked in (Society Admins can release it)
+  if (doc.checked_out_by && !holder) {
+    const { rows: [u] } = await pool.query('SELECT user_handle FROM users WHERE id = $1', [doc.checked_out_by]);
+    return NextResponse.json({ error: `Checked out by @${u?.user_handle ?? 'someone'}: it can be edited once it’s checked in` }, { status: 409 });
+  }
+  // The uploader and Society Admins edit; so does whoever has it checked out
+  if (doc.uploaded_by !== me && !a.canModerate && !holder) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
   const body = await req.json().catch(() => ({}));
+  // Whoever has it checked out may change its title and text only
+  if (holder && doc.uploaded_by !== me && !a.canModerate && ('folderId' in body || 'isPublic' in body || 'description' in body)) {
+    return NextResponse.json({ error: 'Only the uploader or a Society Admin can move it or change its description' }, { status: 403 });
+  }
   const sets: string[] = []; const vals: unknown[] = [];
   const set = (c: string, v: unknown) => { vals.push(v); sets.push(`${c} = $${vals.length}`); };
   if (typeof body.isPublic === 'boolean') {
@@ -89,8 +102,18 @@ async function handlePATCH(req: NextRequest, { params }: Params) {
     }
   }
   if (sets.length) {
+    const newText = typeof body.body === 'string' && doc.kind === 'note';
+    vals.push(me);
+    const by = `updated_by = $${vals.length}`;
     vals.push(docId);
-    await pool.query(`UPDATE documents SET ${sets.join(', ')}, updated_at = now() WHERE id = $${vals.length}`, vals);
+    await inTx(async c => {
+      // A note's earlier text goes to the archive when its text changes (not in sealed folders)
+      if (newText && me && !(await notVersionable(a.societyId, doc))) {
+        const cur = await lockDoc(c, a.societyId, docId);
+        if (cur) { await archiveCurrent(c, cur, me); sets.push('version = version + 1', 'version_note = NULL'); }
+      }
+      await c.query(`UPDATE documents SET ${sets.join(', ')}, ${by}, updated_at = now() WHERE id = $${vals.length}`, vals);
+    });
   }
   return NextResponse.json({ ok: true });
 }
@@ -102,8 +125,12 @@ export async function DELETE(req: NextRequest, { params }: Params) {
   const doc = a ? await load(a.societyId, docId) : null;
   if (!a || !doc) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   if (doc.uploaded_by !== a.session?.sub && !a.canTakeDown) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-  await pool.query('UPDATE documents SET deleted_at = now(), stored_name = NULL WHERE id = $1', [docId]);
+  if (doc.checked_out_by && doc.checked_out_by !== a.session?.sub && !a.canTakeDown) {
+    return NextResponse.json({ error: 'Someone has this checked out: it can be deleted once it’s checked in' }, { status: 409 });
+  }
+  await pool.query('UPDATE documents SET deleted_at = now(), stored_name = NULL, checked_out_by = NULL, checked_out_at = NULL WHERE id = $1', [docId]);
   await removeFile(a.societyId, doc.stored_name);
+  await removeVersions(a.societyId, docId);   // its archive goes with it
   await revokeShares(a.societyId, { documentId: docId });
   return NextResponse.json({ ok: true });
 }

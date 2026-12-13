@@ -172,6 +172,11 @@ async function transferDoc(client: PoolClient, doc: DocRow, target: number, fold
     // Re-encrypt for the target Society (its key; or plain if it is public)
     if (doc.customer_id !== target) {
       await recryptDocument(client, doc.id, doc.customer_id, target);
+      // Older versions and a check-out belong to the Society it came from
+      const { rows: old } = await client.query(
+        'DELETE FROM document_versions WHERE document_id = $1 RETURNING customer_id, stored_name', [doc.id]);
+      for (const o of old) if (o.stored_name) await unlink(storedPath(o.customer_id, o.stored_name)).catch(() => {});
+      await client.query('UPDATE documents SET checked_out_by = NULL, checked_out_at = NULL WHERE id = $1', [doc.id]);
       // Share links belong to the Society that made them: they stop (private links' copies are deleted)
       const { rows: gone } = await client.query(
         'UPDATE document_shares SET revoked_at = now() WHERE document_id = $1 AND revoked_at IS NULL RETURNING customer_id, stored_name', [doc.id]);

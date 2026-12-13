@@ -47,7 +47,7 @@ function LoginForm() {
         assertion = await startAuthentication({ optionsJSON: optData });
       } catch (err) {
         if (err instanceof Error && err.name === 'NotAllowedError') {
-          setError('Passkey login was cancelled.');
+          setError('No passkey was used. If your device says you have no passkeys for new.vote, you probably don’t have an account yet: create one below (it takes a minute).');
         } else {
           setError('Passkey login failed. Use your recovery words if you have them.');
           setShowFallback(true);
@@ -182,8 +182,8 @@ function LoginForm() {
         </div>
 
         <p className="mt-6 text-center text-xs text-slate-600">
-          No account?{' '}
-          <Link href="/pricing" className="text-blue-400 hover:text-blue-300">See plans</Link>
+          No account yet?{' '}
+          <Link href={next !== '/' ? `/register?next=${encodeURIComponent(next)}` : '/register'} className="text-blue-400 hover:text-blue-300">Create one</Link>
         </p>
       </div>
     </div>

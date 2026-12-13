@@ -76,6 +76,19 @@ export async function GET(req: NextRequest, { params }: Params) {
     ],
     canModerate: a.canModerate,
     tags,
+    // Calendar links (iCal feeds): members only, and only if the Society's admins allow them
+    canSubscribe: a.isMember && !a.isGuest && !a.breakGlass,
+    ...await (async () => {
+      const { rows: [c] } = await pool.query(
+        `SELECT name, allow_calendar_feeds, (SELECT count(*)::int FROM customer_members m WHERE m.customer_id = c.id) AS members
+         FROM customers c WHERE c.id = $1`, [a.societyId]);
+      return {
+        societyName: c?.name ?? 'Society',
+        feedsAllowed: a.isMember && !!c?.allow_calendar_feeds,
+        // For "Undecided" (members who haven't responded): members only
+        memberCount: a.isMember ? c?.members ?? null : null,
+      };
+    })(),
   });
 }
 
