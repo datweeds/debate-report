@@ -56,6 +56,9 @@ export async function moveProject(client: PoolClient, projectId: string, target:
     `DELETE FROM task_category_links l USING project_tasks t
       WHERE t.id = l.project_task_id AND t.project_id = $1`, [projectId]);
   await client.query(
+    `DELETE FROM task_pins x USING project_tasks t
+      WHERE t.id = x.project_task_id AND t.project_id = $1`, [projectId]);
+  await client.query(
     `UPDATE society_tasks s SET converted_to = NULL FROM project_tasks t
       WHERE t.id = s.converted_to AND t.project_id = $1 AND s.customer_id <> $2`, [projectId, target]);
   // Alerts about the project's text go with it

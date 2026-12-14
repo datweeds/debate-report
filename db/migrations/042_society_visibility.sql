@@ -6,11 +6,19 @@
 
 ALTER TABLE customers ADD COLUMN IF NOT EXISTS visibility TEXT NOT NULL DEFAULT 'public'
   CHECK (visibility IN ('public', 'apply', 'invite'));
--- Existing private Societies were hidden from non-members: that is 'invite'
-UPDATE customers SET visibility = CASE WHEN is_public THEN 'public' ELSE 'invite' END;
-
-ALTER TABLE customers DROP COLUMN is_public;
-ALTER TABLE customers ADD COLUMN is_public BOOLEAN GENERATED ALWAYS AS (visibility = 'public') STORED;
+-- Existing private Societies were hidden from non-members: that is 'invite'.
+-- Once only: while is_public is still the old plain column. deploy.sh runs every
+-- migration on every deploy, and run again this turned each 'apply' Society back
+-- into 'invite' (is_public is false for both).
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_name = 'customers' AND column_name = 'is_public' AND is_generated = 'NEVER') THEN
+    UPDATE customers SET visibility = CASE WHEN is_public THEN 'public' ELSE 'invite' END;
+    ALTER TABLE customers DROP COLUMN is_public;
+    ALTER TABLE customers ADD COLUMN is_public BOOLEAN GENERATED ALWAYS AS (visibility = 'public') STORED;
+  END IF;
+END $$;
 
 -- Who created the Society (a Moderator); they become its first moderator
 ALTER TABLE customers ADD COLUMN IF NOT EXISTS created_by TEXT;

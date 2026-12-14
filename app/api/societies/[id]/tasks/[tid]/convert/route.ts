@@ -47,6 +47,7 @@ async function handlePOST(req: NextRequest, { params }: Params) {
        t.due_date, t.status, await sealText(a.societyId, plainText(t.notes)?.slice(0, 5000) ?? null), a.me, group?.id ?? null]));
     await client.query('INSERT INTO project_task_assignees (task_id, user_id, assigned_by) VALUES ($1, $2, $2) ON CONFLICT DO NOTHING', [ptid, a.me]);
     await client.query('UPDATE task_category_links SET project_task_id = $1, task_id = NULL WHERE task_id = $2', [ptid, tid]);
+    await client.query('UPDATE task_pins SET project_task_id = $1, task_id = NULL WHERE task_id = $2', [ptid, tid]);
     await client.query('UPDATE society_tasks SET converted_to = $1, deleted_at = now(), updated_at = now() WHERE id = $2', [ptid, tid]);
     await client.query('DELETE FROM task_shares WHERE task_id = $1', [tid]);
     await client.query('COMMIT');

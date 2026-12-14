@@ -4,7 +4,7 @@ import PublicOnlyNote, { PublicBadge } from '@/components/societies/PublicOnlyNo
 import ReportButton from '@/components/ReportButton';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import DocViewer from './DocViewer';
 import ShareDialog from './ShareDialog';
 import VersionsDialog from './VersionsDialog';
@@ -36,7 +36,6 @@ type Data = {
 const SEALED_FOLDER = 'Sealed folder: its documents (the files themselves, their titles, descriptions and links) and its folder names are end-to-end encrypted, so only members can read them, not new.vote. File types and sizes stay visible. Sealed documents can’t be moved or copied elsewhere, and there is no AI, abuse scanning or Sys Admin emergency access.';
 const aadOf = (rootId: string) => itemAad('folder', rootId);
 
-const INLINE = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'text/plain']);
 const inputCls = 'w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder-slate-600 focus:border-blue-500 focus:outline-none';
 
 function bytes(n: number | null) {
@@ -47,6 +46,42 @@ function bytes(n: number | null) {
 }
 const day = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const dayTime = (d: string) => new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+// Row actions show as icons; the word (and any longer explanation) is the hover text
+const ICON = {
+  checkOut: 'M9 8.25H7.5a2.25 2.25 0 0 0-2.25 2.25v9a2.25 2.25 0 0 0 2.25 2.25h9a2.25 2.25 0 0 0 2.25-2.25v-9a2.25 2.25 0 0 0-2.25-2.25H15m0-3-3-3m0 0-3 3m3-3V15',
+  checkIn: 'M9 8.25H7.5a2.25 2.25 0 0 0-2.25 2.25v9a2.25 2.25 0 0 0 2.25 2.25h9a2.25 2.25 0 0 0 2.25-2.25v-9a2.25 2.25 0 0 0-2.25-2.25H15M9 12l3 3m0 0 3-3m-3 3V2.25',
+  versions: 'M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
+  download: 'M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3',
+  globe: 'M12 21a9.004 9.004 0 0 0 8.716-6.747M12 21a9.004 9.004 0 0 1-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 0 1 7.843 4.582M12 3a8.997 8.997 0 0 0-7.843 4.582m15.686 0A11.953 11.953 0 0 1 12 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0 1 21 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0 1 12 16.5a17.92 17.92 0 0 1-8.716-2.247m0 0A9.015 9.015 0 0 1 3 12c0-1.605.42-3.113 1.157-4.418',
+  lock: 'M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z',
+  share: 'M7.217 10.907a2.25 2.25 0 1 0 0 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186 9.566-5.314m-9.566 7.5 9.566 5.314m0 0a2.25 2.25 0 1 0 3.935 2.186 2.25 2.25 0 0 0-3.935-2.186zm0-12.814a2.25 2.25 0 1 0 3.933-2.185 2.25 2.25 0 0 0-3.933 2.185z',
+  move: 'M7.5 21 3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5',
+  edit: 'm16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Z',
+  trash: 'm14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0',
+} as const;
+
+const iconBtn = 'inline-flex items-center gap-0.5 rounded p-1 transition-colors hover:bg-slate-700/50 disabled:opacity-50';
+
+function Glyph({ d }: { d: string }) {
+  return (
+    <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24" aria-hidden>
+      <path strokeLinecap="round" strokeLinejoin="round" d={d} />
+    </svg>
+  );
+}
+
+/** An icon-only action: `label` is the hover text and what screen readers announce. */
+function IconAction({ icon, label, hint, className, onClick, href, disabled, children }: {
+  icon: keyof typeof ICON | 'seal'; label: string; hint?: string; className: string;
+  onClick?: () => void; href?: string; disabled?: boolean; children?: ReactNode;
+}) {
+  const glyph = icon === 'seal' ? <span className="text-sm leading-none" aria-hidden>🔐</span> : <Glyph d={ICON[icon]} />;
+  const props = { title: hint ? `${label}: ${hint}` : label, 'aria-label': label, className: `${iconBtn} ${className}` };
+  return href
+    ? <a href={href} {...props}>{glyph}{children}</a>
+    : <button type="button" onClick={onClick} disabled={disabled} {...props}>{glyph}{children}</button>;
+}
 
 function TypeIcon({ item }: { item: Item }) {
   const label = item.kind === 'link' ? 'LINK' : item.kind === 'note' ? 'NOTE'
@@ -93,6 +128,8 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
   const [converting, setConverting] = useState<string | null>(null);
   const [viewUrl, setViewUrl] = useState<string | null>(null);
   const [sharing, setSharing] = useState<Item | null>(null);
+  const [downloadAsk, setDownloadAsk] = useState<Item | null>(null);   // "check it out first?" before a download
+  const [skipAsk, setSkipAsk] = useState(false);
   // Details and versions of one document (opened ready to check in, from the row's button)
   const [versionsOf, setVersionsOf] = useState<{ id: string; checkIn?: boolean } | null>(null);
   // Notes: one being read, and one being written or edited
@@ -487,6 +524,26 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
     const r = await fetch(`${base}/documents/${i.id}/checkout`, { method: 'POST' });
     if (!r.ok) setError((await r.json().catch(() => ({}))).error ?? 'Couldn’t check it out');
     void load();
+    return r.ok;
+  }
+  // Downloading a file nobody has checked out: suggest checking it out first, in case
+  // they mean to edit it and upload it again (optional: they may just want a copy)
+  const ASK_KEY = 'dr_docs_download_ask_off';
+  function fetchFile(i: Item) {
+    const a = document.createElement('a'); a.href = `${base}/documents/${i.id}/file?download=1`; a.click();
+  }
+  function startDownload(i: Item) {
+    let off = false;
+    try { off = localStorage.getItem(ASK_KEY) === '1'; } catch {}
+    if (!off && data?.canCollaborate && versioned(i) && !i.checked_out_by) { setSkipAsk(false); setDownloadAsk(i); return; }
+    fetchFile(i);
+  }
+  async function finishDownload(checkOutFirst: boolean) {
+    const i = downloadAsk; if (!i) return;
+    if (skipAsk) { try { localStorage.setItem(ASK_KEY, '1'); } catch {} }
+    setDownloadAsk(null);
+    if (checkOutFirst && !(await checkOut(i))) return;   // the error says why (e.g. someone else just checked it out)
+    fetchFile(i);
   }
   const canDelete = (i: Item) => i.uploaded_by === data.me || data.canTakeDown;
   // Links for people outside the Society: moderators, files only (sealed ones need this browser to hold the key)
@@ -672,11 +729,11 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
                   </span>
                 </button>
                 {data.canModerate && (
-                  <span className="flex gap-3 text-xs">
-                    {canSend && !f.seal_root && <button onClick={() => startSend({ type: 'folder', id: f.id, name: f.name })} className="text-violet-300 hover:text-violet-200">Move / copy</button>}
-                    {data.canSeal && !f.seal_root && !hereRoot && <button onClick={() => sealFolder(f)} disabled={!!converting} className="text-emerald-300 hover:text-emerald-200">🔐 Seal</button>}
-                    {(!f.seal_root || rootKeys.get(f.seal_root)?.keys.size) && <button onClick={() => renameFolder(f)} className="text-slate-400 hover:text-slate-200">Rename</button>}
-                    <button onClick={() => deleteFolder(f)} className="text-rose-400 hover:text-rose-300">Delete</button>
+                  <span className="flex gap-1">
+                    {canSend && !f.seal_root && <IconAction icon="move" label="Move / copy" onClick={() => startSend({ type: 'folder', id: f.id, name: f.name })} className="text-violet-300 hover:text-violet-200" />}
+                    {data.canSeal && !f.seal_root && !hereRoot && <IconAction icon="seal" label="Seal" hint="end-to-end encrypt this folder" onClick={() => sealFolder(f)} disabled={!!converting} className="text-emerald-300 hover:text-emerald-200" />}
+                    {(!f.seal_root || rootKeys.get(f.seal_root)?.keys.size) && <IconAction icon="edit" label="Rename" onClick={() => renameFolder(f)} className="text-slate-400 hover:text-slate-200" />}
+                    <IconAction icon="trash" label="Delete" onClick={() => deleteFolder(f)} className="text-rose-400 hover:text-rose-300" />
                   </span>
                 )}
               </li>
@@ -747,36 +804,45 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
                     <p className="sm:hidden mt-1 pl-12 text-[11px] text-slate-500">
                       {i.kind === 'file' ? `${bytes(i.size_bytes)} · ` : ''}{day(i.created_at)} · {i.open_count} opens{i.kind === 'file' ? ` · ${i.download_count} downloads` : ''}
                     </p>
-                    <span className="mt-1 flex flex-wrap justify-end gap-x-3 gap-y-1 pl-12 text-xs sm:mt-0 sm:pl-0">
+                    <span className="mt-1 flex flex-wrap justify-end gap-x-1 gap-y-1 pl-12 sm:mt-0 sm:pl-0">
                       {data.canCollaborate && versioned(i) && !i.checked_out_by && (
-                        <button onClick={() => void checkOut(i)} className="text-amber-300 hover:text-amber-200" title="Register yourself as working on it: nobody else can change it until you check it in">Check out</button>
+                        <IconAction icon="checkOut" label="Check out" hint="register yourself as working on it: nobody else can change it until you check it in"
+                          onClick={() => void checkOut(i)} className="text-amber-300 hover:text-amber-200" />
                       )}
                       {data.canCollaborate && versioned(i) && i.checked_out_by === data.me && (
-                        <button onClick={() => setVersionsOf({ id: i.id, checkIn: true })} className="font-semibold text-emerald-300 hover:text-emerald-200">Check in</button>
+                        <IconAction icon="checkIn" label="Check in" onClick={() => setVersionsOf({ id: i.id, checkIn: true })} className="text-emerald-300 hover:text-emerald-200" />
                       )}
                       {!data.publicOnly && versioned(i) && (
-                        <button onClick={() => setVersionsOf({ id: i.id })} className="text-slate-300 hover:text-slate-100" title="Details, status and earlier versions">
-                          Versions{i.version_count ? ` (${i.version_count})` : ''}
-                        </button>
+                        <IconAction icon="versions" label={`Versions${i.version_count ? ` (${i.version_count})` : ''}`} hint="details, status and earlier versions"
+                          onClick={() => setVersionsOf({ id: i.id })} className="text-slate-300 hover:text-slate-100">
+                          {(i.version_count ?? 0) > 1 && <span className="text-[10px] tabular-nums">{i.version_count}</span>}
+                        </IconAction>
                       )}
                       {i.kind === 'file' && i.protection === 'sealed' && (
-                        <button onClick={() => downloadSealed(i)} className="text-blue-400 hover:text-blue-300">Download</button>
+                        <IconAction icon="download" label="Download" onClick={() => downloadSealed(i)} className="text-blue-400 hover:text-blue-300" />
                       )}
                       {i.kind === 'file' && i.protection !== 'sealed' && (
-                        <a href={`${base}/documents/${i.id}/file?download=1`} className="text-blue-400 hover:text-blue-300"
-                          title={INLINE.has(i.mime_type ?? '') ? 'Download' : 'Download (opens as a download)'}>Download</a>
+                        <IconAction icon="download" label="Download" onClick={() => startDownload(i)} className="text-blue-400 hover:text-blue-300" />
                       )}
                       {data.canMarkPublic && i.protection !== 'sealed' && (
-                        <button onClick={() => setPublic(i, !i.is_public)} className="text-slate-400 hover:text-emerald-300"
-                          title={i.is_public ? 'Only signed-in people can see it' : 'Let anyone see it, signed in or not'}>{i.is_public ? 'Make private' : 'Make Public'}</button>
+                        <IconAction icon={i.is_public ? 'lock' : 'globe'} label={i.is_public ? 'Make private' : 'Make Public'}
+                          hint={i.is_public ? 'only signed-in people can see it' : 'let anyone see it, signed in or not'}
+                          onClick={() => setPublic(i, !i.is_public)} className="text-slate-400 hover:text-emerald-300" />
                       )}
-                      {!data.publicOnly && <button onClick={() => setSharing(i)} className="text-emerald-300 hover:text-emerald-200"
-                        title={shareOutside(i) ? 'Reference it in a note, event or discussion, or make a link for people outside this Society' : 'Reference it in a note, event or discussion'}>Share</button>}
-                      {canSend && !hereRoot && i.protection !== 'sealed' && <button onClick={() => startSend({ type: 'doc', id: i.id, name: i.title })} className="text-violet-300 hover:text-violet-200">Move / copy</button>}
-                      {canEdit(i) && canWriteHere && <button onClick={() => (i.kind === 'note' ? void editNote(i.id) : startEdit(i))} className="text-slate-400 hover:text-slate-200">Edit</button>}
-                      {canDelete(i) && <button onClick={() => remove(i)} className="text-rose-400 hover:text-rose-300">Delete</button>}
+                      {!data.publicOnly && (
+                        <IconAction icon="share" label="Share" onClick={() => setSharing(i)} className="text-emerald-300 hover:text-emerald-200"
+                          hint={shareOutside(i) ? 'reference it in a note, event or discussion, or make a link for people outside this Society' : 'reference it in a note, event or discussion'} />
+                      )}
+                      {canSend && !hereRoot && i.protection !== 'sealed' && (
+                        <IconAction icon="move" label="Move / copy" onClick={() => startSend({ type: 'doc', id: i.id, name: i.title })} className="text-violet-300 hover:text-violet-200" />
+                      )}
+                      {canEdit(i) && canWriteHere && (
+                        <IconAction icon="edit" label="Edit" onClick={() => (i.kind === 'note' ? void editNote(i.id) : startEdit(i))} className="text-slate-400 hover:text-slate-200" />
+                      )}
+                      {canDelete(i) && <IconAction icon="trash" label="Delete" onClick={() => remove(i)} className="text-rose-400 hover:text-rose-300" />}
                       {i.uploaded_by !== data.me && (
                         <ReportButton kind="document" id={i.id} what={i.kind === 'note' ? 'this note' : 'this document'} sealed={i.protection === 'sealed'}
+                          label="" className={`${iconBtn} text-slate-500 hover:text-amber-300`}
                           shown={() => [i.title, i.description, i.kind === 'file' ? i.file_name : i.url].filter(Boolean).join('\n')} />
                       )}
                     </span>
@@ -792,6 +858,33 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
         <VersionsDialog base={base} docId={versionsOf.id} canModerate={data.canModerate} startCheckIn={versionsOf.checkIn}
           onEditNote={() => { const id = versionsOf.id; setVersionsOf(null); void editNote(id); }}
           onClose={() => setVersionsOf(null)} onChanged={() => void load()} />
+      )}
+      {downloadAsk && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-[2px]" onClick={() => setDownloadAsk(null)} />
+          <div role="dialog" aria-modal="true" aria-labelledby="dl-ask-title"
+            className="relative z-10 w-full max-w-md overflow-hidden rounded-2xl border border-slate-700 bg-dr-card text-left shadow-2xl">
+            <div className="space-y-3 px-5 py-4">
+              <p id="dl-ask-title" className="text-sm font-semibold text-slate-100">Going to edit “{downloadAsk.title}”?</p>
+              <p className="text-sm leading-relaxed text-slate-300">
+                If you plan to change it and upload it again, check it out first. Others will see you’re working on it,
+                and nobody else can change it until you check it back in with your new version.
+              </p>
+              <p className="text-xs text-slate-500">Just want a copy to read or keep? Download it without checking out.</p>
+              <label className="flex items-center gap-2 text-xs text-slate-400">
+                <input type="checkbox" checked={skipAsk} onChange={e => setSkipAsk(e.target.checked)} className="accent-blue-500" />
+                Don’t ask me again on this device
+              </label>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button onClick={() => void finishDownload(true)} autoFocus
+                  className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-amber-400">Check out and download</button>
+                <button onClick={() => void finishDownload(false)}
+                  className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-200 hover:bg-slate-800">Just download</button>
+                <button onClick={() => setDownloadAsk(null)} className="px-2 text-sm text-slate-500 hover:text-slate-300">Cancel</button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
       {sharing && <ShareDialog base={base} society={societyId} outside={shareOutside(sharing)} doc={sharing} plainBytes={() => plainBytes(sharing)} onClose={() => setSharing(null)} />}
 

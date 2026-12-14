@@ -23,6 +23,19 @@ export default function HomePage() {
   const [entering, setEntering] = useState<number | null>(null);
   const [browsing, setBrowsing] = useState<{ kind?: Kind; topic?: string } | null>(null);
   const topicCounts = useTopicCounts(user?.sub);
+  // The most recent newsletter issue for the "From the Newsletter" card (undefined while loading)
+  const [latestNews, setLatestNews] = useState<{ title: string; href: string; summary: string } | null | undefined>(undefined);
+  useEffect(() => {
+    fetch('/api/newsletter/latest')
+      .then(r => r.ok ? r.json() : null)
+      .then(d => setLatestNews(d?.latest ?? null))
+      .catch(() => setLatestNews(null));
+  }, []);
+  // Nothing sent yet (or it couldn't load): the welcome article
+  const newsCard = latestNews ?? (latestNews === null ? {
+    title: 'Welcome to new.vote', href: '/blog/welcome-to-debate-report',
+    summary: 'Structured, evidence-led debate for everyone. Here’s what we’re building, why it matters, and what comes next.',
+  } : null);
 
   // A few Societies at random (the visitor's own private ones first)
   useEffect(() => {
@@ -265,19 +278,21 @@ export default function HomePage() {
                 All posts →
               </Link>
             </div>
-            <div className="rounded-lg border border-blue-900/15 bg-dr-base/60 px-5 py-4 flex items-start justify-between gap-4">
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-slate-200 mb-1">Welcome to new.vote</p>
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  Structured, evidence-led debate for everyone. Here&apos;s what we&apos;re building, why it matters, and what comes next.
-                </p>
-              </div>
-              <Link
-                href="/blog/welcome-to-debate-report"
-                className="flex-shrink-0 rounded-lg border border-blue-700/40 px-3 py-1.5 text-xs font-medium text-blue-400 hover:bg-blue-500/10 transition-colors"
-              >
-                Read
-              </Link>
+            <div className="min-h-[4.5rem] rounded-lg border border-blue-900/15 bg-dr-base/60 px-5 py-4 flex items-start justify-between gap-4">
+              {newsCard && (
+                <>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-slate-200 mb-1">{newsCard.title}</p>
+                    {newsCard.summary && <p className="text-xs text-slate-500 leading-relaxed">{newsCard.summary}</p>}
+                  </div>
+                  <Link
+                    href={newsCard.href}
+                    className="flex-shrink-0 rounded-lg border border-blue-700/40 px-3 py-1.5 text-xs font-medium text-blue-400 hover:bg-blue-500/10 transition-colors"
+                  >
+                    Read
+                  </Link>
+                </>
+              )}
             </div>
             <p className="text-xs text-slate-600 mt-4 text-center">
               <Link href="/blog" className="text-blue-500 hover:text-blue-400 underline underline-offset-2 transition-colors">

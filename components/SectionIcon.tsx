@@ -31,11 +31,12 @@ export const SECTION_TINT: Record<string, string> = {
   members: 'text-pink-300',
 };
 
-export default function SectionIcon({ k, className = 'h-4 w-4' }: { k: string; className?: string }) {
+// strokeWidth: line thickness (in 24ths of the icon); thinner suits the large icons
+export default function SectionIcon({ k, className = 'h-4 w-4', strokeWidth = 1.8 }: { k: string; className?: string; strokeWidth?: number }) {
   const d = SECTION_ICONS[k];
   if (!d) return null;
   return (
-    <svg className={className} fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24" aria-hidden="true">
+    <svg className={className} fill="none" stroke="currentColor" strokeWidth={strokeWidth} viewBox="0 0 24 24" aria-hidden="true">
       <path strokeLinecap="round" strokeLinejoin="round" d={d} />
     </svg>
   );

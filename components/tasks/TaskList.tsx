@@ -15,7 +15,7 @@ import {
 
 type Show = 'mine' | 'tasks' | 'shared' | 'project-mine' | 'project-all' | 'all';
 type SortKey = 'ref' | 'title' | 'type' | 'owner' | 'status' | 'priority' | 'due' | 'updated';
-type Filters = { show: Show; statuses: string[]; priorities: string[]; categories: string[]; project: string; dueBy: string; overdue: boolean; q: string };
+type Filters = { show: Show; statuses: string[]; priorities: string[]; categories: string[]; project: string; dueBy: string; overdue: boolean; q: string; pinnedFirst: boolean };
 type Sort = { key: SortKey; dir: 1 | -1 };
 
 const SHOW: { v: Show; label: string }[] = [
@@ -26,8 +26,8 @@ const SHOW: { v: Show; label: string }[] = [
   { v: 'project-all', label: 'All Project Tasks' },
   { v: 'all', label: 'Everything I can see' },
 ];
-const OPEN = ['new', 'in_progress', 'paused'];
-const DEFAULT_FILTERS: Filters = { show: 'mine', statuses: OPEN, priorities: [], categories: [], project: '', dueBy: '', overdue: false, q: '' };
+// On load: New and In Progress, with your pinned tasks first
+const DEFAULT_FILTERS: Filters = { show: 'mine', statuses: ['new', 'in_progress'], priorities: [], categories: [], project: '', dueBy: '', overdue: false, q: '', pinnedFirst: true };
 const DEFAULT_SORT: Sort = { key: 'due', dir: 1 };
 const STATUS_ORDER = ['new', 'in_progress', 'paused', 'complete'];
 
@@ -36,13 +36,15 @@ type Row = {
   status: string; priority: Swatch | null; prioRank: number; due: string | null; updated: string;
   categories: string[]; text: string; mine: boolean; assignedToMe: boolean; projectId: string | null; note: string;
   owner: string; shared: boolean;   // whose it is ('You', @author, or a Project Task's assignees); mine and visible to others
+  pinned: boolean;   // this member's own pin
   q?: QuickTask; p?: ProjectTask;
 };
 
 function readSaved(key: string): { filters: Filters; sort: Sort } {
   try {
     const v = JSON.parse(localStorage.getItem(key) ?? 'null');
-    if (v?.filters && v?.sort) return { filters: { ...DEFAULT_FILTERS, ...v.filters }, sort: v.sort };
+    // The rest of the saved view comes back; status and pins start from the defaults each time
+    if (v?.filters && v?.sort) return { filters: { ...DEFAULT_FILTERS, ...v.filters, statuses: DEFAULT_FILTERS.statuses, pinnedFirst: DEFAULT_FILTERS.pinnedFirst }, sort: v.sort };
   } catch { /* none saved, or storage blocked */ }
   return { filters: DEFAULT_FILTERS, sort: DEFAULT_SORT };
 }
@@ -149,7 +151,7 @@ export default function TaskList({ societyId }: { societyId: number }) {
         ].filter(Boolean).join(' · '),
         // Whose task it is to do: the member it's given to
         owner: t.assigned_to_me ? 'You' : `@${t.assignee ?? t.owner ?? 'unknown'}`, shared: t.mine && (t.shared_all || !!t.shares?.length),
-        q: t,
+        pinned: !!t.pinned, q: t,
       })),
       ...projectTasks.map((p): Row => ({
         key: `p:${p.id}`, kind: 'project', id: p.id, ref: p.project, title: p.name, locked: !!p.locked,
@@ -158,7 +160,7 @@ export default function TaskList({ societyId }: { societyId: number }) {
         mine: false, assignedToMe: p.assigned_to_me, projectId: p.project_id,
         note: '',
         owner: p.assignees.length ? p.assignees.map(a => a.id === data.me ? 'You' : '@' + a.handle).join(', ') : 'Unassigned', shared: false,
-        p,
+        pinned: !!p.pinned, p,
       })),
     ];
   }, [data, projectTasks]);
@@ -197,7 +199,8 @@ export default function TaskList({ societyId }: { societyId: number }) {
       if (a.prioRank !== b.prioRank) return a.prioRank - b.prioRank;
       return a.ref.localeCompare(b.ref, 'en', { numeric: true });
     };
-    return list.sort(cmp);
+    // Pinned ones first (among those that pass the filters), each group in the chosen order
+    return list.sort((a, b) => f.pinnedFirst && a.pinned !== b.pinned ? (a.pinned ? -1 : 1) : cmp(a, b));
   }, [rows, filters, sort, data?.readOnly]);
 
   // ?task=<id>: open it (from the Calendar, a reference or the abuse queue)
@@ -232,6 +235,16 @@ export default function TaskList({ societyId }: { societyId: number }) {
     if (!r.ok) setError(String(r.data.error ?? 'Couldn’t change it'));
     void load();
   }
+  async function togglePin(r: Row) {
+    const pinned = !r.pinned;
+    setData(d => d && {
+      ...d,
+      tasks: d.tasks.map(x => r.kind === 'task' && x.id === r.id ? { ...x, pinned } : x),
+      projectTasks: d.projectTasks.map(x => r.kind === 'project' && x.id === r.id ? { ...x, pinned } : x),
+    });
+    const res = await send(`${base}/pins`, 'POST', r.kind === 'task' ? { taskId: r.id, pinned } : { projectTaskId: r.id, pinned });
+    if (!res.ok) { setError(String(res.data.error ?? 'Couldn’t pin it')); void load(); }
+  }
   const sortBy = (key: SortKey) => update({}, { key, dir: sort.key === key ? (sort.dir === 1 ? -1 : 1) : 1 });
   const toggleStatus = (s: string) => update({ statuses: filters.statuses.includes(s) ? filters.statuses.filter(x => x !== s) : [...filters.statuses, s] });
 
@@ -248,6 +261,11 @@ export default function TaskList({ societyId }: { societyId: number }) {
   const projects = [...new Map(projectTasks.map(p => [p.project_id, p.project])).entries()];
   const showsProjects = filters.show !== 'tasks' && filters.show !== 'shared';
   const filtered = JSON.stringify(filters) !== JSON.stringify(DEFAULT_FILTERS);
+  const pin = (r: Row) => data.readOnly ? null : (
+    <button type="button" onClick={e => { e.stopPropagation(); void togglePin(r); }} aria-pressed={r.pinned}
+      aria-label={r.pinned ? `Unpin ${r.title}` : `Pin ${r.title}`} title={r.pinned ? 'Pinned: click to unpin' : 'Pin to the top'}
+      className={`shrink-0 px-0.5 text-xs leading-none ${r.pinned ? '' : 'opacity-20 grayscale hover:opacity-70'}`}>📌</button>
+  );
   const head = (k: SortKey, children: React.ReactNode, cls = '') => (
     <th key={k} scope="col" className={`px-2 py-2 text-left font-semibold ${cls}`} aria-sort={sort.key === k ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
       <button type="button" onClick={() => sortBy(k)} className={`inline-flex items-center gap-1 uppercase tracking-wider hover:text-slate-200 ${sort.key === k ? 'text-slate-200' : ''}`}>
@@ -335,13 +353,18 @@ export default function TaskList({ societyId }: { societyId: number }) {
             <input type="date" value={filters.dueBy} onChange={e => update({ dueBy: e.target.value })} className={smallInput} /></label>
           <button type="button" onClick={() => update({ overdue: !filters.overdue })} aria-pressed={filters.overdue}
             className={`rounded-lg border px-2 py-1.5 text-xs ${filters.overdue ? 'border-rose-500/60 bg-rose-500/10 text-rose-300' : 'border-slate-700 text-slate-400 hover:text-slate-200'}`}>Overdue</button>
+          {!data.readOnly && (
+            <button type="button" onClick={() => update({ pinnedFirst: !filters.pinnedFirst })} aria-pressed={filters.pinnedFirst}
+              title="Your pinned tasks at the top of the list"
+              className={`rounded-lg border px-2 py-1.5 text-xs ${filters.pinnedFirst ? 'border-amber-500/60 bg-amber-500/10 text-amber-200' : 'border-slate-700 text-slate-400 hover:text-slate-200'}`}>📌 Pinned first</button>
+          )}
           <input value={filters.q} onChange={e => update({ q: e.target.value })} placeholder="Search…" aria-label="Search" className={`${smallInput} min-w-[8rem] flex-1`} />
         </div>
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <span className="text-slate-500">Status:</span>
           {STATUS_ORDER.map(s => (
             <button key={s} type="button" onClick={() => toggleStatus(s)} aria-pressed={filters.statuses.includes(s)}
-              className={`rounded-full border px-2.5 py-0.5 ${filters.statuses.includes(s) ? TASK_STATUS[s].cls : 'border-slate-700 text-slate-500 hover:text-slate-300'}`}>
+              className={`rounded-full ${filters.statuses.includes(s) ? `border-2 px-[9px] py-px font-semibold ${TASK_STATUS[s].cls}` : 'border px-2.5 py-0.5 border-slate-700 text-slate-500 hover:text-slate-300'}`}>
               {TASK_STATUS[s].label}
             </button>
           ))}
@@ -377,7 +400,9 @@ export default function TaskList({ societyId }: { societyId: number }) {
                   const desc = r.q ? plain(r.q.description) : plain(r.p?.description ?? null);
                   return (
                     <tr key={r.key} onClick={() => open(r)} className="cursor-pointer border-b border-slate-800/60 last:border-0 hover:bg-slate-800/30">
-                      <td className="truncate px-2 py-2 font-mono text-xs text-slate-500" title={r.kind === 'project' ? r.ref : undefined}>{r.kind === 'task' ? r.ref : r.ref}</td>
+                      <td className="px-2 py-2 font-mono text-xs text-slate-500" title={r.kind === 'project' ? r.ref : undefined}>
+                        <span className="flex items-center gap-1"><span className="truncate">{r.ref}</span>{pin(r)}</span>
+                      </td>
                       <td className="px-2 py-2" title={desc || undefined}>
                         <span className="block truncate font-medium text-slate-100">{r.locked && '🔐 '}{r.title}</span>
                         <span className="block truncate text-[11px] text-slate-500">{[r.note, desc].filter(Boolean).join(' · ')}</span>
@@ -414,19 +439,21 @@ export default function TaskList({ societyId }: { societyId: number }) {
               </select>
             </label>
             {shown.map(r => (
-              <button key={r.key} onClick={() => open(r)} className="block w-full rounded-xl border border-slate-800 bg-dr-card px-3 py-2.5 text-left hover:bg-slate-800/30">
+              <div key={r.key} role="button" tabIndex={0} onClick={() => open(r)}
+                onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(r); } }}
+                className="block w-full cursor-pointer rounded-xl border border-slate-800 bg-dr-card px-3 py-2.5 text-left hover:bg-slate-800/30">
                 <span className="flex items-baseline gap-2">
                   <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-100">{r.locked && '🔐 '}{r.title}</span>
                   <span className={`text-[11px] ${overdue(r.due, r.status) ? 'font-semibold text-rose-400' : 'text-slate-400'}`}>{fmtDay(r.due)}</span>
                 </span>
                 <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-                  <span className="font-mono">{r.kind === 'task' ? r.ref : `Project · ${r.ref}`}</span>
+                  <span className="inline-flex items-center gap-1 font-mono">{r.kind === 'task' ? r.ref : `Project · ${r.ref}`}{pin(r)}</span>
                   <span className={r.owner === 'You' ? '' : 'font-medium text-violet-300'}>{r.owner}{r.shared && ' 👥'}</span>
                   <span className={`rounded-full border px-1.5 ${TASK_STATUS[r.status]?.cls ?? ''}`}>{TASK_STATUS[r.status]?.label}</span>
                   {r.priority && <Chip s={r.priority} />}
                   {r.categories.map(c => catById.get(c)).filter(Boolean).map(c => <Chip key={c!.id} s={c!} />)}
                 </span>
-              </button>
+              </div>
             ))}
           </div>
         </>

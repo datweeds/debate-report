@@ -25,7 +25,7 @@ const NEVER = new Set([
   'age_concerns', 'age_check_sessions', 'project_task_reminders', 'calendar_feeds',   // concerns name who raised them; sessions hold one-time keys
 ]);
 // Members' personal tools: private to each member, so not in a Society export
-const PERSONAL = new Set(['task_categories', 'task_category_links']);
+const PERSONAL = new Set(['task_categories', 'task_category_links', 'task_pins']);
 
 type Row = Record<string, unknown>;
 type Fk = { child: string; col: string; parent: string; pcol: string };

@@ -9,11 +9,18 @@
 -- and forum_members/join_requests/invitations are empty system-wide — this
 -- is a clean replace, not a data migration.
 
-ALTER TABLE statements
-  ADD COLUMN IF NOT EXISTS debate_visibility TEXT NOT NULL DEFAULT 'public'
-  CHECK (debate_visibility IN ('public', 'apply', 'invite'));
-
-UPDATE statements SET debate_visibility = 'public' WHERE stat_type = 'resolution';
+-- Once only: deploy.sh runs every migration on every deploy, and run again the
+-- UPDATE made every debate public, undoing Society Admins' Apply/Invite settings.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                 WHERE table_name = 'statements' AND column_name = 'debate_visibility') THEN
+    ALTER TABLE statements
+      ADD COLUMN debate_visibility TEXT NOT NULL DEFAULT 'public'
+      CHECK (debate_visibility IN ('public', 'apply', 'invite'));
+    UPDATE statements SET debate_visibility = 'public' WHERE stat_type = 'resolution';
+  END IF;
+END $$;
 
 -- Replacements for forum_members / join_requests / invitations, keyed on the
 -- debate itself (statements.id) instead of debate_forums.id. user_id is TEXT

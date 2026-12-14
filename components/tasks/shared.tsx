@@ -21,12 +21,14 @@ export type QuickTask = {
   created_at: string; updated_at: string | null; completed_at: string | null;
   mine: boolean; owner: string | null; shares: Person[] | null; categories: string[];
   assignee_id: string | null; assignee: string | null; assigned_to_me: boolean;   // who it's given to (by default, its author)
+  pinned?: boolean;   // this member's own pin
 };
 export type ProjectTask = {
   id: string; project_id: string; project: string; protection: string; name: string;
   description: string | null; comments: string | null; status: string; due_date: string | null;
   created_at: string; updated_at: string | null; assigned_to_me: boolean; assignees: Person[]; categories: string[];
   locked?: boolean;   // sealed, and this device can't open it
+  pinned?: boolean;
 };
 export type ConvertTarget = { id: string; name: string; groups: { id: string; name: string }[] };
 export type TasksData = {

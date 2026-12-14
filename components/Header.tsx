@@ -11,7 +11,7 @@ import { sectionsFor, societySectionHref, isSectionActive, societyRef } from './
 import { siteTitle } from '@/lib/sitePages';
 import { groupPaths } from './dashboard/GroupTabs';
 import SocietyBrowser from './societies/SocietyBrowser';
-import { KeyIcon, LockIcon } from './societies/SocietyIcons';
+import { KeyIcon, LockIcon, VisibilityBadge } from './societies/SocietyIcons';
 import AreaFilterControl from './areas/AreaFilterControl';
 import { matchIds, useAreaIndex, useMyAreas, type AreaFilter } from './areas/myArea';
 import { TOPIC_OPTIONS, topicLabel, useSocietySearch, useTopicCounts, type Kind } from './societies/societyFind';
@@ -490,18 +490,21 @@ export default function Header() {
             const viewed = viewedSociety ? all.find(x => x.id === viewedSociety) : null;
             const title = viewed?.name ?? societies?.current?.name;
             const titleId = viewed?.id ?? societies?.current?.id;
-            const titleRef = societyRef(titleId ?? 0, (viewed ?? all.find(x => x.id === titleId))?.slug);
+            const titleSoc = viewed ?? all.find(x => x.id === titleId);
+            const titleRef = societyRef(titleId ?? 0, titleSoc?.slug);
             if (!title || !titleId) return null;
-            // The title links to the Society's About page
+            // The title links to the Society's About page; after it, whether the Society is public or private
             return viewed ? (
               <Link href={`/society/${titleRef}/about`} title={`About ${title}`}
-                className="absolute left-1/2 -translate-x-1/2 max-w-[46%] sm:max-w-[50%] truncate text-center text-base sm:text-2xl font-bold text-slate-100 hover:text-white">
-                {title}
+                className="absolute left-1/2 -translate-x-1/2 max-w-[46%] sm:max-w-[50%] inline-flex items-center justify-center gap-1.5 sm:gap-2 text-base sm:text-2xl font-bold text-slate-100 hover:text-white">
+                <span className="min-w-0 truncate">{title}</span>
+                <VisibilityBadge visibility={titleSoc?.visibility} className="h-4 w-4 sm:h-5 sm:w-5" />
               </Link>
             ) : (
               <Link href={`/society/${titleRef}/about`} title={`About ${title}`}
-                className="hidden sm:block absolute left-1/2 -translate-x-1/2 text-base font-semibold text-slate-200 hover:text-white truncate max-w-[40%] text-center">
-                {title}
+                className="hidden sm:inline-flex absolute left-1/2 -translate-x-1/2 items-center justify-center gap-1.5 text-base font-semibold text-slate-200 hover:text-white max-w-[40%]">
+                <span className="min-w-0 truncate">{title}</span>
+                <VisibilityBadge visibility={titleSoc?.visibility} className="h-4 w-4" />
               </Link>
             );
           })()}

@@ -37,7 +37,8 @@ export async function GET(req: NextRequest, { params }: Params) {
               CASE WHEN t.owner_id = $2 THEN COALESCE((SELECT json_agg(json_build_object('id', su.id, 'handle', su.user_handle) ORDER BY su.user_handle)
                 FROM task_shares s JOIN users su ON su.id = s.user_id WHERE s.task_id = t.id), '[]') END AS shares,
               COALESCE((SELECT json_agg(l.category_id) FROM task_category_links l JOIN task_categories c ON c.id = l.category_id
-                        WHERE l.task_id = t.id AND c.owner_id = $2), '[]') AS categories
+                        WHERE l.task_id = t.id AND c.owner_id = $2), '[]') AS categories,
+              EXISTS (SELECT 1 FROM task_pins x WHERE x.task_id = t.id AND x.user_id = $2) AS pinned
        FROM society_tasks t LEFT JOIN users u ON u.id = t.owner_id
        WHERE t.customer_id = $1 AND t.deleted_at IS NULL AND ${canSeeSql('$2')}
        ORDER BY t.number`,
@@ -49,7 +50,8 @@ export async function GET(req: NextRequest, { params }: Params) {
               COALESCE((SELECT json_agg(json_build_object('id', u.id, 'handle', u.user_handle) ORDER BY u.user_handle)
                         FROM project_task_assignees x JOIN users u ON u.id = x.user_id WHERE x.task_id = t.id), '[]') AS assignees,
               COALESCE((SELECT json_agg(l.category_id) FROM task_category_links l JOIN task_categories c ON c.id = l.category_id
-                        WHERE l.project_task_id = t.id AND c.owner_id = $2), '[]') AS categories
+                        WHERE l.project_task_id = t.id AND c.owner_id = $2), '[]') AS categories,
+              EXISTS (SELECT 1 FROM task_pins x WHERE x.project_task_id = t.id AND x.user_id = $2) AS pinned
        FROM project_tasks t JOIN projects p ON p.id = t.project_id
        WHERE p.customer_id = $1 AND p.deleted_at IS NULL
        ORDER BY p.created_at, t.sort_order LIMIT 3000`,
