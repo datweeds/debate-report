@@ -41,8 +41,9 @@ export default function ShareDialog({ base, society, doc, outside, plainBytes, o
   const [made, setMade] = useState<{ link: string; key: string | null; copied: boolean } | null>(null);
   const [copiedWhat, setCopiedWhat] = useState('');
 
-  const capped = (m: 'public' | 'private') => m === 'public' && privateSociety;
-  const daysFor = (m: 'public' | 'private') => ALL_DAYS.filter(d => !capped(m) || (d != null && d <= CAP));
+  // A public link in a private Society normally lasts up to 14 days; a moderator may choose longer, or never
+  const beyondCap = (m: 'public' | 'private', d: number | null) => m === 'public' && privateSociety && (d == null || d > CAP);
+  const LONG_WARNING = `Longer than the usual ${CAP} days for a private Society: anyone who gets hold of the link can open this document until it expires`;
 
   const load = useCallback(async () => {
     const r = await fetch(url);
@@ -51,8 +52,6 @@ export default function ShareDialog({ base, society, doc, outside, plainBytes, o
     setShares(d.shares); setPrivateSociety(d.privateSociety);
   }, [url]);
   useEffect(() => { if (outside) load(); }, [load, outside]);
-  // Keep the chosen expiry within what this kind of link allows
-  useEffect(() => { if (capped(mode) && (days == null || days > CAP)) setDays(CAP); }, [mode, privateSociety]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function create() {
     setBusy(true); setError(''); setMade(null);
@@ -77,6 +76,8 @@ export default function ShareDialog({ base, society, doc, outside, plainBytes, o
   }
 
   async function extend(s: Share, d: string) {
+    if (beyondCap(s.mode, d === 'never' ? null : Number(d))
+      && !confirm(`${LONG_WARNING}${d === 'never' ? ' (it never expires)' : ''}. Extend it anyway?`)) return;
     setError('');
     const r = await fetch(`${url}/${s.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ days: d }) });
     if (!r.ok) setError((await r.json().catch(() => ({}))).error ?? 'Couldn’t extend the link');
@@ -122,7 +123,7 @@ export default function ShareDialog({ base, society, doc, outside, plainBytes, o
             <span><span className="font-medium text-slate-100">Anyone with the link</span>
               <span className="block text-xs text-slate-400">
                 {sealed ? 'Not for sealed documents: new.vote can’t read them to serve them.'
-                  : `Whoever has the link can open it.${privateSociety ? ` In a private Society it must expire within ${CAP} days; you can extend it later.` : ''}`}
+                  : `Whoever has the link can open it.${privateSociety ? ` In a private Society it usually expires within ${CAP} days, but you can choose longer or never.` : ''}`}
               </span></span>
           </label>
           <label className="flex gap-2 text-sm">
@@ -135,12 +136,17 @@ export default function ShareDialog({ base, society, doc, outside, plainBytes, o
           </label>
           <div className="flex flex-wrap items-center gap-2">
             <select value={days == null ? 'never' : String(days)} onChange={e => setDays(e.target.value === 'never' ? null : Number(e.target.value))} className={inputCls}>
-              {daysFor(mode).map(d => <option key={String(d)} value={d == null ? 'never' : String(d)}>{dayLabel(d)}</option>)}
+              {ALL_DAYS.map(d => <option key={String(d)} value={d == null ? 'never' : String(d)}>{dayLabel(d)}</option>)}
             </select>
             <button onClick={create} disabled={busy} className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50">
               {busy ? (mode === 'private' ? 'Encrypting…' : 'Making link…') : 'Create link and copy'}
             </button>
           </div>
+          {beyondCap(mode, days) && (
+            <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-xs text-amber-300">
+              ⚠ {LONG_WARNING}{days == null ? ', and this one never expires' : ''}. Revoke it here when it’s no longer needed.
+            </p>
+          )}
         </div>
 
         {made && (
@@ -185,7 +191,7 @@ export default function ShareDialog({ base, society, doc, outside, plainBytes, o
                   {s.state !== 'not-allowed' && (
                     <select value="" onChange={e => e.target.value && extend(s, e.target.value)} className={`${inputCls} py-1 text-xs`}>
                       <option value="">Extend…</option>
-                      {daysFor(s.mode).map(d => <option key={String(d)} value={d == null ? 'never' : String(d)}>{d == null ? 'Never expires' : `${dayLabel(d)} from now`}</option>)}
+                      {ALL_DAYS.map(d => <option key={String(d)} value={d == null ? 'never' : String(d)}>{d == null ? 'Never expires' : `${dayLabel(d)} from now`}</option>)}
                     </select>
                   )}
                   <button onClick={() => revoke(s)} className="text-rose-400 hover:text-rose-300">Revoke</button>

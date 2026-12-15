@@ -2,22 +2,32 @@
 # Run this on the Contabo server to deploy or update debate-report.
 # First run: sets up PM2 and builds.
 # Subsequent runs: pulls latest, rebuilds, restarts.
+#
+# Works for any checkout: live (~/debate-report, branch main) or staging
+# (~/debate-report-staging, branch staging). The database comes from that
+# checkout's DATABASE_URL; staging also sets PM2_APP / PM2_ECOSYSTEM / APP_PORT
+# in its .env.production.local. Without them the live defaults apply.
 
 set -e
 
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
-echo "==> Pulling latest code..."
 cd "$APP_DIR"
-git pull origin main
+set -a; [ -f "$APP_DIR/.env.production.local" ] && . "$APP_DIR/.env.production.local"; set +a
+PM2_APP="${PM2_APP:-debate-report}"
+PM2_ECOSYSTEM="${PM2_ECOSYSTEM:-ecosystem.config.cjs}"
+APP_PORT="${APP_PORT:-3004}"
+BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+echo "==> Deploying $PM2_APP from branch $BRANCH"
+
+echo "==> Pulling latest code..."
+git pull origin "$BRANCH"
 
 echo "==> Running database migrations..."
-set -a; [ -f "$APP_DIR/.env.production.local" ] && . "$APP_DIR/.env.production.local"; set +a
 # Each migration runs once: schema_migrations records the ones applied. (Until
 # 2026-12 every migration ran on every deploy, and one-off data fixes in them
 # kept undoing people's settings, e.g. Apply Societies reverting to Invite.)
-export PGPASSWORD="${DB_PASSWORD}"
-db() { psql -h localhost -U debate_report -d debate_report -X -q -v ON_ERROR_STOP=1 "$@"; }
+db() { psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 "$@"; }
 db -c "CREATE TABLE IF NOT EXISTS schema_migrations (filename TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())"
 # The first time on a database that already has the app's tables: every migration
 # up to now has run, so record them all without running them again
@@ -49,10 +59,10 @@ npm run build
 
 echo "==> Restarting PM2..."
 # Start if not running, restart if already running
-npx pm2 describe debate-report > /dev/null 2>&1 \
-  && npx pm2 restart debate-report --update-env \
-  || npx pm2 start ecosystem.config.cjs
+npx pm2 describe "$PM2_APP" > /dev/null 2>&1 \
+  && npx pm2 restart "$PM2_APP" --update-env \
+  || npx pm2 start "$PM2_ECOSYSTEM"
 
 npx pm2 save
 
-echo "==> Done. debate-report is running on port 3004."
+echo "==> Done. $PM2_APP is running on port $APP_PORT."

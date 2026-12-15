@@ -25,8 +25,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   const exp = expiryFor(m.s.mode, m.s.visibility !== 'public', (await req.json().catch(() => ({}))).days);
   if ('error' in exp) return NextResponse.json({ error: exp.error }, { status: 400 });
   const { rows: [s] } = await pool.query(
-    'UPDATE document_shares SET expires_at = $1, extended_at = now() WHERE id = $2 RETURNING expires_at',
-    [exp.expiresAt, m.s.id],
+    'UPDATE document_shares SET expires_at = $1, extended_at = now(), long_expiry_ok = $2 WHERE id = $3 RETURNING expires_at',
+    [exp.expiresAt, exp.longExpiry, m.s.id],
   );
   return NextResponse.json({ expires_at: s.expires_at });
 }

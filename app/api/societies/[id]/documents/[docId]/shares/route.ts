@@ -30,7 +30,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   if (!m) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   if (!m.a.canModerate) return NextResponse.json({ error: 'Only Society Admins can share documents' }, { status: 403 });
   const { rows } = await pool.query(
-    `SELECT s.id, s.mode, s.created_at, s.expires_at, s.extended_at, s.open_count, s.last_opened_at, u.user_handle AS created_by
+    `SELECT s.id, s.mode, s.created_at, s.expires_at, s.extended_at, s.long_expiry_ok, s.open_count, s.last_opened_at, u.user_handle AS created_by
        FROM document_shares s LEFT JOIN users u ON u.id = s.created_by
       WHERE s.document_id = $1 AND s.revoked_at IS NULL ORDER BY s.created_at DESC`,
     [docId],
@@ -80,9 +80,9 @@ async function handlePOST(req: NextRequest, { params }: Params) {
 
   const token = newToken();
   const { rows: [s] } = await pool.query(
-    `INSERT INTO document_shares (document_id, customer_id, token_hash, mode, stored_name, size_bytes, expires_at, created_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, expires_at`,
-    [docId, a.societyId, hashToken(token), mode, storedName, size, exp.expiresAt, a.session!.sub],
+    `INSERT INTO document_shares (document_id, customer_id, token_hash, mode, stored_name, size_bytes, expires_at, created_by, long_expiry_ok)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id, expires_at`,
+    [docId, a.societyId, hashToken(token), mode, storedName, size, exp.expiresAt, a.session!.sub, exp.longExpiry],
   );
   return NextResponse.json({ id: s.id, token, expires_at: s.expires_at }, { status: 201 });
 }

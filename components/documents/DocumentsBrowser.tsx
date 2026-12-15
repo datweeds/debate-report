@@ -22,6 +22,7 @@ type Item = {
   file_name: string | null; mime_type: string | null; size_bytes: number | null; created_at: string;
   open_count: number; download_count: number; uploaded_by: string | null; uploader: string | null;
   protection: 'server' | 'sealed'; seal_root: string | null; is_public?: boolean;
+  share_count?: number;   // working share links (admins only)
   // Collaboration: version, last update, and check-out status
   version?: number; version_count?: number; updated_at?: string | null; updated_by_handle?: string | null;
   checked_out_by?: string | null; checked_out_handle?: string | null; checked_out_at?: string | null;
@@ -830,8 +831,11 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
                           onClick={() => setPublic(i, !i.is_public)} className="text-slate-400 hover:text-emerald-300" />
                       )}
                       {!data.publicOnly && (
-                        <IconAction icon="share" label="Share" onClick={() => setSharing(i)} className="text-emerald-300 hover:text-emerald-200"
-                          hint={shareOutside(i) ? 'reference it in a note, event or discussion, or make a link for people outside this Society' : 'reference it in a note, event or discussion'} />
+                        <IconAction icon="share" label={i.share_count ? `Shared: ${i.share_count} active link${i.share_count === 1 ? '' : 's'}` : 'Share'}
+                          onClick={() => setSharing(i)}
+                          className={`text-emerald-300 hover:text-emerald-200${i.share_count ? ' rounded-full! ring-1 ring-emerald-400/80' : ''}`}
+                          hint={i.share_count ? 'people outside this Society can open it; manage or revoke the links here'
+                            : shareOutside(i) ? 'reference it in a note, event or discussion, or make a link for people outside this Society' : 'reference it in a note, event or discussion'} />
                       )}
                       {canSend && !hereRoot && i.protection !== 'sealed' && (
                         <IconAction icon="move" label="Move / copy" onClick={() => startSend({ type: 'doc', id: i.id, name: i.title })} className="text-violet-300 hover:text-violet-200" />
@@ -886,7 +890,7 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
           </div>
         </div>
       )}
-      {sharing && <ShareDialog base={base} society={societyId} outside={shareOutside(sharing)} doc={sharing} plainBytes={() => plainBytes(sharing)} onClose={() => setSharing(null)} />}
+      {sharing && <ShareDialog base={base} society={societyId} outside={shareOutside(sharing)} doc={sharing} plainBytes={() => plainBytes(sharing)} onClose={() => { setSharing(null); void load(); }} />}
 
       {!data.canPost && !data.publicOnly && (
         <p className="text-xs text-slate-500">

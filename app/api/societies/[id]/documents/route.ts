@@ -11,6 +11,7 @@ import { openRows, sealText } from '@/lib/societyCrypto';
 import { societyContentAccess } from '@/lib/societies';
 import { MEMBER_LIMIT_BYTES, MODERATOR_LIMIT_BYTES, NOTE_MAX_CHARS, NOTE_SEALED_MAX, formatBytes, isHttpUrl, saveFile, isBrowserSealed, saveSealedBytes } from '@/lib/documents';
 import { lockSafe } from '@/lib/lockSafe';
+import { shareState } from '@/lib/documentShares';
 
 type Params = { params: Promise<{ id: string }> };
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -109,6 +110,18 @@ export async function GET(req: NextRequest, { params }: Params) {
   for (const f of folders) f.seal_root = rootId(f.id);
   const here = folderId ? roots.get(folderId) ?? null : null;
   for (const i of items) i.seal_root = here?.id ?? null;
+  // Admins: how many working share links each document has (to highlight the Share icon)
+  if (a.canModerate && items.length) {
+    const { rows: shares } = await pool.query(
+      `SELECT document_id, mode, expires_at, extended_at, created_at, long_expiry_ok FROM document_shares
+        WHERE document_id = ANY($1::uuid[]) AND revoked_at IS NULL`, [items.map(i => i.id)]);
+    const byDoc = new Map(items.map(i => [i.id, i]));
+    for (const i of items) i.share_count = 0;
+    for (const s of shares) {
+      const i = byDoc.get(s.document_id);
+      if (i && shareState({ ...s, visibility: a.societyPublic ? 'public' : 'private', protection: i.protection }) === 'ok') i.share_count++;
+    }
+  }
   // Still being sealed: documents in this sealed folder not yet converted
   let pending = 0;
   if (here) {
