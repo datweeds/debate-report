@@ -54,7 +54,7 @@ const SECTIONS: GuideSection[] = [
       <List items={[
         <>its {b('dates')} run from its first sub-task’s start to its last sub-task’s end;</>,
         <>its {b('effort')} is its sub-tasks’ effort added up;</>,
-        <>its {b('status')} is Complete when they all are, New or Paused when they all are, and In progress otherwise.</>,
+        <>its {b('status')} is Complete when they all are, New or Paused when they all are, and In progress otherwise. Cancelled sub-tasks don’t count, and if they’re all cancelled, so is the parent.</>,
       ]} />
       <P>To change a parent task’s dates, change its sub-tasks.</P>
     </Sub>
@@ -103,7 +103,7 @@ const SECTIONS: GuideSection[] = [
 
   { id: 'running', title: 'Keeping it moving', short: 'Running', body: <>
     <List items={[
-      <Item name="Status:">New, In progress, Paused or Complete. The people on a task can change it, and the project’s progress bar follows.</Item>,
+      <Item name="Status:">New, In progress, Paused, Complete or Cancelled. A cancelled task is never overdue and drops out of the progress count. The people on a task can change it, and the project’s progress bar follows.</Item>,
       <Item name="Status reports:">people on a task report progress, what’s next and what’s blocking. The Status report tab gathers the latest from every task, with what’s overdue, and prints neatly for a committee meeting.</Item>,
       <Item name="RAID log:">keep track of risks, issues, dependencies on others and assumptions, with impact, likelihood and status.</Item>,
       <Item name="The Gantt chart:">every task as a bar on a timeline, grouped by area, with dependency arrows, milestones, due dates and a line for today. Tap a bar to open the task. The Project Manager can drag a bar to move a task, or its right edge to change when it ends; if tasks that wait for it would start too soon, you’re asked whether to move them too.</Item>,

@@ -17,9 +17,9 @@ export async function GET(req: NextRequest, { params }: Params) {
     `SELECT p.id, p.name, p.description, p.status, p.protection,
             to_char(p.start_date, 'YYYY-MM-DD') AS start_date, to_char(p.end_date, 'YYYY-MM-DD') AS end_date,
             m.user_handle AS manager,
-            COUNT(t.id)::int AS task_count,
+            COUNT(t.id) FILTER (WHERE t.status <> 'cancelled')::int AS task_count,
             COUNT(t.id) FILTER (WHERE t.status = 'complete')::int AS done_count,
-            COUNT(t.id) FILTER (WHERE t.status <> 'complete' AND t.due_date < CURRENT_DATE)::int AS overdue_count,
+            COUNT(t.id) FILTER (WHERE t.status NOT IN ('complete', 'cancelled') AND t.due_date < CURRENT_DATE)::int AS overdue_count,
             (SELECT COUNT(*)::int FROM project_raid r WHERE r.project_id = p.id AND r.status = 'open') AS open_raid
      FROM projects p
      LEFT JOIN users m ON m.id = p.manager_id

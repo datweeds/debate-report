@@ -227,7 +227,7 @@ export default function Gantt({ tasks, groups, projectStart, projectEnd, onOpen,
                     {t.is_milestone && (barStart ?? due) != null && (
                       <button onClick={() => { if (dragged.current) { dragged.current = false; return; } onOpen?.(t.id); }} title={`Milestone: ${t.name}${canDrag ? ' (drag to move)' : ''}`}
                         onPointerDown={e => start(e, t, 'move')} onPointerMove={moveBy} onPointerUp={finish} onPointerCancel={() => setDrag(null)}
-                        className={`absolute top-1 text-base leading-none ${t.status === 'complete' ? 'text-emerald-400' : 'text-violet-300'} hover:brightness-125 ${canDrag ? 'cursor-grab touch-none' : ''}`}
+                        className={`absolute top-1 text-base leading-none ${t.status === 'complete' ? 'text-emerald-400' : t.status === 'cancelled' ? 'text-slate-500' : 'text-violet-300'} hover:brightness-125 ${canDrag ? 'cursor-grab touch-none' : ''}`}
                         style={{ left: x((due ?? barStart)!) + (shiftL || growR) * range.px + range.px / 2 - 6 }}>◆</button>
                     )}
                     {!t.is_milestone && barStart != null && barEnd != null && (

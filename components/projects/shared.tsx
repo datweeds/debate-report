@@ -12,7 +12,10 @@ export const TASK_STATUS: Record<string, { label: string; cls: string; bar: stri
   in_progress: { label: 'In progress', cls: 'bg-blue-500/15 text-blue-300 border-blue-500/40',          bar: 'bg-blue-500' },
   paused:      { label: 'Paused',      cls: 'bg-amber-500/15 text-amber-300 border-amber-500/40',       bar: 'bg-amber-500' },
   complete:    { label: 'Complete',    cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40', bar: 'bg-emerald-500' },
+  cancelled:   { label: 'Cancelled',   cls: 'bg-slate-700/30 text-slate-400 border-slate-600/50',       bar: 'bg-slate-600' },
 };
+/** Finished one way or the other: not overdue, not reminded, not open. */
+export const isClosedStatus = (s: string) => s === 'complete' || s === 'cancelled';
 
 export const PROJECT_STATUS: Record<string, { label: string; cls: string }> = {
   active:   { label: 'Active',   cls: 'bg-blue-500/15 text-blue-300 border-blue-500/40' },

@@ -8,7 +8,7 @@ import pool from './db';
 import { societyContentAccess, type SocietyContentAccess } from './societies';
 import { openRows, sealText } from './societyCrypto';
 
-export const QUICK_STATUSES = ['new', 'in_progress', 'paused', 'complete'] as const;
+export const QUICK_STATUSES = ['new', 'in_progress', 'paused', 'complete', 'cancelled'] as const;
 export const TITLE_MAX = 300;
 export const RICH_MAX = 100_000;
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

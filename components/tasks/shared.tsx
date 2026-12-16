@@ -43,7 +43,7 @@ export const inputCls = 'w-full rounded-lg border border-slate-700 bg-slate-900 
 export const smallInput = 'rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-slate-100 focus:border-blue-500 focus:outline-none';
 export const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 export const fmtDay = (d: string | null) => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-export const overdue = (due: string | null, status: string) => !!due && status !== 'complete' && due < todayKey();
+export const overdue = (due: string | null, status: string) => !!due && status !== 'complete' && status !== 'cancelled' && due < todayKey();
 export const plain = (html: string | null) => (html ?? '').replace(/<\/(p|li|h\d|blockquote)>/gi, '\n').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')
   .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').trim();
 

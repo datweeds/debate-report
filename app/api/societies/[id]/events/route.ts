@@ -60,7 +60,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   await openRows(a.societyId, tasks, ['title', 'project']);
   // Sealed projects' task names can't be read here: show them as sealed
   await hideEndToEnd(tasks);
-  const STATUS: Record<string, string> = { new: 'New', in_progress: 'In progress', paused: 'Paused', complete: 'Complete' };
+  const STATUS: Record<string, string> = { new: 'New', in_progress: 'In progress', paused: 'Paused', complete: 'Complete', cancelled: 'Cancelled' };
   // A sealed calendar's text arrives encrypted; members' browsers open it
   const sealed = await sealedSection(a.societyId, 'calendar');
   // A sealed calendar's events can't be Public: visitors see none
@@ -71,8 +71,8 @@ export async function GET(req: NextRequest, { params }: Params) {
     canSeal: a.canModerate && a.isMember && await allowsSealed(a.societyId),
     events,
     tasks: [
-      ...tasks.map(t => ({ ...t, kind: 'project', done: t.status === 'complete', status: STATUS[t.status] ?? t.status, href: `/society/${a.societyId}/projects/${t.project_id}` })),
-      ...quick.map(t => ({ ...t, kind: 'task', done: t.status === 'complete', project: `T-${String(t.number).padStart(4, '0')}`, status: STATUS[t.status] ?? t.status, href: `/society/${a.societyId}/tasks?task=${t.id}` })),
+      ...tasks.map(t => ({ ...t, kind: 'project', done: t.status === 'complete' || t.status === 'cancelled', status: STATUS[t.status] ?? t.status, href: `/society/${a.societyId}/projects/${t.project_id}` })),
+      ...quick.map(t => ({ ...t, kind: 'task', done: t.status === 'complete' || t.status === 'cancelled', project: `T-${String(t.number).padStart(4, '0')}`, status: STATUS[t.status] ?? t.status, href: `/society/${a.societyId}/tasks?task=${t.id}` })),
     ],
     canModerate: a.canModerate,
     tags,

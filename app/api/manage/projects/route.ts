@@ -22,8 +22,8 @@ export async function GET(req: NextRequest) {
     `SELECT p.id, p.customer_id, p.name, p.status, p.protection,
             to_char(p.start_date, 'YYYY-MM-DD') AS start_date, to_char(p.end_date, 'YYYY-MM-DD') AS end_date,
             m.user_handle AS manager, p.created_at,
-            COUNT(t.id)::int AS task_count, COUNT(t.id) FILTER (WHERE t.status = 'complete')::int AS done_count,
-            COUNT(t.id) FILTER (WHERE t.status <> 'complete' AND t.due_date < CURRENT_DATE)::int AS overdue_count
+            COUNT(t.id) FILTER (WHERE t.status <> 'cancelled')::int AS task_count, COUNT(t.id) FILTER (WHERE t.status = 'complete')::int AS done_count,
+            COUNT(t.id) FILTER (WHERE t.status NOT IN ('complete', 'cancelled') AND t.due_date < CURRENT_DATE)::int AS overdue_count
      FROM projects p LEFT JOIN users m ON m.id = p.manager_id LEFT JOIN project_tasks t ON t.project_id = p.id
      WHERE p.customer_id = ANY($1::int[]) AND p.deleted_at IS NULL
      GROUP BY p.id, m.user_handle ORDER BY (p.status = 'complete'), p.created_at DESC`, [societies.map(s => s.id)]);

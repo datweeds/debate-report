@@ -55,7 +55,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         WHERE p.customer_id = $1 AND p.deleted_at IS NULL AND k.created_at > since.t)::int AS tasks_recent,
       (SELECT count(*) FROM society_tasks t WHERE t.customer_id = $1 AND t.deleted_at IS NULL AND (${canSeeSql('$2::uuid')} AND $5::boolean))::int AS my_tasks,
       (SELECT count(*) FROM society_tasks t, since WHERE t.customer_id = $1 AND t.deleted_at IS NULL AND t.created_at > since.t AND (${canSeeSql('$2::uuid')} AND $5::boolean))::int AS my_tasks_recent,
-      (SELECT count(*) FROM society_tasks t WHERE t.customer_id = $1 AND t.deleted_at IS NULL AND t.status <> 'complete' AND (${canSeeSql('$2::uuid')} AND $5::boolean))::int AS my_tasks_open,
+      (SELECT count(*) FROM society_tasks t WHERE t.customer_id = $1 AND t.deleted_at IS NULL AND t.status NOT IN ('complete', 'cancelled') AND (${canSeeSql('$2::uuid')} AND $5::boolean))::int AS my_tasks_open,
       (SELECT count(*) FROM society_principles sp JOIN society_principle_versions v ON v.id = sp.version_id
         WHERE v.customer_id = $1 AND v.is_current)::int AS principles,
       (SELECT count(*) FROM society_principle_versions, since WHERE customer_id = $1 AND created_at > since.t)::int AS principle_versions_recent,

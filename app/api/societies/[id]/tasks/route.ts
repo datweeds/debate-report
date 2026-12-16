@@ -76,7 +76,7 @@ export async function GET(req: NextRequest, { params }: Params) {
     me: a.me, priorities: prios, categories: cats, canManagePriorities: a.canModerate,
     // Moderators managing priorities see how many tasks use each (counts only, every member's tasks)
     priorityCounts: a.canModerate ? Object.fromEntries((await pool.query(
-      `SELECT priority_id, count(*)::int AS n, count(*) FILTER (WHERE status <> 'complete')::int AS open
+      `SELECT priority_id, count(*)::int AS n, count(*) FILTER (WHERE status NOT IN ('complete', 'cancelled'))::int AS open
        FROM society_tasks WHERE customer_id = $1 AND deleted_at IS NULL AND priority_id IS NOT NULL GROUP BY priority_id`,
       [a.societyId])).rows.map(r => [r.priority_id, { n: r.n, open: r.open }])) : undefined,
     tasks: tasks.rows, projectTasks: ptasks.rows, convertTargets: targets, projectsOn,

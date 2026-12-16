@@ -42,7 +42,7 @@ const TASKS = `
   FROM project_tasks t
   JOIN projects p ON p.id = t.project_id AND p.deleted_at IS NULL AND p.status = 'active'
   JOIN customers c ON c.id = p.customer_id AND c.status IS DISTINCT FROM 'closed' AND c.suspended_at IS NULL
-  WHERE t.status <> 'complete' AND COALESCE(t.due_date, t.end_date) BETWEEN $1::date - 14 AND $1::date + 2
+  WHERE t.status NOT IN ('complete', 'cancelled') AND COALESCE(t.due_date, t.end_date) BETWEEN $1::date - 14 AND $1::date + 2
     AND NOT EXISTS (SELECT 1 FROM project_tasks k WHERE k.parent_id = t.id)`;
 // Still in the Society
 const MEMBER = `(EXISTS (SELECT 1 FROM customer_members m WHERE m.customer_id = x.sid AND m.user_id::text = x.uid)

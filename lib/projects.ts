@@ -7,7 +7,7 @@ import { societyContentAccess, type SocietyContentAccess } from './societies';
 import { openRows, sealText } from './societyCrypto';
 import { DEP_KINDS, LAG_MAX, depProblem, family, makesLoop, type Dep } from '@/components/projects/deps';
 
-export const TASK_STATUSES = ['new', 'in_progress', 'paused', 'complete'] as const;
+export const TASK_STATUSES = ['new', 'in_progress', 'paused', 'complete', 'cancelled'] as const;
 export const PROJECT_STATUSES = ['active', 'on_hold', 'complete'] as const;
 export const RAID_KINDS = ['risk', 'issue', 'dependency', 'assumption'] as const;
 export const LEVELS = ['low', 'medium', 'high'] as const;

@@ -45,7 +45,7 @@ export function StatusReport({ base, tasks, onOpen, baseline, canManage, onChang
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         {[
-          ['Project tasks', tasks.length, 'text-slate-100'],
+          ['Project tasks', tasks.filter(t => t.status !== 'cancelled').length, 'text-slate-100'],
           ['Complete', count('complete'), 'text-emerald-300'],
           ['In progress', count('in_progress'), 'text-blue-300'],
           ['Not started', count('new'), 'text-slate-300'],

@@ -15,7 +15,7 @@ import type { PlanPerson } from '@/lib/projectPlan';
 export type Report = { body: string; status: string; created_at: string; by: string | null };
 export type Task = {
   id: string; parent_id: string | null; sort_order: number; name: string; description: string | null;
-  status: 'new' | 'in_progress' | 'paused' | 'complete'; comments: string | null;
+  status: 'new' | 'in_progress' | 'paused' | 'complete' | 'cancelled'; comments: string | null;
   start_date: string | null; end_date: string | null; due_date: string | null;
   assignees: { id: string; handle: string; name: string | null }[];
   latest_report: Report | null; report_count: number;
@@ -107,7 +107,7 @@ export function flatten(nodes: TreeNode[], collapsed?: Set<string>): TreeNode[] 
   return out;
 }
 
-export const isOverdue = (t: Task) => t.status !== 'complete' && !!t.due_date && t.due_date < todayKey();
+export const isOverdue = (t: Task) => t.status !== 'complete' && t.status !== 'cancelled' && !!t.due_date && t.due_date < todayKey();
 
 // ── The tree ─────────────────────────────────────────────────────────────────
 
@@ -158,7 +158,7 @@ export default function TaskTree({ base, tasks, groups, me, canManage, onChanged
     const starts = all.map(t => t.start_date ?? t.end_date ?? t.due_date).filter(Boolean) as string[];
     const ends = all.map(t => t.end_date ?? t.due_date ?? t.start_date).filter(Boolean) as string[];
     return {
-      done: all.filter(t => t.status === 'complete').length, total: all.length,
+      done: all.filter(t => t.status === 'complete').length, total: all.filter(t => t.status !== 'cancelled').length,
       from: starts.length ? starts.reduce((a, b) => a < b ? a : b) : null, to: ends.length ? ends.reduce((a, b) => a > b ? a : b) : null,
     };
   }
@@ -231,10 +231,10 @@ export default function TaskTree({ base, tasks, groups, me, canManage, onChanged
                   {Object.entries(TASK_STATUS).map(([k, v]) => <option key={k} value={k} className="bg-slate-900 text-slate-200">{v.label}</option>)}
                 </select>
               ) : <Badge cls={TASK_STATUS[t.status].cls}>{TASK_STATUS[t.status].label}</Badge>}
-              <button onClick={() => setOpen(t.id)} className={`min-w-0 flex-1 truncate text-left text-sm ${t.status === 'complete' ? 'text-slate-500 line-through' : 'text-slate-100'} hover:text-blue-300`}>
+              <button onClick={() => setOpen(t.id)} className={`min-w-0 flex-1 truncate text-left text-sm ${t.status === 'complete' || t.status === 'cancelled' ? 'text-slate-500 line-through' : 'text-slate-100'} hover:text-blue-300`}>
                 {t.is_milestone && <span className="mr-1 text-violet-300" title="Milestone">◆</span>}
                 {t.name}
-                {t.children.length > 0 && <span className="ml-1.5 text-[11px] text-slate-500">({t.children.filter(c => c.status === 'complete').length}/{t.children.length})</span>}
+                {t.children.length > 0 && <span className="ml-1.5 text-[11px] text-slate-500">({t.children.filter(c => c.status === 'complete').length}/{t.children.filter(c => c.status !== 'cancelled').length})</span>}
               </button>
               <TaskDocLink base={base} task={t} onOpen={setViewing} compact />
               {t.dependencies?.length > 0 && (() => {

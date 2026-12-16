@@ -30,7 +30,7 @@ export async function GET(req: NextRequest, { params }: Params) {
             array_agg(a.user_id::text) AS who
      FROM project_tasks t JOIN projects p ON p.id = t.project_id AND p.deleted_at IS NULL AND p.customer_id = $1 AND p.status <> 'complete'
      JOIN project_task_assignees a ON a.task_id = t.id
-     WHERE t.status <> 'complete' AND NOT EXISTS (SELECT 1 FROM project_tasks k WHERE k.parent_id = t.id)
+     WHERE t.status NOT IN ('complete', 'cancelled') AND NOT EXISTS (SELECT 1 FROM project_tasks k WHERE k.parent_id = t.id)
      GROUP BY t.id`, [c.a.societyId]) : { rows: [] };
 
   const load = new Map<string, Map<number, { here: number; elsewhere: number }>>();

@@ -186,7 +186,7 @@ export function cascade(tasks: CascadeTask[], deps: CascadeDep[],
       if (!mine || !earliest || mine >= earliest) continue;
       if (fixed.has(t.id)) continue;   // the task being edited stays where it was put
       const group = [t.id, ...descendants(t.id)];
-      if (group.some(id => cur.get(id)!.status === 'complete')) { stuck.add(t.id); continue; }
+      if (group.some(id => ['complete', 'cancelled'].includes(cur.get(id)!.status))) { stuck.add(t.id); continue; }
       const n = workdaysBetween(mine, earliest);
       for (const id of group) { shift(cur.get(id)!, n); moved.add(id); }
       for (const id of group) rollUp(id);

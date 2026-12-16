@@ -29,7 +29,7 @@ const SHOW: { v: Show; label: string }[] = [
 // On load: New and In Progress, with your pinned tasks first
 const DEFAULT_FILTERS: Filters = { show: 'mine', statuses: ['new', 'in_progress'], priorities: [], categories: [], project: '', dueBy: '', overdue: false, q: '', pinnedFirst: true };
 const DEFAULT_SORT: Sort = { key: 'due', dir: 1 };
-const STATUS_ORDER = ['new', 'in_progress', 'paused', 'complete'];
+const STATUS_ORDER = ['new', 'in_progress', 'paused', 'complete', 'cancelled'];
 
 type Row = {
   key: string; kind: 'task' | 'project'; id: string; ref: string; title: string; locked: boolean;
@@ -179,7 +179,7 @@ export default function TaskList({ societyId }: { societyId: number }) {
       if (f.categories.length && !r.categories.some(c => f.categories.includes(c))) return false;
       if (f.project && r.projectId !== f.project) return false;
       if (f.dueBy && !(r.due && r.due <= f.dueBy)) return false;
-      if (f.overdue && !(r.due && r.due < tk && r.status !== 'complete')) return false;
+      if (f.overdue && !(r.due && r.due < tk && r.status !== 'complete' && r.status !== 'cancelled')) return false;
       return words.every(w => r.text.includes(w) || r.ref.toLowerCase().includes(w));
     });
     const cmp = (a: Row, b: Row): number => {
@@ -252,7 +252,7 @@ export default function TaskList({ societyId }: { societyId: number }) {
   const categoryCounts = useMemo(() => {
     const c: Record<string, { n: number; open: number }> = {};
     for (const t of [...(data?.tasks.filter(x => x.mine || x.assigned_to_me) ?? []), ...(data?.projectTasks ?? [])])
-      for (const id of t.categories) { const e = c[id] ?? (c[id] = { n: 0, open: 0 }); e.n++; if (t.status !== 'complete') e.open++; }
+      for (const id of t.categories) { const e = c[id] ?? (c[id] = { n: 0, open: 0 }); e.n++; if (t.status !== 'complete' && t.status !== 'cancelled') e.open++; }
     return c;
   }, [data]);
   if (!data) return error ? <p className="text-sm text-rose-400">{error}</p> : <div className="h-40 animate-pulse rounded-2xl bg-slate-800/40" />;

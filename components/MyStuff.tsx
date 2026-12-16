@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 
 type Cat = { name: string; color: string };
-type Item = { cats?: Cat[]; status?: string; key: string; type: TypeKey; role: string; title: string; sub: string | null; society: { id: number; name: string } | null; href: string; at: string };
+type Item = { cats?: Cat[]; status?: string; pinned?: boolean; key: string; type: TypeKey; role: string; title: string; sub: string | null; society: { id: number; name: string } | null; href: string; at: string };
 type TypeKey = 'discussions' | 'events' | 'documents' | 'polls' | 'debate' | 'project_tasks' | 'projects' | 'tasks' | 'principles' | 'requests';
 
 const TYPES: { key: TypeKey; label: string; icon: string }[] = [
@@ -34,11 +34,12 @@ function periodStart(p: Period): number {
   return 0;
 }
 type Sort = 'new' | 'old' | 'az' | 'za';
-type Prefs = { types: TypeKey[]; period: Period; society: number | 0; sort: Sort; view: 'list' | 'tiles'; cats: string[]; statuses: string[] };
-const DEFAULTS: Prefs = { types: [], period: 'all', society: 0, sort: 'new', view: 'list', cats: [], statuses: [] };
-// Project task statuses, in the order they move through
+type Prefs = { types: TypeKey[]; period: Period; society: number | 0; sort: Sort; view: 'list' | 'tiles'; cats: string[]; statuses: string[]; pinned: boolean };
+const DEFAULTS: Prefs = { types: [], period: 'all', society: 0, sort: 'new', view: 'list', cats: [], statuses: [], pinned: false };
+// Task statuses (Tasks and Project tasks), in the order they move through
 const PT_STATUSES: { key: string; label: string }[] = [
   { key: 'new', label: 'New' }, { key: 'in_progress', label: 'In progress' }, { key: 'paused', label: 'Paused' }, { key: 'complete', label: 'Complete' },
+  { key: 'cancelled', label: 'Cancelled' },
 ];
 const PT_LABEL = Object.fromEntries(PT_STATUSES.map(s => [s.key, s.label]));
 const NO_CAT = '';   // the "No category" choice
@@ -54,7 +55,7 @@ const PALETTE = ['#3b82f6', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#14b8a6
 const ROLE_TONE: Record<string, string> = {
   Attending: 'text-emerald-300 border-emerald-500/40', Agreed: 'text-emerald-300 border-emerald-500/40', Complete: 'text-emerald-300 border-emerald-500/40',
   'Not coming': 'text-rose-300 border-rose-500/40', Disagreed: 'text-rose-300 border-rose-500/40',
-  'In progress': 'text-blue-300 border-blue-500/40', Paused: 'text-amber-300 border-amber-500/40',
+  'In progress': 'text-blue-300 border-blue-500/40', Paused: 'text-amber-300 border-amber-500/40', Cancelled: 'text-slate-400 border-slate-600/50',
   Approved: 'text-emerald-300 border-emerald-500/40', Accepted: 'text-emerald-300 border-emerald-500/40',
   Rejected: 'text-rose-300 border-rose-500/40', Declined: 'text-rose-300 border-rose-500/40',
   'Awaiting a decision': 'text-amber-300 border-amber-500/40', Flagged: 'text-amber-300 border-amber-500/40',
@@ -115,10 +116,9 @@ export default function MyStuff() {
   }, [items, prefs.period, prefs.society, q]);
   const counts = useMemo(() => { const c: Record<string, number> = {}; for (const i of base) c[i.type] = (c[i.type] ?? 0) + 1; return c; }, [base]);
 
-  // Task filters show (and apply) only when Tasks or Project tasks is picked: the category
-  // filter narrows both, the status filter narrows project tasks
+  // The category filter shows (and applies) when Tasks or Project tasks is picked. Status and
+  // Pinned show whenever there are tasks; choosing either lists only tasks that match.
   const catsOn = prefs.types.includes('tasks') || prefs.types.includes('project_tasks');
-  const statusOn = prefs.types.includes('project_tasks');
   const typed = useMemo(() => (prefs.types.length ? base.filter(i => prefs.types.includes(i.type)) : base), [base, prefs.types]);
   const catOptions = useMemo(() => {
     const m = new Map<string, { name: string; color: string; n: number }>();
@@ -130,8 +130,11 @@ export default function MyStuff() {
     }
     return { cats: [...m].sort((a, b) => a[1].name.localeCompare(b[1].name)), none };
   }, [typed]);
-  const statusCounts = useMemo(() => { const c: Record<string, number> = {}; for (const i of typed) if (i.type === 'project_tasks' && i.status) c[i.status] = (c[i.status] ?? 0) + 1; return c; }, [typed]);
-  const catFilter = catsOn && prefs.cats.length > 0, statusFilter = statusOn && prefs.statuses.length > 0;
+  const taskItems = useMemo(() => typed.filter(hasCats), [typed]);
+  const statusOn = taskItems.length > 0 || prefs.statuses.length > 0 || prefs.pinned;
+  const statusCounts = useMemo(() => { const c: Record<string, number> = {}; for (const i of taskItems) if (i.status) c[i.status] = (c[i.status] ?? 0) + 1; return c; }, [taskItems]);
+  const pinnedCount = useMemo(() => taskItems.filter(i => i.pinned).length, [taskItems]);
+  const catFilter = catsOn && prefs.cats.length > 0, statusFilter = prefs.statuses.length > 0, pinnedFilter = prefs.pinned;
 
   const list = useMemo(() => {
     const l = typed.filter(i => {
@@ -139,7 +142,11 @@ export default function MyStuff() {
         const mine = i.cats?.length ? i.cats.map(c => catKey(c.name)) : [NO_CAT];
         if (!mine.some(k => prefs.cats.includes(k))) return false;
       }
-      if (statusFilter && i.type === 'project_tasks' && !prefs.statuses.includes(i.status ?? '')) return false;
+      if (statusFilter || pinnedFilter) {
+        if (!hasCats(i)) return false;
+        if (statusFilter && !prefs.statuses.includes(i.status ?? '')) return false;
+        if (pinnedFilter && !i.pinned) return false;
+      }
       return true;
     });
     const t = (i: Item) => i.title.toLowerCase();
@@ -147,11 +154,11 @@ export default function MyStuff() {
       : prefs.sort === 'za' ? (a, b) => t(b).localeCompare(t(a)) || (b.at > a.at ? 1 : -1)
       : prefs.sort === 'old' ? (a, b) => (a.at > b.at ? 1 : -1) : (a, b) => (b.at > a.at ? 1 : -1));
     return l;
-  }, [typed, prefs.sort, prefs.cats, prefs.statuses, catFilter, statusFilter]);
+  }, [typed, prefs.sort, prefs.cats, prefs.statuses, catFilter, statusFilter, pinnedFilter]);
 
   const toggleType = (k: TypeKey) => update({ types: prefs.types.includes(k) ? prefs.types.filter(x => x !== k) : [...prefs.types, k] });
   const toggleIn = (key: 'cats' | 'statuses', v: string) => update({ [key]: prefs[key].includes(v) ? prefs[key].filter(x => x !== v) : [...prefs[key], v] } as Partial<Prefs>);
-  const filtered = prefs.types.length > 0 || prefs.period !== 'all' || prefs.society !== 0 || q !== '' || catFilter || statusFilter;
+  const filtered = prefs.types.length > 0 || prefs.period !== 'all' || prefs.society !== 0 || q !== '' || catFilter || statusFilter || pinnedFilter;
   const chip = (on: boolean) => `rounded-full border px-2.5 py-1 text-xs transition-colors ${on ? 'border-blue-500/60 bg-blue-500/15 text-blue-200' : 'border-slate-700 text-slate-400 hover:border-slate-500 hover:text-slate-200'}`;
 
   return (
@@ -222,14 +229,19 @@ export default function MyStuff() {
             </div>
           )}
           {statusOn && (
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Project task status">
-              <span className="mr-1 text-xs text-slate-500">Project task status</span>
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Task status">
+              <span className="mr-1 text-xs text-slate-500">Status</span>
               <button onClick={() => update({ statuses: [] })} aria-pressed={!prefs.statuses.length} className={chip(!prefs.statuses.length)}>All statuses</button>
               {PT_STATUSES.map(s => (
                 <button key={s.key} onClick={() => toggleIn('statuses', s.key)} aria-pressed={prefs.statuses.includes(s.key)} className={chip(prefs.statuses.includes(s.key))}>
                   {s.label} <span className="text-slate-500">{statusCounts[s.key] ?? 0}</span>
                 </button>
               ))}
+              <span className="mx-1 h-4 w-px bg-slate-700" aria-hidden />
+              <button onClick={() => update({ pinned: !prefs.pinned })} aria-pressed={prefs.pinned} className={chip(prefs.pinned)}
+                title="Only the tasks you’ve pinned">
+                <span aria-hidden>📌</span> Pinned <span className="text-slate-500">{pinnedCount}</span>
+              </button>
             </div>
           )}
         </div>
@@ -241,7 +253,7 @@ export default function MyStuff() {
         <>
           <p className="mb-2 text-xs text-slate-500">
             {list.length} item{list.length === 1 ? '' : 's'}
-            {filtered && <> · <button onClick={() => { update({ types: [], period: 'all', society: 0, cats: [], statuses: [] }); setQ(''); }} className="text-blue-400 hover:underline">Clear filters</button></>}
+            {filtered && <> · <button onClick={() => { update({ types: [], period: 'all', society: 0, cats: [], statuses: [], pinned: false }); setQ(''); }} className="text-blue-400 hover:underline">Clear filters</button></>}
             {failed.length > 0 && <span className="text-amber-300"> · Some {failed.map(f => TYPE[f as TypeKey]?.label ?? f).join(', ')} couldn’t be loaded.</span>}
           </p>
           {!list.length ? (
@@ -303,7 +315,7 @@ function Row({ i, colour, isNew }: { i: Item; colour?: string; isNew: boolean })
       <Link href={i.href} className="flex flex-col gap-1 px-4 py-2.5 hover:bg-slate-800/40 sm:flex-row sm:items-center sm:gap-3">
         <span className="flex w-32 flex-shrink-0 items-center gap-1.5 text-xs text-slate-400"><span aria-hidden>{t?.icon}</span>{t?.label}</span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm text-slate-100">{isNew && <NewDot />}{i.title}</span>
+          <span className="block truncate text-sm text-slate-100">{isNew && <NewDot />}{i.pinned && <span className="mr-1" title="Pinned" aria-label="Pinned">📌</span>}{i.title}</span>
           {i.sub && <span className="block truncate text-xs text-slate-500">{i.sub}</span>}
         </span>
         <span className="flex flex-shrink-0 flex-wrap items-center gap-2">
@@ -327,7 +339,7 @@ function Tile({ i, colour, isNew }: { i: Item; colour?: string; isNew: boolean }
         <span className="flex items-center gap-1.5"><span aria-hidden>{t?.icon}</span>{t?.label}</span>
         <span>{when(i.at)}</span>
       </div>
-      <p className="line-clamp-2 text-sm font-medium text-slate-100">{isNew && <NewDot />}{i.title}</p>
+      <p className="line-clamp-2 text-sm font-medium text-slate-100">{isNew && <NewDot />}{i.pinned && <span className="mr-1" title="Pinned" aria-label="Pinned">📌</span>}{i.title}</p>
       {i.sub && <p className="line-clamp-3 text-xs text-slate-500">{i.sub}</p>}
       <div className="mt-auto flex flex-wrap items-center gap-2 pt-1"><Cats cats={i.cats} />{i.status && <Role role={PT_LABEL[i.status] ?? i.status} />}<Role role={i.role} /><SocietyTag s={i.society} colour={colour} /></div>
     </Link>

@@ -1,6 +1,6 @@
 // Parent project tasks follow their sub-tasks: dates span them, effort adds up, and
 // status follows theirs (all complete → complete, all new → new, all paused → paused,
-// otherwise in progress). Run after any change to a project's tasks. Server-only.
+// otherwise in progress; cancelled sub-tasks are left out, and all cancelled → cancelled). Run after any change to a project's tasks. Server-only.
 import pool from './db';
 import { openText, sealText } from './societyCrypto';
 import { readPeople, type PlanPerson } from './projectPlan';
@@ -29,8 +29,9 @@ export async function rollUp(projectId: string): Promise<void> {
     done.add(r.id);
     const cs = (kids.get(r.id) ?? []).map(visit);
     if (!cs.length) return r;
-    const statuses = new Set(cs.map(c => c.status));
-    const status = statuses.size === 1 ? [...statuses][0] : 'in_progress';
+    const live = cs.filter(c => c.status !== 'cancelled');
+    const statuses = new Set(live.map(c => c.status));
+    const status = !live.length ? 'cancelled' : statuses.size === 1 ? [...statuses][0] : 'in_progress';
     const efforts = cs.map(c => c.effort_hours).filter(e => e != null).map(Number);
     const next: Row = {
       ...r, status, is_milestone: false,
