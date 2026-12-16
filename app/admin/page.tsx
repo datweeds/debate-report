@@ -11,6 +11,7 @@ import AiSpendCard from '@/components/admin/AiSpendCard';
 import ApiParties from '@/components/admin/ApiParties';
 import AiTab from '@/components/admin/AiTab';
 import PrivacyTab from '@/components/admin/PrivacyTab';
+import TipsTab from '@/components/admin/TipsTab';
 import { useEffect, useState, useCallback } from 'react';
 import SocietyImageField from '@/components/societies/SocietyImageField';
 import PrincipleForm, { CATEGORY_META, type PrincipleFields } from '@/components/principles/PrincipleForm';
@@ -659,7 +660,7 @@ function AccessKeysTab() {
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 
-type AdminTab = 'analytics' | 'customers' | 'users' | 'keys' | 'moderators' | 'library' | 'scanning' | 'ai' | 'plans' | 'privacy' | 'apiparties';
+type AdminTab = 'analytics' | 'customers' | 'users' | 'keys' | 'moderators' | 'library' | 'scanning' | 'ai' | 'plans' | 'privacy' | 'apiparties' | 'tips';
 
 // A reminder, at the top of each section, of what the Sys Admin is responsible
 // for there and how to carry it out
@@ -684,6 +685,8 @@ const TAB_HELP: Record<AdminTab, string> = {
     'You decide what each Society may use. Leave “Enforce plan limits” off until prices and the Free-Society policy are settled; before turning it on, grant a plan to any existing Society that needs more than Free. Use grants for charity, student, lifetime or pay-what-you-can deals, with a reason and, where it applies, an end date.',
   privacy:
     'You can reach private Societies’ content, but should never do so routinely. Keep the master key offline when you can. Open emergency access only for a serious report or a legal request, with a clear reason: it is time-limited, logged, and the Society is told straight away. Review the access log regularly.',
+  tips:
+    'Top tips appear on Home for every signed-in member until they switch them off or have seen them all. Keep each to two short paragraphs: an everyday example of when the tool or feature helps, then how to do it, and link to the guide section that explains more. Tips marked Society Admins are only shown to people who run a Society. Hide a tip rather than deleting it if it may come back.',
   apiparties:
     'API Parties are external platforms that post statements for their own users. Issue a token only to platforms you have agreed terms with, limit each to the debates it needs, and revoke a token straight away if it is leaked or misused.',
 };
@@ -901,7 +904,7 @@ export default function AdminPage() {
   // ?tab=customers (e.g. "Edit society" on a society dashboard) opens that tab.
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get('tab');
-    if (t === 'analytics' || t === 'customers' || t === 'keys' || t === 'moderators' || t === 'library' || t === 'scanning' || t === 'ai' || t === 'plans' || t === 'privacy' || t === 'apiparties') setTab(t);
+    if (t === 'analytics' || t === 'customers' || t === 'keys' || t === 'moderators' || t === 'library' || t === 'scanning' || t === 'ai' || t === 'plans' || t === 'privacy' || t === 'apiparties' || t === 'tips') setTab(t);
   }, []);
 
   useEffect(() => {
@@ -935,6 +938,7 @@ export default function AdminPage() {
             { id: 'plans',      label: 'Plans' },
             { id: 'privacy',    label: 'Privacy' },
             { id: 'apiparties', label: 'API Parties' },
+            { id: 'tips',       label: 'Top tips' },
           ] as { id: AdminTab; label: string }[]).map(t => (
             <button
               key={t.id}
@@ -983,6 +987,7 @@ export default function AdminPage() {
         {tab === 'ai'         && <AiTab />}
         {tab === 'privacy'    && <PrivacyTab />}
         {tab === 'apiparties' && <ApiParties embedded />}
+        {tab === 'tips'       && <TipsTab />}
 
         <div className="text-center mt-10">
           <Link href="/" className="text-xs text-slate-600 hover:text-slate-400 transition-colors">

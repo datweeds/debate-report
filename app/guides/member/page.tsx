@@ -72,6 +72,8 @@ const SECTIONS: GuideSection[] = [
       <Item name="Projects:">see the plan, update the tasks you’re allocated, file status reports, and log risks and issues.</Item>,
       <Item name="Principles:">read the rules your Society runs by, ask for a principle to be reviewed, discuss it, or debate it.</Item>,
       <Item name="News:">read the Society’s magazine of stories on its topics.</Item>,
+      <Item name="Tasks:">your own to-do list in each Society, outside Projects: add a task with a due date, sort it into your own categories, pin the urgent ones to the top, and mark it Complete or Cancelled. Tasks are private unless you share them. When one grows into real work, <strong>Convert to project task…</strong> moves it into a project.</Item>,
+      <Item name="Pins and categories:">pin any task or project task to keep it at the top of your list. Pins and categories are yours alone; nobody else sees them.</Item>,
     ]} />
     <Sub title="Events in your own calendar app">
       <P>If your Society’s admins allow calendar links, you can have all its events appear in Proton, Apple, Google or Outlook calendars, kept up to date.</P>
@@ -81,6 +83,27 @@ const SECTIONS: GuideSection[] = [
         <>In your calendar app, add it as a subscription: in Proton Calendar, next to “Other calendars” choose + → Add calendar from URL; in Apple Calendar, New Calendar Subscription; in Google Calendar, Other calendars → + → From URL; in Outlook, Add calendar → Subscribe from web.</>,
       ]} />
       <Note>Anyone who has your link can read every event, including places and meeting links, without signing in. Keep it to your own calendar app. If it might have been shared, choose Subscribe → Make a new link, and the old one stops working. Apps check for changes every few hours, and the link stops working if you leave the Society.</Note>
+    </Sub>
+  </> },
+
+  { id: 'mystuff', title: 'My Stuff', short: 'My Stuff', body: <>
+    <P>{a('/my-stuff', 'My Stuff')} gathers what’s yours from every Society you belong to: the discussions, events, documents, polls and debate statements you started or took part in, your tasks and project tasks, projects you run, and your requests to join.</P>
+    <List items={[
+      <>Filter by type, Society and period, by a task’s status (New, In progress, Paused, Complete or Cancelled), or show only your 📌 pinned tasks.</>,
+      <>Choose any row to open it where it lives.</>,
+    ]} />
+  </> },
+
+  { id: 'linking', title: 'Links, sharing and sealing', short: 'Links', body: <>
+    <Sub title="Linking one item to another">
+      <P>Choose <strong className="text-slate-100">📎</strong> by the text box in a discussion, an event, a task or a note, and pick a note, document, event or discussion of the Society. Readers see it as a named chip that opens a preview. Pasting the address of one of these works too. People only see what they’re allowed to open. A project task can also have a linked document, and a principle can be discussed or put to a debate from the Principles tab.</P>
+    </Sub>
+    <Sub title="Sharing a document outside the Society">
+      <P>Society Admins can make a share link for one file, for someone without an account: choose the share icon on the document, choose how long it lasts (or Never), and copy the link straight away, as it’s shown only once. A share icon with a ring means the document has live links. A link can be revoked at any time.</P>
+    </Sub>
+    <Sub title="Sealed items">
+      <P>A sealed discussion, folder, poll or project is end-to-end encrypted in members’ browsers, so only members with the key can read it, not new.vote. Once a Society Admin allows sealing (Manage Societies → Privacy), tick <strong className="text-slate-100">🔐 Seal this…</strong> when you create the item. You’ll set up <strong className="text-slate-100">secure access</strong> first, in your profile: keep its recovery phrase safe, because new.vote can’t recover a lost key.</P>
+      <Note>Sealed items have no AI features, no automatic abuse scanning, and no emergency access by the new.vote team.</Note>
     </Sub>
   </> },
 

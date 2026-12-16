@@ -5,6 +5,7 @@ import { TAGLINES } from '@/lib/taglines';
 import { NvMark } from './NvMark';
 import { useAuth } from './AuthProvider';
 import { COMPANY } from '@/lib/company';
+import TipsToggle from './tips/TipsToggle';
 
 function FooterLink({ href, external, children }: { href: string; external?: boolean; children: React.ReactNode }) {
   const cls = 'text-sm text-slate-400 underline-offset-4 decoration-blue-400/50 transition-colors duration-200 hover:text-blue-300 hover:underline flex items-center gap-1';
@@ -70,6 +71,7 @@ export default function Footer() {
 
             <FooterColumn title="Help">
               <li><FooterLink href="/guides">Guides</FooterLink></li>
+              {user && <li><TipsToggle /></li>}
               <li><FooterLink href="/young-people">For young people</FooterLink></li>
               <li><FooterLink href="/guides/debate">Debate guide</FooterLink></li>
               <li><FooterLink href="/service">Service description</FooterLink></li>

@@ -9,6 +9,7 @@ import Footer from '@/components/Footer';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { AuthProvider } from '@/components/AuthProvider';
 import SiteBack from '@/components/SiteBack';
+import TopTips from '@/components/tips/TopTips';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -61,6 +62,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <Header />
             <main className="dr-pin-main flex-1 pt-16 pb-14 sm:pb-0"><SuspendedAlert /><ConsentGate /><AgeCheckBanner /><SiteBack />{children}</main>
             <Footer />
+            <TopTips />
           </AuthProvider>
         </ThemeProvider>
       </body>
