@@ -112,7 +112,7 @@ export default function Footer() {
                 </Link>
               )}
               <a
-                href="https://x.com/debatereport"
+                href="https://x.com/new_vote_now"
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="X / Twitter"
