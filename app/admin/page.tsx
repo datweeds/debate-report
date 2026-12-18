@@ -12,6 +12,7 @@ import ApiParties from '@/components/admin/ApiParties';
 import AiTab from '@/components/admin/AiTab';
 import PrivacyTab from '@/components/admin/PrivacyTab';
 import TipsTab from '@/components/admin/TipsTab';
+import VisitsCard from '@/components/admin/VisitsCard';
 import { useEffect, useState, useCallback } from 'react';
 import SocietyImageField from '@/components/societies/SocietyImageField';
 import PrincipleForm, { CATEGORY_META, type PrincipleFields } from '@/components/principles/PrincipleForm';
@@ -970,6 +971,7 @@ export default function AdminPage() {
             </div>
           ) : (
             <div className="space-y-6">
+              <VisitsCard />
               <AiSpendCard onSettings={() => setTab('ai')} />
               <AnalyticsView stats={stats} />
             </div>

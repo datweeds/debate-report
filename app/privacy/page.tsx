@@ -159,6 +159,16 @@ export default async function PrivacyPage() {
                 Society makes (the task, model, size and cost, but not the content).
               </li>
               <li>
+                <span className="font-semibold text-slate-200">Page visits:</span> We count how many people visit each
+                page, without cookies and without storing anything in your browser. To avoid counting you twice in a day,
+                we make a scrambled code from your IP address and browser with a random secret that changes every day.
+                The secret and the codes are deleted at the end of the day, so the code can&apos;t be turned back into your
+                address or linked across days. We keep only daily totals: for each page, how many views and visitors, and
+                which website visitors came from (its name only, such as x.com). Pages in private Societies are counted
+                together, never by name, and nothing identifies who visited. If your browser sends a Global Privacy Control
+                or Do Not Track signal, you aren&apos;t counted.
+              </li>
+              <li>
                 <span className="font-semibold text-slate-200">Reports:</span> If you report an item (an event, a
                 reply, a document and so on), we keep the item, your reason and any note you add. If you&apos;re signed
                 in, we record your account so we can stop repeated or abusive reports; the Society&apos;s admins
