@@ -40,6 +40,10 @@ const SECURITY_HEADERS = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // The Events table's Excel download uses exceljs's own browser build. On the server,
+  // load exceljs from node_modules at run time instead of bundling it: its zip reader
+  // (unzipper) refers to optional libraries the site doesn't have.
+  serverExternalPackages: ['exceljs'],
   async headers() {
     return [{ source: '/:path*', headers: SECURITY_HEADERS }];
   },
