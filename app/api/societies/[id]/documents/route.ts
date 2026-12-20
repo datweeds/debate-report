@@ -12,9 +12,43 @@ import { societyContentAccess } from '@/lib/societies';
 import { MEMBER_LIMIT_BYTES, MODERATOR_LIMIT_BYTES, NOTE_MAX_CHARS, NOTE_SEALED_MAX, formatBytes, isHttpUrl, saveFile, isBrowserSealed, saveSealedBytes } from '@/lib/documents';
 import { lockSafe } from '@/lib/lockSafe';
 import { shareState } from '@/lib/documentShares';
+import { docTags, tagIdsByDoc } from '@/lib/docTags';
 
 type Params = { params: Promise<{ id: string }> };
 const UUID = /^[0-9a-f-]{36}$/i;
+const FIND_LIMIT = 300;
+
+// The columns a listed document carries (a folder's items, or what Find turns up)
+const ITEM_SQL = `
+  SELECT d.id, d.kind, d.title, d.description, d.url, d.file_name, d.mime_type, d.size_bytes, d.protection, d.is_public,
+         d.created_at, d.open_count, d.download_count, d.uploaded_by, u.user_handle AS uploader, d.folder_id,
+         d.version, d.updated_at, ub.user_handle AS updated_by_handle,
+         d.checked_out_by, co.user_handle AS checked_out_handle, d.checked_out_at, ci.user_handle AS checked_in_handle, d.checked_in_at,
+         (SELECT count(*)::int FROM document_versions v WHERE v.document_id = d.id) AS version_count
+  FROM documents d LEFT JOIN users u ON u.id = d.uploaded_by LEFT JOIN users ub ON ub.id = d.updated_by
+  LEFT JOIN users co ON co.id = d.checked_out_by LEFT JOIN users ci ON ci.id = d.checked_in_by`;
+
+type Row = Record<string, unknown> & { id: string; protection: string | null };
+
+/** Admins: how many working share links each document has (to highlight the Share icon). */
+async function addShareCounts(items: Row[], societyPublic: boolean) {
+  if (!items.length) return;
+  const { rows: shares } = await pool.query(
+    `SELECT document_id, mode, expires_at, extended_at, created_at, long_expiry_ok FROM document_shares
+      WHERE document_id = ANY($1::uuid[]) AND revoked_at IS NULL`, [items.map(i => i.id)]);
+  const byDoc = new Map(items.map(i => [i.id, i]));
+  for (const i of items) i.share_count = 0;
+  for (const s of shares) {
+    const i = byDoc.get(s.document_id);
+    if (i && shareState({ ...s, visibility: societyPublic ? 'public' : 'private', protection: i.protection }) === 'ok') i.share_count = (i.share_count as number) + 1;
+  }
+}
+
+/** Each document's tags (sealed ones have none). */
+async function addTagIds(items: Row[]) {
+  const byDoc = await tagIdsByDoc(items.filter(i => i.protection !== 'sealed').map(i => i.id));
+  for (const i of items) i.tag_ids = byDoc.get(i.id) ?? [];
+}
 
 async function folderInSociety(societyId: number, folderId: unknown): Promise<string | null | false> {
   if (folderId == null || folderId === '' || folderId === 'root') return null;
@@ -39,7 +73,7 @@ export async function GET(req: NextRequest, { params }: Params) {
     for (const i of items) i.seal_root = null;
     return NextResponse.json({
       folderId: null, path: [], folders: [], items, sealed: null, canSeal: false, me: null,
-      canPost: false, canModerate: false, canTakeDown: false, maxBytes: 0, maxLabel: '', publicOnly: true,
+      canPost: false, canModerate: false, canTakeDown: false, maxBytes: 0, maxLabel: '', publicOnly: true, tags: [], canTag: false,
     });
   }
   // ?all=1 — every document, with its folder path, for pickers (e.g. a project task's document)
@@ -74,6 +108,43 @@ export async function GET(req: NextRequest, { params }: Params) {
   const folderId = await folderInSociety(a.societyId, req.nextUrl.searchParams.get('folder'));
   if (folderId === false) return NextResponse.json({ error: 'Folder not found' }, { status: 404 });
 
+  // ?find=1&folder=<id>&q=<words>&tags=<id,id> — documents in this folder and every folder
+  // inside it (the whole Society from the top) whose title, description, file name or web
+  // address has the words, and that have every tag chosen. Sealed folders aren't searched:
+  // only members' browsers can read them.
+  if (req.nextUrl.searchParams.get('find') === '1') {
+    const q = (req.nextUrl.searchParams.get('q') ?? '').trim().toLowerCase().slice(0, 100);
+    const want = (req.nextUrl.searchParams.get('tags') ?? '').split(',').filter(t => UUID.test(t)).slice(0, 20);
+    const roots = await sealRoots(a.societyId);
+    const scope = (folderId ? await folderTree(a.societyId, folderId) : [...roots.keys()]).filter(f => !roots.get(f));
+    const { rows: found } = await pool.query(
+      `${ITEM_SQL}
+       WHERE d.customer_id = $1 AND d.deleted_at IS NULL AND d.protection IS DISTINCT FROM 'sealed'
+         AND (d.folder_id = ANY($2::uuid[]) OR ($3 AND d.folder_id IS NULL))
+         AND (SELECT count(*) FROM document_tag_links l WHERE l.document_id = d.id AND l.tag_id = ANY($4::uuid[])) = cardinality($4::uuid[])
+       ORDER BY d.created_at DESC`, [a.societyId, scope, !folderId, want]);
+    await openRows(a.societyId, found, ['title', 'description', 'url', 'file_name']);
+    const words = q.split(/\s+/).filter(Boolean);
+    const hits = found.filter(i => {
+      const text = [i.title, i.description, i.file_name, i.url].filter(Boolean).join(' ').toLowerCase();
+      return words.every(w => text.includes(w));
+    });
+    const items = hits.slice(0, FIND_LIMIT);
+    // Where each one is, as a path from the top
+    const { rows: folders } = await pool.query('SELECT id, parent_id, name FROM document_folders WHERE customer_id = $1', [a.societyId]);
+    await openRows(a.societyId, folders, ['name']);
+    const byId = new Map(folders.map(f => [f.id as string, f]));
+    const pathOf = (fid: string | null): string => {
+      const names: string[] = [];
+      for (let f = fid ? byId.get(fid) : undefined, n = 0; f && n < 50; f = f.parent_id ? byId.get(f.parent_id) : undefined, n++) names.unshift(String(f.name));
+      return names.join(' / ');
+    };
+    for (const i of items) { i.seal_root = null; i.folder_path = pathOf(i.folder_id); }
+    await addTagIds(items);
+    if (a.canModerate) await addShareCounts(items, !!a.societyPublic);
+    return NextResponse.json({ items, total: hits.length, limit: FIND_LIMIT });
+  }
+
   const [{ rows: path }, { rows: folders }, { rows: items }] = await Promise.all([
     folderId
       ? pool.query(
@@ -89,13 +160,7 @@ export async function GET(req: NextRequest, { params }: Params) {
        FROM document_folders f
        WHERE f.customer_id = $1 AND f.parent_id IS NOT DISTINCT FROM $2`, [a.societyId, folderId]),
     pool.query(
-      `SELECT d.id, d.kind, d.title, d.description, d.url, d.file_name, d.mime_type, d.size_bytes, d.protection, d.is_public,
-              d.created_at, d.open_count, d.download_count, d.uploaded_by, u.user_handle AS uploader,
-              d.version, d.updated_at, ub.user_handle AS updated_by_handle,
-              d.checked_out_by, co.user_handle AS checked_out_handle, d.checked_out_at, ci.user_handle AS checked_in_handle, d.checked_in_at,
-              (SELECT count(*)::int FROM document_versions v WHERE v.document_id = d.id) AS version_count
-       FROM documents d LEFT JOIN users u ON u.id = d.uploaded_by LEFT JOIN users ub ON ub.id = d.updated_by
-       LEFT JOIN users co ON co.id = d.checked_out_by LEFT JOIN users ci ON ci.id = d.checked_in_by
+      `${ITEM_SQL}
        WHERE d.customer_id = $1 AND d.folder_id IS NOT DISTINCT FROM $2 AND d.deleted_at IS NULL
        ORDER BY d.created_at DESC`, [a.societyId, folderId]),
   ]);
@@ -111,17 +176,10 @@ export async function GET(req: NextRequest, { params }: Params) {
   const here = folderId ? roots.get(folderId) ?? null : null;
   for (const i of items) i.seal_root = here?.id ?? null;
   // Admins: how many working share links each document has (to highlight the Share icon)
-  if (a.canModerate && items.length) {
-    const { rows: shares } = await pool.query(
-      `SELECT document_id, mode, expires_at, extended_at, created_at, long_expiry_ok FROM document_shares
-        WHERE document_id = ANY($1::uuid[]) AND revoked_at IS NULL`, [items.map(i => i.id)]);
-    const byDoc = new Map(items.map(i => [i.id, i]));
-    for (const i of items) i.share_count = 0;
-    for (const s of shares) {
-      const i = byDoc.get(s.document_id);
-      if (i && shareState({ ...s, visibility: a.societyPublic ? 'public' : 'private', protection: i.protection }) === 'ok') i.share_count++;
-    }
-  }
+  if (a.canModerate) await addShareCounts(items, !!a.societyPublic);
+  // Document tags: the Society's list, and each document's (not in sealed folders)
+  const tags = await docTags(a.societyId);
+  if (!here) await addTagIds(items); else for (const i of items) i.tag_ids = [];
   // Still being sealed: documents in this sealed folder not yet converted
   let pending = 0;
   if (here) {
@@ -133,7 +191,8 @@ export async function GET(req: NextRequest, { params }: Params) {
   const ent = await entitlementsFor(a.societyId);
   const limit = ent.enforced ? ent.limits.maxFileBytes : (a.canModerate ? MODERATOR_LIMIT_BYTES : MEMBER_LIMIT_BYTES);
   return NextResponse.json({
-    folderId, path, folders, items,
+    folderId, path, folders, items, tags,
+    canTag: a.isMember && !here,   // put tags on documents: members, not in sealed folders
     sealed: here ? { id: here.id, epoch: here.epoch, pending } : null,
     canSeal: a.canModerate && a.isMember && await allowsSealed(a.societyId),
     me: a.session?.sub ?? null,

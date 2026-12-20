@@ -15,6 +15,8 @@ import SecureAccessDialog from '@/components/sealed/SecureAccessDialog';
 import { useSecureAccess } from '@/components/sealed/useSecureAccess';
 import { keysFor, listKeys, newItemKeys, openItemText, sealItemText, sealItemTextOrNull, societyMembers, type ItemKeys } from '@/components/sealed/items';
 import { itemAad, openBytes, sealBytes } from '@/lib/sealed/core';
+import { Chip, type Swatch } from '@/components/tasks/shared';
+import SwatchManager from '@/components/tasks/Managers';
 
 type Folder = { id: string; name: string; item_count: number; seal_root: string | null };
 type Item = {
@@ -27,13 +29,17 @@ type Item = {
   version?: number; version_count?: number; updated_at?: string | null; updated_by_handle?: string | null;
   checked_out_by?: string | null; checked_out_handle?: string | null; checked_out_at?: string | null;
   checked_in_handle?: string | null; checked_in_at?: string | null;
+  tag_ids?: string[];                           // its document tags (none when sealed)
+  folder_id?: string | null; folder_path?: string;   // where it is (Find shows the path)
 };
 type Data = {
   folderId: string | null; path: { id: string; name: string; seal_root: string | null }[]; folders: Folder[]; items: Item[];
   me: string | null; canPost: boolean; canModerate: boolean; canTakeDown: boolean; maxBytes: number; maxLabel: string;
   sealed: { id: string; epoch: number; pending: number } | null; canSeal: boolean;
   canMarkPublic?: boolean; publicOnly?: boolean; canCollaborate?: boolean;
+  tags?: Swatch[]; canTag?: boolean;   // the Society's document tags; whether this person can put them on documents
 };
+type Found = { key: string; items: Item[]; total: number; limit: number };
 const SEALED_FOLDER = 'Sealed folder: its documents (the files themselves, their titles, descriptions and links) and its folder names are end-to-end encrypted, so only members can read them, not new.vote. File types and sizes stay visible. Sealed documents can’t be moved or copied elsewhere, and there is no AI, abuse scanning or Sys Admin emergency access.';
 const aadOf = (rootId: string) => itemAad('folder', rootId);
 
@@ -59,6 +65,7 @@ const ICON = {
   share: 'M7.217 10.907a2.25 2.25 0 1 0 0 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186 9.566-5.314m-9.566 7.5 9.566 5.314m0 0a2.25 2.25 0 1 0 3.935 2.186 2.25 2.25 0 0 0-3.935-2.186zm0-12.814a2.25 2.25 0 1 0 3.933-2.185 2.25 2.25 0 0 0-3.933 2.185z',
   move: 'M7.5 21 3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5',
   edit: 'm16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Z',
+  tag: 'M9.568 3H5.25A2.25 2.25 0 0 0 3 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 0 0 5.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 0 0 9.568 3Z M6 6h.008v.008H6V6Z',
   trash: 'm14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0',
 } as const;
 
@@ -138,12 +145,20 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
   const [noteView, setNoteView] = useState<NoteOpen | null>(null);
   const [noteEdit, setNoteEdit] = useState<{ id: string | null; title: string; body: string; folderId: string; sealRoot: string | null } | null>(null);
   const openedNote = useRef<string | null>(null);
+  // Find: words and tags, searched in this folder and every folder inside it
+  const [q, setQ] = useState('');
+  const [tagFilter, setTagFilter] = useState<string[]>([]);
+  const [found, setFound] = useState<Found | null>(null);
+  const [findTick, setFindTick] = useState(0);   // load() bumps it, so Find results refresh too
+  const [tagging, setTagging] = useState<string | null>(null);   // the document whose tags are being chosen
+  const [managingTags, setManagingTags] = useState<{ counts: Record<string, { n: number; open: number }> } | null>(null);
 
   const load = useCallback(async () => {
     const r = await fetch(`${base}/documents${folder ? `?folder=${folder}` : ''}`);
     if (!r.ok) { setError(r.status === 404 ? 'This folder no longer exists.' : 'Could not load documents.'); return; }
     setError('');
     setRaw(await r.json());
+    setFindTick(t => t + 1);
   }, [base, folder]);
   useEffect(() => { load(); }, [load]);
 
@@ -319,13 +334,36 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
     setSending(null); setTargets(null); load();
   }
 
-  const sorted = useMemo(() => {
-    if (!data) return [];
-    const items = [...data.items];
+  const sortItems = useCallback((list: Item[]) => {
+    const items = [...list];
     return sort === 'name'
       ? items.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }))
       : items.sort((a, b) => b.created_at.localeCompare(a.created_at));
-  }, [data, sort]);
+  }, [sort]);
+  const sorted = useMemo(() => (data ? sortItems(data.items) : []), [data, sortItems]);
+
+  // Document tags, and Find (words and/or tags) through this folder and the folders inside it
+  const tagById = useMemo(() => new Map((data?.tags ?? []).map(t => [t.id, t])), [data?.tags]);
+  const tagsOf = (i: Item) => (i.tag_ids ?? []).map(id => tagById.get(id)).filter((t): t is Swatch => !!t);
+  const activeTags = useMemo(() => tagFilter.filter(id => tagById.has(id)), [tagFilter, tagById]);   // a deleted tag drops out
+  const findKey = useMemo(() => {
+    if (!q.trim() && !activeTags.length) return '';
+    const sp = new URLSearchParams({ find: '1' });
+    if (folder) sp.set('folder', folder);
+    if (q.trim()) sp.set('q', q.trim());
+    if (activeTags.length) sp.set('tags', activeTags.join(','));
+    return sp.toString();
+  }, [q, activeTags, folder]);
+  useEffect(() => {
+    if (!findKey) return;
+    const t = setTimeout(async () => {
+      const r = await fetch(`${base}/documents?${findKey}`).catch(() => null);
+      if (r?.ok) setFound({ key: findKey, ...(await r.json()) });
+    }, 250);
+    return () => clearTimeout(t);
+  }, [findKey, base, findTick]);
+  const toggleTagFilter = (id: string) => setTagFilter(f => (f.includes(id) ? f.filter(x => x !== id) : [...f, id]));
+  const clearFind = () => { setQ(''); setTagFilter([]); };
 
   const goFolder = (id: string | null) => router.push(`/society/${societyId}/documents${id ? `?folder=${id}` : ''}`);
   const reset = () => { setPanel('none'); setForm({ title: '', description: '', url: '', folderName: '' }); setFile(null); setError(''); setProgress(null); };
@@ -412,7 +450,7 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
   }
 
   async function startEdit(item: Item) {
-    setEditing({ id: item.id, title: item.title, description: item.description ?? '', folderId: data?.folderId ?? 'root' });
+    setEditing({ id: item.id, title: item.title, description: item.description ?? '', folderId: (item.folder_id !== undefined ? item.folder_id : data?.folderId) ?? 'root' });
     if (!allFolders.length) {
       const r = await fetch(`${base}/folders`);
       if (r.ok) setAllFolders((await r.json()).folders);
@@ -446,7 +484,7 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
     setError('');
     try {
       const n = await fetchNote(id);
-      const listed = data?.items.find(i => i.id === id);
+      const listed = data?.items.find(i => i.id === id) ?? found?.items.find(i => i.id === id);
       const who = listed?.uploader;
       setNoteView({
         id, title: n.title, body: n.body, sealed: n.protection === 'sealed',
@@ -496,6 +534,21 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
     });
     if (r.ok) void load();
     else setError((await r.json().catch(() => ({}))).error ?? 'Could not change who can see it');
+  }
+
+  // A member puts tags on (or takes them off) a document, note or link
+  async function setDocTags(item: Item, ids: string[]) {
+    const upd = (list: Item[]) => list.map(x => (x.id === item.id ? { ...x, tag_ids: ids } : x));
+    setRaw(r => r && { ...r, items: upd(r.items) });
+    setFound(f => f && { ...f, items: upd(f.items) });
+    const r = await fetch(`${base}/documents/${item.id}/tags`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tagIds: ids }) });
+    if (!r.ok) setError((await r.json().catch(() => ({}))).error ?? 'Couldn’t change the tags');
+    void load();
+  }
+  async function openTagManager() {
+    const r = await fetch(`${base}/documents/tags`);
+    const d = r.ok ? await r.json() : {};
+    setManagingTags({ counts: d.counts ?? {} });
   }
 
   async function remove(item: Item) {
@@ -549,6 +602,175 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
   const canDelete = (i: Item) => i.uploaded_by === data.me || data.canTakeDown;
   // Links for people outside the Society: moderators, files only (sealed ones need this browser to hold the key)
   const shareOutside = (i: Item) => data.canModerate && i.kind === 'file' && (i.protection !== 'sealed' || !!(i.seal_root && rootKeys.get(i.seal_root)?.keys.size));
+
+  // One document, note or link in the list (inFind: a Find result, with the folder it's in)
+  const itemRow = (i: Item, inFind = false) => (
+    <li key={i.id} className="px-4 py-3 hover:bg-slate-800/30">
+      {editing?.id === i.id ? (
+        <div className="space-y-2">
+          <input value={editing.title} onChange={e => setEditing({ ...editing, title: e.target.value })} maxLength={200} className={inputCls} />
+          <textarea value={editing.description} onChange={e => setEditing({ ...editing, description: e.target.value })} rows={2} maxLength={2000} placeholder="Description" className={inputCls} />
+          {i.protection === 'sealed' ? <p className="text-[11px] text-slate-500">Sealed documents stay in their sealed folder.</p> : (
+            <select value={editing.folderId} onChange={e => setEditing({ ...editing, folderId: e.target.value })} className={inputCls}>
+              <option value="root">Documents (top level)</option>
+              {allFolders.filter(f => !(f as { sealed?: boolean }).sealed).map(f => <option key={f.id} value={f.id}>{f.full_path}</option>)}
+            </select>
+          )}
+          <div className="flex gap-2 text-xs">
+            <button onClick={saveEdit} className="rounded bg-blue-600 px-3 py-1 font-semibold text-white hover:bg-blue-500">Save</button>
+            <button onClick={() => setEditing(null)} className="text-slate-500 hover:text-slate-300">Cancel</button>
+          </div>
+        </div>
+      ) : (
+        <div className="sm:grid sm:grid-cols-[minmax(0,1fr)_5rem_6.5rem_3.5rem_5rem_17rem] sm:items-center sm:gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <TypeIcon item={i} />
+            <div className="min-w-0" title={i.description || undefined}>
+              <a href={openHref(i)} target="_blank" rel="noopener noreferrer"
+                onClick={e => {
+                  // Notes open in a pop-up here (Ctrl/middle clicks open the page in a new tab)
+                  if (i.kind === 'note') {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                    e.preventDefault(); void openNote(i.id); return;
+                  }
+                  // Sealed: opened here (a file in the viewer, a link at its real address)
+                  if (i.protection === 'sealed') {
+                    e.preventDefault();
+                    if (i.kind === 'file') void viewSealed(i);
+                    else if (i.url?.startsWith('http')) window.open(i.url, '_blank', 'noopener,noreferrer');
+                    return;
+                  }
+                  // Files open in the viewer; links (and Ctrl/middle clicks) open in a new tab
+                  if (i.kind !== 'file' || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                  e.preventDefault(); setViewing(i);
+                }}
+                className="block truncate text-sm font-medium text-slate-100 hover:text-blue-300">{i.protection === 'sealed' && <span className="mr-1" title="Sealed: end-to-end encrypted">🔐</span>}{i.title}{i.is_public && !data.publicOnly && <PublicBadge />}</a>
+              <p className="truncate text-xs text-slate-500">
+                {i.kind === 'link' ? (i.url?.startsWith('http') ? new URL(i.url).hostname : '') : i.kind === 'note' ? 'Note' : i.file_name}
+                {i.uploader ? ` · @${i.uploader}` : ''}
+                {i.description ? ` · ${i.description}` : ''}
+              </p>
+              {versioned(i) && (i.checked_out_handle || i.checked_in_handle || i.updated_at || (i.version ?? 1) > 1) && (
+                <p className="truncate text-[11px] text-slate-500">
+                  {i.checked_out_handle
+                    ? <span className="text-amber-300">🔒 Checked out by {i.checked_out_by === data.me ? 'you' : `@${i.checked_out_handle}`} · {dayTime(i.checked_out_at!)}</span>
+                    : i.checked_in_handle
+                      ? <span className="text-emerald-300/90">Checked in by @{i.checked_in_handle} · {dayTime(i.checked_in_at!)}</span>
+                      : i.updated_at ? <span>Updated {dayTime(i.updated_at)}{i.updated_by_handle ? ` by @${i.updated_by_handle}` : ''}</span> : null}
+                  {(i.version ?? 1) > 1 && <span> · version {i.version}</span>}
+                </p>
+              )}
+              {inFind && (
+                <button type="button" onClick={() => { clearFind(); goFolder(i.folder_id ?? null); }} title="Open this folder"
+                  className="block max-w-full truncate text-left text-[11px] text-amber-300/80 hover:text-amber-200 hover:underline">
+                  📁 {i.folder_path || 'Documents (top level)'}
+                </button>
+              )}
+              {tagsOf(i).length > 0 && (
+                <span className="mt-1 flex flex-wrap gap-1">
+                  {tagsOf(i).map(t => (
+                    <button key={t.id} type="button" onClick={() => setTagFilter(f => (f.includes(t.id) ? f : [...f, t.id]))}
+                      title={`Show documents tagged “${t.name}”`} className="max-w-full rounded-full">
+                      <Chip s={t} />
+                    </button>
+                  ))}
+                </span>
+              )}
+            </div>
+          </div>
+          {/* On phones these show as a compact line under the name */}
+          <span className="hidden sm:block text-xs text-slate-400">{i.kind === 'file' ? bytes(i.size_bytes) : i.kind === 'note' ? 'Note' : 'Link'}</span>
+          <span className="hidden sm:block text-xs text-slate-400">{day(i.created_at)}</span>
+          <span className="hidden sm:block text-right text-xs text-slate-300 tabular-nums">{i.open_count}</span>
+          <span className="hidden sm:block text-right text-xs text-slate-300 tabular-nums">{i.kind === 'file' ? i.download_count : '—'}</span>
+          <p className="sm:hidden mt-1 pl-12 text-[11px] text-slate-500">
+            {i.kind === 'file' ? `${bytes(i.size_bytes)} · ` : ''}{day(i.created_at)} · {i.open_count} opens{i.kind === 'file' ? ` · ${i.download_count} downloads` : ''}
+          </p>
+          <span className="mt-1 flex flex-wrap justify-end gap-x-1 gap-y-1 pl-12 sm:mt-0 sm:pl-0">
+            {data.canCollaborate && versioned(i) && !i.checked_out_by && (
+              <IconAction icon="checkOut" label="Check out" hint="register yourself as working on it: nobody else can change it until you check it in"
+                onClick={() => void checkOut(i)} className="text-amber-300 hover:text-amber-200" />
+            )}
+            {data.canCollaborate && versioned(i) && i.checked_out_by === data.me && (
+              <IconAction icon="checkIn" label="Check in" onClick={() => setVersionsOf({ id: i.id, checkIn: true })} className="text-emerald-300 hover:text-emerald-200" />
+            )}
+            {!data.publicOnly && versioned(i) && (
+              <IconAction icon="versions" label={`Versions${i.version_count ? ` (${i.version_count})` : ''}`} hint="details, status and earlier versions"
+                onClick={() => setVersionsOf({ id: i.id })} className="text-slate-300 hover:text-slate-100">
+                {(i.version_count ?? 0) > 1 && <span className="text-[10px] tabular-nums">{i.version_count}</span>}
+              </IconAction>
+            )}
+            {i.kind === 'file' && i.protection === 'sealed' && (
+              <IconAction icon="download" label="Download" onClick={() => downloadSealed(i)} className="text-blue-400 hover:text-blue-300" />
+            )}
+            {i.kind === 'file' && i.protection !== 'sealed' && (
+              <IconAction icon="download" label="Download" onClick={() => startDownload(i)} className="text-blue-400 hover:text-blue-300" />
+            )}
+            {data.canMarkPublic && i.protection !== 'sealed' && (
+              <IconAction icon={i.is_public ? 'lock' : 'globe'} label={i.is_public ? 'Make private' : 'Make Public'}
+                hint={i.is_public ? 'only signed-in people can see it' : 'let anyone see it, signed in or not'}
+                onClick={() => setPublic(i, !i.is_public)} className="text-slate-400 hover:text-emerald-300" />
+            )}
+            {!data.publicOnly && (
+              <IconAction icon="share" label={i.share_count ? `Shared: ${i.share_count} active link${i.share_count === 1 ? '' : 's'}` : 'Share'}
+                onClick={() => setSharing(i)}
+                className={`text-emerald-300 hover:text-emerald-200${i.share_count ? ' rounded-full! ring-1 ring-emerald-400/80' : ''}`}
+                hint={i.share_count ? 'people outside this Society can open it; manage or revoke the links here'
+                  : shareOutside(i) ? 'reference it in a note, event or discussion, or make a link for people outside this Society' : 'reference it in a note, event or discussion'} />
+            )}
+            {canSend && !hereRoot && i.protection !== 'sealed' && (
+              <IconAction icon="move" label="Move / copy" onClick={() => startSend({ type: 'doc', id: i.id, name: i.title })} className="text-violet-300 hover:text-violet-200" />
+            )}
+            {data.canTag && i.protection !== 'sealed' && (
+              <IconAction icon="tag" label="Tags" hint="put the Society’s document tags on it, so members can filter by them"
+                onClick={() => setTagging(tagging === i.id ? null : i.id)} className={tagging === i.id ? 'text-blue-300' : 'text-slate-400 hover:text-slate-200'} />
+            )}
+            {canEdit(i) && canWriteHere && (
+              <IconAction icon="edit" label="Edit" onClick={() => (i.kind === 'note' ? void editNote(i.id) : startEdit(i))} className="text-slate-400 hover:text-slate-200" />
+            )}
+            {canDelete(i) && <IconAction icon="trash" label="Delete" onClick={() => remove(i)} className="text-rose-400 hover:text-rose-300" />}
+            {i.uploaded_by !== data.me && (
+              <ReportButton kind="document" id={i.id} what={i.kind === 'note' ? 'this note' : 'this document'} sealed={i.protection === 'sealed'}
+                label="" className={`${iconBtn} text-slate-500 hover:text-amber-300`}
+                shown={() => [i.title, i.description, i.kind === 'file' ? i.file_name : i.url].filter(Boolean).join('\n')} />
+            )}
+          </span>
+        </div>
+      )}
+      {tagging === i.id && (
+        <div className="mt-2 rounded-xl border border-slate-700/70 bg-slate-900/60 px-3 py-2 sm:ml-12">
+          {(data.tags ?? []).length ? (
+            <div role="group" aria-label={`Tags for ${i.title}`} className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-0.5 text-xs text-slate-500">Tags:</span>
+              {(data.tags ?? []).map(t => {
+                const on = (i.tag_ids ?? []).includes(t.id);
+                return (
+                  <button key={t.id} type="button" aria-pressed={on}
+                    onClick={() => void setDocTags(i, on ? (i.tag_ids ?? []).filter(x => x !== t.id) : [...(i.tag_ids ?? []), t.id])}
+                    className={`rounded-full transition-opacity ${on ? '' : 'opacity-45 hover:opacity-90'}`}
+                    style={on ? { boxShadow: `0 0 0 2px ${t.color}` } : undefined}>
+                    <Chip s={{ name: `${on ? '✓ ' : ''}${t.name}`, color: t.color }} />
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-xs text-slate-400">This Society has no document tags yet.{data.canModerate ? '' : ' Ask a Society Admin to add some.'}</p>
+          )}
+          <div className="mt-2 flex items-center gap-3 text-xs">
+            <button type="button" onClick={() => setTagging(null)} className="rounded bg-blue-600 px-3 py-1 font-semibold text-white hover:bg-blue-500">Done</button>
+            {data.canModerate && <button type="button" onClick={() => void openTagManager()} className="text-blue-400 hover:underline">Add or change tags…</button>}
+          </div>
+        </div>
+      )}
+    </li>
+  );
+
+  const finding = !!findKey;
+  const findReady = !!found && found.key === findKey;
+  const results = findReady ? sortItems(found!.items) : [];
+  const here = data.path[data.path.length - 1]?.name;
+  const showFindBar = !data.publicOnly && !hereRoot && ((data.tags ?? []).length > 0 || data.canModerate || data.folders.length > 0 || data.items.length > 0);
 
   return (
     <div className="space-y-4">
@@ -706,8 +928,53 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
 
       {data.publicOnly && <PublicOnlyNote what="documents" />}
 
-      {/* Listing */}
-      {data.folders.length === 0 && sorted.length === 0 ? (
+      {/* Find: words and/or tags, through this folder and every folder inside it */}
+      {showFindBar && (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <input type="search" value={q} onChange={e => setQ(e.target.value)} maxLength={100} aria-label="Find documents"
+              placeholder={here ? `Find in “${here}” and the folders inside it` : 'Find in all folders'}
+              className={`${inputCls} min-w-[12rem] flex-1 py-1.5`} />
+            {data.canModerate && (
+              <button type="button" onClick={() => void openTagManager()} title="Add, rename, recolour or delete this Society’s document tags"
+                className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:border-slate-500">Document tags</button>
+            )}
+          </div>
+          {(data.tags ?? []).length > 0 && (
+            <div role="group" aria-label="Show documents with these tags" className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-0.5 text-xs text-slate-500">Tags:</span>
+              {(data.tags ?? []).map(t => {
+                const on = activeTags.includes(t.id);
+                return (
+                  <button key={t.id} type="button" onClick={() => toggleTagFilter(t.id)} aria-pressed={on}
+                    className={`rounded-full transition-opacity ${on ? '' : 'opacity-60 hover:opacity-100'}`}
+                    style={on ? { boxShadow: `0 0 0 2px ${t.color}` } : undefined}>
+                    <Chip s={t} />
+                  </button>
+                );
+              })}
+              {finding && <button type="button" onClick={clearFind} className="ml-1 text-xs text-blue-400 hover:underline">Clear</button>}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Listing: Find results, or this folder's folders and documents */}
+      {finding ? (
+        <div className="overflow-hidden rounded-2xl border border-slate-800 bg-dr-card">
+          <p className="border-b border-slate-800 px-4 py-2 text-xs text-slate-400" aria-live="polite">
+            {!findReady ? 'Searching…' : <>
+              {found!.total === 0 ? 'Nothing found' : `${found!.total} found`} in {here ? <>“{here}” and the folders inside it</> : 'all folders'}
+              {activeTags.length > 0 && <> with {activeTags.length === 1 ? 'the tag' : 'all the tags'} {activeTags.map(id => tagById.get(id)?.name).join(', ')}</>}
+              {q.trim() && <> matching “{q.trim()}”</>}
+              {found!.total > found!.limit && <>, showing the first {found!.limit}</>}
+              . <span className="text-slate-500">Sealed folders aren’t searched.</span>
+              {' '}<button type="button" onClick={clearFind} className="text-blue-400 hover:underline">Clear</button>
+            </>}
+          </p>
+          {results.length > 0 && <ul className="divide-y divide-slate-800/60">{results.map(i => itemRow(i, true))}</ul>}
+        </div>
+      ) : data.folders.length === 0 && sorted.length === 0 ? (
         <div className="rounded-2xl border border-slate-800 bg-dr-card p-10 text-center text-sm text-slate-500">
           {data.publicOnly ? 'This Society hasn’t made any documents Public.' : data.path.length ? 'This folder is empty.' : 'No documents yet.'}
           {data.canPost ? ' Upload a file, add a link or write a note.' : ''}
@@ -739,125 +1006,17 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
                 )}
               </li>
             ))}
-            {sorted.map(i => (
-              <li key={i.id} className="px-4 py-3 hover:bg-slate-800/30">
-                {editing?.id === i.id ? (
-                  <div className="space-y-2">
-                    <input value={editing.title} onChange={e => setEditing({ ...editing, title: e.target.value })} maxLength={200} className={inputCls} />
-                    <textarea value={editing.description} onChange={e => setEditing({ ...editing, description: e.target.value })} rows={2} maxLength={2000} placeholder="Description" className={inputCls} />
-                    {i.protection === 'sealed' ? <p className="text-[11px] text-slate-500">Sealed documents stay in their sealed folder.</p> : (
-                      <select value={editing.folderId} onChange={e => setEditing({ ...editing, folderId: e.target.value })} className={inputCls}>
-                        <option value="root">Documents (top level)</option>
-                        {allFolders.filter(f => !(f as { sealed?: boolean }).sealed).map(f => <option key={f.id} value={f.id}>{f.full_path}</option>)}
-                      </select>
-                    )}
-                    <div className="flex gap-2 text-xs">
-                      <button onClick={saveEdit} className="rounded bg-blue-600 px-3 py-1 font-semibold text-white hover:bg-blue-500">Save</button>
-                      <button onClick={() => setEditing(null)} className="text-slate-500 hover:text-slate-300">Cancel</button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="sm:grid sm:grid-cols-[minmax(0,1fr)_5rem_6.5rem_3.5rem_5rem_17rem] sm:items-center sm:gap-3">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <TypeIcon item={i} />
-                      <div className="min-w-0" title={i.description || undefined}>
-                        <a href={openHref(i)} target="_blank" rel="noopener noreferrer"
-                          onClick={e => {
-                            // Notes open in a pop-up here (Ctrl/middle clicks open the page in a new tab)
-                            if (i.kind === 'note') {
-                              if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-                              e.preventDefault(); void openNote(i.id); return;
-                            }
-                            // Sealed: opened here (a file in the viewer, a link at its real address)
-                            if (i.protection === 'sealed') {
-                              e.preventDefault();
-                              if (i.kind === 'file') void viewSealed(i);
-                              else if (i.url?.startsWith('http')) window.open(i.url, '_blank', 'noopener,noreferrer');
-                              return;
-                            }
-                            // Files open in the viewer; links (and Ctrl/middle clicks) open in a new tab
-                            if (i.kind !== 'file' || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-                            e.preventDefault(); setViewing(i);
-                          }}
-                          className="block truncate text-sm font-medium text-slate-100 hover:text-blue-300">{i.protection === 'sealed' && <span className="mr-1" title="Sealed: end-to-end encrypted">🔐</span>}{i.title}{i.is_public && !data.publicOnly && <PublicBadge />}</a>
-                        <p className="truncate text-xs text-slate-500">
-                          {i.kind === 'link' ? (i.url?.startsWith('http') ? new URL(i.url).hostname : '') : i.kind === 'note' ? 'Note' : i.file_name}
-                          {i.uploader ? ` · @${i.uploader}` : ''}
-                          {i.description ? ` · ${i.description}` : ''}
-                        </p>
-                        {versioned(i) && (i.checked_out_handle || i.checked_in_handle || i.updated_at || (i.version ?? 1) > 1) && (
-                          <p className="truncate text-[11px] text-slate-500">
-                            {i.checked_out_handle
-                              ? <span className="text-amber-300">🔒 Checked out by {i.checked_out_by === data.me ? 'you' : `@${i.checked_out_handle}`} · {dayTime(i.checked_out_at!)}</span>
-                              : i.checked_in_handle
-                                ? <span className="text-emerald-300/90">Checked in by @{i.checked_in_handle} · {dayTime(i.checked_in_at!)}</span>
-                                : i.updated_at ? <span>Updated {dayTime(i.updated_at)}{i.updated_by_handle ? ` by @${i.updated_by_handle}` : ''}</span> : null}
-                            {(i.version ?? 1) > 1 && <span> · version {i.version}</span>}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    {/* On phones these show as a compact line under the name */}
-                    <span className="hidden sm:block text-xs text-slate-400">{i.kind === 'file' ? bytes(i.size_bytes) : i.kind === 'note' ? 'Note' : 'Link'}</span>
-                    <span className="hidden sm:block text-xs text-slate-400">{day(i.created_at)}</span>
-                    <span className="hidden sm:block text-right text-xs text-slate-300 tabular-nums">{i.open_count}</span>
-                    <span className="hidden sm:block text-right text-xs text-slate-300 tabular-nums">{i.kind === 'file' ? i.download_count : '—'}</span>
-                    <p className="sm:hidden mt-1 pl-12 text-[11px] text-slate-500">
-                      {i.kind === 'file' ? `${bytes(i.size_bytes)} · ` : ''}{day(i.created_at)} · {i.open_count} opens{i.kind === 'file' ? ` · ${i.download_count} downloads` : ''}
-                    </p>
-                    <span className="mt-1 flex flex-wrap justify-end gap-x-1 gap-y-1 pl-12 sm:mt-0 sm:pl-0">
-                      {data.canCollaborate && versioned(i) && !i.checked_out_by && (
-                        <IconAction icon="checkOut" label="Check out" hint="register yourself as working on it: nobody else can change it until you check it in"
-                          onClick={() => void checkOut(i)} className="text-amber-300 hover:text-amber-200" />
-                      )}
-                      {data.canCollaborate && versioned(i) && i.checked_out_by === data.me && (
-                        <IconAction icon="checkIn" label="Check in" onClick={() => setVersionsOf({ id: i.id, checkIn: true })} className="text-emerald-300 hover:text-emerald-200" />
-                      )}
-                      {!data.publicOnly && versioned(i) && (
-                        <IconAction icon="versions" label={`Versions${i.version_count ? ` (${i.version_count})` : ''}`} hint="details, status and earlier versions"
-                          onClick={() => setVersionsOf({ id: i.id })} className="text-slate-300 hover:text-slate-100">
-                          {(i.version_count ?? 0) > 1 && <span className="text-[10px] tabular-nums">{i.version_count}</span>}
-                        </IconAction>
-                      )}
-                      {i.kind === 'file' && i.protection === 'sealed' && (
-                        <IconAction icon="download" label="Download" onClick={() => downloadSealed(i)} className="text-blue-400 hover:text-blue-300" />
-                      )}
-                      {i.kind === 'file' && i.protection !== 'sealed' && (
-                        <IconAction icon="download" label="Download" onClick={() => startDownload(i)} className="text-blue-400 hover:text-blue-300" />
-                      )}
-                      {data.canMarkPublic && i.protection !== 'sealed' && (
-                        <IconAction icon={i.is_public ? 'lock' : 'globe'} label={i.is_public ? 'Make private' : 'Make Public'}
-                          hint={i.is_public ? 'only signed-in people can see it' : 'let anyone see it, signed in or not'}
-                          onClick={() => setPublic(i, !i.is_public)} className="text-slate-400 hover:text-emerald-300" />
-                      )}
-                      {!data.publicOnly && (
-                        <IconAction icon="share" label={i.share_count ? `Shared: ${i.share_count} active link${i.share_count === 1 ? '' : 's'}` : 'Share'}
-                          onClick={() => setSharing(i)}
-                          className={`text-emerald-300 hover:text-emerald-200${i.share_count ? ' rounded-full! ring-1 ring-emerald-400/80' : ''}`}
-                          hint={i.share_count ? 'people outside this Society can open it; manage or revoke the links here'
-                            : shareOutside(i) ? 'reference it in a note, event or discussion, or make a link for people outside this Society' : 'reference it in a note, event or discussion'} />
-                      )}
-                      {canSend && !hereRoot && i.protection !== 'sealed' && (
-                        <IconAction icon="move" label="Move / copy" onClick={() => startSend({ type: 'doc', id: i.id, name: i.title })} className="text-violet-300 hover:text-violet-200" />
-                      )}
-                      {canEdit(i) && canWriteHere && (
-                        <IconAction icon="edit" label="Edit" onClick={() => (i.kind === 'note' ? void editNote(i.id) : startEdit(i))} className="text-slate-400 hover:text-slate-200" />
-                      )}
-                      {canDelete(i) && <IconAction icon="trash" label="Delete" onClick={() => remove(i)} className="text-rose-400 hover:text-rose-300" />}
-                      {i.uploaded_by !== data.me && (
-                        <ReportButton kind="document" id={i.id} what={i.kind === 'note' ? 'this note' : 'this document'} sealed={i.protection === 'sealed'}
-                          label="" className={`${iconBtn} text-slate-500 hover:text-amber-300`}
-                          shown={() => [i.title, i.description, i.kind === 'file' ? i.file_name : i.url].filter(Boolean).join('\n')} />
-                      )}
-                    </span>
-                  </div>
-                )}
-              </li>
-            ))}
+            {sorted.map(i => itemRow(i))}
           </ul>
         </div>
       )}
 
+      {managingTags && (
+        <SwatchManager title="Document tags" url={`${base}/documents/tags`} items={data.tags ?? []} counts={managingTags.counts}
+          noun="document" openLabel=""
+          intro="Members put these tags on documents, notes and links, and everyone can filter the folder list by them. Changes save as you make them."
+          onChanged={() => void load()} onClose={() => setManagingTags(null)} />
+      )}
       {versionsOf && (
         <VersionsDialog base={base} docId={versionsOf.id} canModerate={data.canModerate} startCheckIn={versionsOf.checkIn}
           onEditNote={() => { const id = versionsOf.id; setVersionsOf(null); void editNote(id); }}

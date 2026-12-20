@@ -40,6 +40,9 @@ async function handlePOST(req: NextRequest, { params }: Params) {
       const isE2E = (v: unknown) => typeof v === 'string' && v.length <= 2000 && /^sn1:1:[A-Za-z0-9+/]+={0,2}$/.test(v);
       if (!locks || !names.every(n => isE2E(n.name))) return fail(400, 'Every folder name must be sealed');
       await client.query(`UPDATE document_folders SET protection = 'sealed', sealed_epoch = 1 WHERE id = $1`, [folderId]);
+      // Tags would show the server what its documents are about
+      await client.query(
+        'DELETE FROM document_tag_links l USING documents d WHERE d.id = l.document_id AND d.folder_id = ANY($1::uuid[])', [tree]);
       const problem = await firstLocks(client, { type: 'folder', id: folderId, societyId: a.societyId, epoch: 1 }, a.session.sub, locks);
       if (problem) return fail(400, problem);
       for (const n of names) await client.query('UPDATE document_folders SET name = $1 WHERE id = $2', [n.name, n.id]);

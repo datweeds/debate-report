@@ -57,7 +57,7 @@ export default function SwatchManager({ title, intro, url, items, onChanged, onC
           <CloseButton onClick={onClose} />
         </div>
         <p className="text-xs text-slate-400">{intro}</p>
-        {counts && <p className="text-[11px] text-slate-500">Numbers: {noun}s using each one · of those, {openLabel}{countNote ? ` (${countNote})` : ''}.</p>}
+        {counts && <p className="text-[11px] text-slate-500">Numbers: {noun}s using each one{openLabel ? ` · of those, ${openLabel}` : ''}{countNote ? ` (${countNote})` : ''}.</p>}
         <ul className="space-y-1.5">
           {list.map((s, i) => (
             <li key={s.id} className="flex items-center gap-2">
@@ -67,8 +67,8 @@ export default function SwatchManager({ title, intro, url, items, onChanged, onC
                 className={`${smallInput} min-w-0 flex-1`} />
               <Chip s={s} />
               {counts && (
-                <span className="w-14 shrink-0 text-right text-xs tabular-nums text-slate-400" title={`${counts[s.id]?.n ?? 0} ${noun}${counts[s.id]?.n === 1 ? '' : 's'}, ${counts[s.id]?.open ?? 0} ${openLabel}`}>
-                  {counts[s.id]?.n ?? 0}<span className="text-slate-600"> · {counts[s.id]?.open ?? 0}</span>
+                <span className="w-14 shrink-0 text-right text-xs tabular-nums text-slate-400" title={`${counts[s.id]?.n ?? 0} ${noun}${counts[s.id]?.n === 1 ? '' : 's'}${openLabel ? `, ${counts[s.id]?.open ?? 0} ${openLabel}` : ''}`}>
+                  {counts[s.id]?.n ?? 0}{openLabel && <span className="text-slate-600"> · {counts[s.id]?.open ?? 0}</span>}
                 </span>
               )}
               <button onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up" className="px-1 text-slate-400 hover:text-slate-200 disabled:opacity-30">↑</button>

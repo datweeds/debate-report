@@ -177,6 +177,8 @@ async function transferDoc(client: PoolClient, doc: DocRow, target: number, fold
         'DELETE FROM document_versions WHERE document_id = $1 RETURNING customer_id, stored_name', [doc.id]);
       for (const o of old) if (o.stored_name) await unlink(storedPath(o.customer_id, o.stored_name)).catch(() => {});
       await client.query('UPDATE documents SET checked_out_by = NULL, checked_out_at = NULL WHERE id = $1', [doc.id]);
+      // Document tags are the Society's own
+      await client.query('DELETE FROM document_tag_links WHERE document_id = $1', [doc.id]);
       // Share links belong to the Society that made them: they stop (private links' copies are deleted)
       const { rows: gone } = await client.query(
         'UPDATE document_shares SET revoked_at = now() WHERE document_id = $1 AND revoked_at IS NULL RETURNING customer_id, stored_name', [doc.id]);
@@ -198,6 +200,12 @@ async function transferDoc(client: PoolClient, doc: DocRow, target: number, fold
     [doc.id, target, folderId, storedName],
   );
   await recryptDocument(client, copy.id, doc.customer_id, target);
+  // A copy in the same Society keeps its tags
+  if (doc.customer_id === target) {
+    await client.query(
+      'INSERT INTO document_tag_links (document_id, tag_id, tagged_by) SELECT $2, tag_id, tagged_by FROM document_tag_links WHERE document_id = $1',
+      [doc.id, copy.id]);
+  }
 }
 
 /** Move or copy a document into a folder (or the top level) of another Society. */

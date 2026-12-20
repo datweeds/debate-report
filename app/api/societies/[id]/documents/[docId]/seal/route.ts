@@ -46,6 +46,8 @@ async function handlePOST(req: NextRequest, { params }: Params) {
     // Older versions stay encrypted only with the Society's key, so they can't stay in a sealed folder
     await removeVersions(a.societyId, docId);
     await pool.query('UPDATE documents SET checked_out_by = NULL, checked_out_at = NULL, version_note = NULL WHERE id = $1', [docId]);
+    // Tags would show the server what a sealed document is about
+    await pool.query('DELETE FROM document_tag_links WHERE document_id = $1', [docId]);
   }
 
   if (d.kind === 'note') {
