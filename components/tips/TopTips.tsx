@@ -2,8 +2,9 @@
 
 // Top tips: a popup on Home with a tip about a Society tool, a menu option or a feature.
 // On for every signed-in member until they tick No more tips (or switch tips off in
-// the footer), or until they've seen every tip. Each tip shown is marked seen, and the
-// next visit to Home starts at the first one not yet seen.
+// the footer), or until they've seen every tip. A tip shows on every third visit to Home
+// (never the first; the server counts visits). Each tip shown is marked seen, and the
+// next one shown starts at the first not yet seen.
 // Events: 'nv:tips-open' opens tips now (the footer switch);
 //         'nv:tips-state' { off } tells the footer the popup changed the setting.
 
@@ -81,10 +82,16 @@ export default function TopTips() {
     if (fresh) saveTipState({ seen: t.id });
   }, []);
 
-  // Open at the first tip not yet seen, if tips are on
-  const openTips = useCallback(async () => {
+  // Open at the first tip not yet seen, if tips are on. From Home, only on the visits
+  // the server picks (every third).
+  const openTips = useCallback(async (homeVisit = false) => {
     const d = await loadTips();
     if (!d?.enabled) return;
+    if (homeVisit) {
+      const r = await fetch('/api/tips', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ visit: true }) })
+        .then(x => x.ok ? x.json() : null).catch(() => null);
+      if (!r?.show) return;
+    }
     const i = d.tips.findIndex(t => !d.seen.includes(t.id));
     if (i >= 0) { setNoMore(false); show(d, i); }
   }, [show]);
@@ -92,7 +99,7 @@ export default function TopTips() {
   // Every visit to Home
   useEffect(() => {
     if (loading || !user || pathname !== '/') return;
-    const t = setTimeout(openTips, 600);   // let the page settle first
+    const t = setTimeout(() => openTips(true), 600);   // let the page settle first
     return () => clearTimeout(t);
   }, [loading, user, pathname, openTips]);
 

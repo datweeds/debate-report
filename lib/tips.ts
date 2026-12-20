@@ -42,6 +42,18 @@ export async function setTipState(userId: string, patch: { off?: boolean; seen?:
   }
 }
 
+/** Tips show on every TIP_EVERY-th visit to Home: the 3rd, 6th, 9th… (never the first). */
+export const TIP_EVERY = 3;
+
+/** Count a visit to Home; true when this visit should show a tip. */
+export async function countHomeVisit(userId: string): Promise<boolean> {
+  const { rows: [r] } = await pool.query(
+    `INSERT INTO user_tip_state (user_id, home_visits) VALUES ($1, 1)
+     ON CONFLICT (user_id) DO UPDATE SET home_visits = user_tip_state.home_visits + 1
+     RETURNING home_visits`, [userId]);
+  return r.home_visits % TIP_EVERY === 0;
+}
+
 const MAX_BODY = 1500;
 
 /** Check a tip from the editor; returns the clean values or an error. */
