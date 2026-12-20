@@ -626,6 +626,8 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
           <div className="flex min-w-0 items-center gap-3">
             <TypeIcon item={i} />
             <div className="min-w-0" title={i.description || undefined}>
+              {/* The title, with its tags at the end (they wrap under it when space runs out) */}
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
               <a href={openHref(i)} target="_blank" rel="noopener noreferrer"
                 onClick={e => {
                   // Notes open in a pop-up here (Ctrl/middle clicks open the page in a new tab)
@@ -644,7 +646,14 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
                   if (i.kind !== 'file' || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
                   e.preventDefault(); setViewing(i);
                 }}
-                className="block truncate text-sm font-medium text-slate-100 hover:text-blue-300">{i.protection === 'sealed' && <span className="mr-1" title="Sealed: end-to-end encrypted">🔐</span>}{i.title}{i.is_public && !data.publicOnly && <PublicBadge />}</a>
+                className="block min-w-0 max-w-full truncate text-sm font-medium text-slate-100 hover:text-blue-300">{i.protection === 'sealed' && <span className="mr-1" title="Sealed: end-to-end encrypted">🔐</span>}{i.title}{i.is_public && !data.publicOnly && <PublicBadge />}</a>
+              {tagsOf(i).map(t => (
+                <button key={t.id} type="button" onClick={() => setTagFilter(f => (f.includes(t.id) ? f : [...f, t.id]))}
+                  title={`Show documents tagged “${t.name}”`} className="max-w-full shrink-0 rounded-full">
+                  <Chip s={t} />
+                </button>
+              ))}
+              </div>
               <p className="truncate text-xs text-slate-500">
                 {i.kind === 'link' ? (i.url?.startsWith('http') ? new URL(i.url).hostname : '') : i.kind === 'note' ? 'Note' : i.file_name}
                 {i.uploader ? ` · @${i.uploader}` : ''}
@@ -665,16 +674,6 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
                   className="block max-w-full truncate text-left text-[11px] text-amber-300/80 hover:text-amber-200 hover:underline">
                   📁 {i.folder_path || 'Documents (top level)'}
                 </button>
-              )}
-              {tagsOf(i).length > 0 && (
-                <span className="mt-1 flex flex-wrap gap-1">
-                  {tagsOf(i).map(t => (
-                    <button key={t.id} type="button" onClick={() => setTagFilter(f => (f.includes(t.id) ? f : [...f, t.id]))}
-                      title={`Show documents tagged “${t.name}”`} className="max-w-full rounded-full">
-                      <Chip s={t} />
-                    </button>
-                  ))}
-                </span>
               )}
             </div>
           </div>
@@ -824,6 +823,23 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
           ))}
         </nav>
         <div className="flex flex-wrap items-center gap-2">
+          {/* Filter by tag: one or several (documents with all of them), through the folders inside this one */}
+          {showFindBar && (data.tags ?? []).length > 0 && (
+            <div role="group" aria-label="Show documents with these tags" className="flex flex-wrap items-center gap-1.5">
+              {(data.tags ?? []).map(t => {
+                const on = activeTags.includes(t.id);
+                return (
+                  <button key={t.id} type="button" onClick={() => toggleTagFilter(t.id)} aria-pressed={on}
+                    title={on ? `Stop filtering by “${t.name}”` : `Show documents tagged “${t.name}”`}
+                    className={`rounded-full transition-opacity ${on ? '' : 'opacity-60 hover:opacity-100'}`}
+                    style={on ? { boxShadow: `0 0 0 2px ${t.color}` } : undefined}>
+                    <Chip s={t} />
+                  </button>
+                );
+              })}
+              {activeTags.length > 0 && <button type="button" onClick={() => setTagFilter([])} className="text-xs text-blue-400 hover:underline">Clear</button>}
+            </div>
+          )}
           <select value={sort} onChange={e => setSort(e.target.value as 'name' | 'date')} aria-label="Sort"
             className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-slate-300">
             <option value="date">Newest first</option>
@@ -940,22 +956,6 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
                 className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:border-slate-500">Document tags</button>
             )}
           </div>
-          {(data.tags ?? []).length > 0 && (
-            <div role="group" aria-label="Show documents with these tags" className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-0.5 text-xs text-slate-500">Tags:</span>
-              {(data.tags ?? []).map(t => {
-                const on = activeTags.includes(t.id);
-                return (
-                  <button key={t.id} type="button" onClick={() => toggleTagFilter(t.id)} aria-pressed={on}
-                    className={`rounded-full transition-opacity ${on ? '' : 'opacity-60 hover:opacity-100'}`}
-                    style={on ? { boxShadow: `0 0 0 2px ${t.color}` } : undefined}>
-                    <Chip s={t} />
-                  </button>
-                );
-              })}
-              {finding && <button type="button" onClick={clearFind} className="ml-1 text-xs text-blue-400 hover:underline">Clear</button>}
-            </div>
-          )}
         </div>
       )}
 
