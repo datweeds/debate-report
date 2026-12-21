@@ -1,16 +1,16 @@
 // References: links from one item in a Society to another (a note, a file or
-// link, an event, a discussion). A reference is just the item's own address,
+// link, an event, a discussion, a library book). A reference is just the item's own address,
 // so it works anywhere a link does; new.vote shows it as a named chip that
 // opens a read-only preview. Only ids are in the address, never titles.
 // Shared by the server and the browser.
 
-export type RefKind = 'note' | 'doc' | 'event' | 'thread';
+export type RefKind = 'note' | 'doc' | 'event' | 'thread' | 'book';
 // society: its number, or its name as it appears in addresses ('/society/<name>/…')
 export type Ref = { society: number | string; kind: RefKind; id: string };
 
-export const REF_KINDS: RefKind[] = ['note', 'doc', 'event', 'thread'];
-export const REF_ICON: Record<RefKind, string> = { note: '📝', doc: '📄', event: '📅', thread: '💬' };
-export const REF_NAME: Record<RefKind, string> = { note: 'note', doc: 'document', event: 'event', thread: 'discussion' };
+export const REF_KINDS: RefKind[] = ['note', 'doc', 'event', 'thread', 'book'];
+export const REF_ICON: Record<RefKind, string> = { note: '📝', doc: '📄', event: '📅', thread: '💬', book: '📚' };
+export const REF_NAME: Record<RefKind, string> = { note: 'note', doc: 'document', event: 'event', thread: 'discussion', book: 'book' };
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const UUID_ONLY = new RegExp(`^${UUID}$`, 'i');
@@ -27,6 +27,7 @@ export function refPath(r: Ref): string {
     case 'doc': return `${s}/documents?doc=${r.id}`;
     case 'event': return `${s}/events?event=${r.id}`;
     case 'thread': return `${s}/discussions/${r.id}`;
+    case 'book': return `${s}/library?book=${r.id}`;
   }
 }
 
@@ -41,7 +42,7 @@ export function parseRef(href: string): Ref | null {
   const own = !/^[a-z]+:/i.test(href) && !href.startsWith('//')
     || HOSTS.has(u.host) || (typeof window !== 'undefined' && u.host === window.location.host);
   if (!own || !/^https?:$/.test(u.protocol)) return null;
-  const m = u.pathname.match(/^\/society\/([a-z0-9][a-z0-9-]{0,59})\/(documents|events|discussions)(?:\/([^/]+))?\/?$/i);
+  const m = u.pathname.match(/^\/society\/([a-z0-9][a-z0-9-]{0,59})\/(documents|events|discussions|library)(?:\/([^/]+))?\/?$/i);
   if (!m) return null;
   const society = /^\d+$/.test(m[1]) ? Number(m[1]) : m[1].toLowerCase();
   const q = u.searchParams;
@@ -51,6 +52,7 @@ export function parseRef(href: string): Ref | null {
   }
   if (m[2] === 'events' && !m[3] && isRefId(q.get('event'))) return { society, kind: 'event', id: q.get('event')!.toLowerCase() };
   if (m[2] === 'discussions' && isRefId(m[3])) return { society, kind: 'thread', id: m[3].toLowerCase() };
+  if (m[2] === 'library' && !m[3] && isRefId(q.get('book'))) return { society, kind: 'book', id: q.get('book')!.toLowerCase() };
   return null;
 }
 
@@ -68,6 +70,8 @@ export type RefInfo = {
   file_name?: string | null; mime_type?: string | null; size_bytes?: number | null; folder_id?: string | null;
   // events
   starts_at?: string; ends_at?: string | null; all_day?: boolean; location?: string | null;
+  // books
+  authors?: string | null; year?: number | null; cover?: string | null;
   // discussions
   posts?: number; first?: string | null; locked?: boolean;
 };

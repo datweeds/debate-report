@@ -11,7 +11,7 @@ type Row = RefInfo & { locked: boolean };
 
 const FILTERS: { key: RefKind | 'all'; label: string }[] = [
   { key: 'all', label: 'All' }, { key: 'note', label: 'Notes' }, { key: 'doc', label: 'Files & links' },
-  { key: 'event', label: 'Events' }, { key: 'thread', label: 'Discussions' },
+  { key: 'event', label: 'Events' }, { key: 'thread', label: 'Discussions' }, { key: 'book', label: 'Books' },
 ];
 const day = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -49,7 +49,7 @@ export default function RefPicker({ society, exclude, onPick, onClose }: {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     return (rows ?? [])
       .filter(r => kind === 'all' || r.kind === kind)
-      .filter(r => words.every(w => `${r.title} ${r.file_name ?? ''} ${r.author ?? ''}`.toLowerCase().includes(w)))
+      .filter(r => words.every(w => `${r.title} ${r.file_name ?? ''} ${r.author ?? ''} ${r.authors ?? ''}`.toLowerCase().includes(w)))
       .slice(0, 100);
   }, [rows, q, kind]);
 
@@ -57,7 +57,8 @@ export default function RefPicker({ society, exclude, onPick, onClose }: {
     const ref: Ref = { society, kind: r.kind, id: r.id };
     onPick({ ref, url: refUrl(ref), title: r.title, sealed: !!r.sealed });
   };
-  const meta = (r: Row) => r.kind === 'event' ? day(r.starts_at!)
+  const meta = (r: Row) => r.kind === 'book' ? [r.authors?.split(';')[0]?.trim(), r.year].filter(Boolean).join(' · ') || 'Library'
+    : r.kind === 'event' ? day(r.starts_at!)
     : r.kind === 'thread' ? `${r.posts} message${r.posts === 1 ? '' : 's'}`
     : r.kind === 'doc' ? (r.docKind === 'link' ? 'Link' : r.file_name ?? 'File')
     : 'Note';

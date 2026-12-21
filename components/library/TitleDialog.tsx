@@ -24,6 +24,7 @@ export default function TitleDialog({ detailUrl, sid, me, tags, loanDays, onClos
   const [notice, setNotice] = useState('');
   const [zoom, setZoom] = useState(false);
   const [holdNote, setHoldNote] = useState<string | null>(null);   // null: no note box
+  const [copied, setCopied] = useState(false);
   const api = sid ? `/api/societies/${sid}/library` : '';
   const librarian = !!me?.isLibrarian;
 
@@ -65,6 +66,14 @@ export default function TitleDialog({ detailUrl, sid, me, tags, loanDays, onClos
               <CloseButton onClick={onClose} />
             </div>
             <p className="text-sm text-slate-300">{showAuthors(t.authors, 4)}</p>
+            <p className="flex flex-wrap items-center gap-x-2 text-xs">
+              <button type="button" className="text-blue-400 hover:underline" onClick={async () => {
+                // In the Society: the book's own address, which shows as a 📚 chip when pasted into an event, discussion or note
+                const url = sid ? `${window.location.origin}/society/${sid}/library?book=${t.id}` : window.location.href;
+                try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2500); } catch { window.prompt('Copy this link', url); }
+              }}>{copied ? '✓ Link copied' : '🔗 Copy link'}</button>
+              {sid && <span className="text-slate-500">Paste it into an event, discussion or note to show the book there, or use 📎 in those to pick it.</span>}
+            </p>
             <div className="flex flex-wrap items-center gap-1.5">
               <Availability t={t} />
               {t.first_edition && <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-300">First edition</span>}

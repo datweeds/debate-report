@@ -44,6 +44,7 @@ function homeOf(v: Resolved): { href: string; label: string } {
     case 'doc': return { href: `${s}/documents${v.folder_id ? `?folder=${v.folder_id}` : ''}`, label: 'Open in Documents' };
     case 'event': return { href: `${s}/events?event=${v.id}`, label: 'Open in Calendar' };
     case 'thread': return { href: `${s}/discussions/${v.id}`, label: 'Open discussion' };
+    case 'book': return { href: `${s}/library?book=${v.id}`, label: 'Open in the Library' };
   }
 }
 
@@ -82,6 +83,18 @@ function Body({ v }: { v: Resolved }) {
       <p className="text-sm text-blue-300">{when(v)}</p>
       {v.location && <div className="flex gap-2 text-sm text-slate-300"><span aria-hidden>📍</span><RichText text={v.location} /></div>}
       {v.description ? <RichText text={v.description} /> : <p className="text-sm italic text-slate-500">No details.</p>}
+    </div>
+  );
+  if (v.kind === 'book') return (
+    <div className="flex gap-4">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {v.cover && <img src={v.cover} alt="" className="h-40 w-28 flex-shrink-0 rounded-md border border-slate-700 object-cover" />}
+      <div className="min-w-0 space-y-2">
+        {(v.authors || v.year) && <p className="text-sm text-slate-300">{[v.authors?.split(';').map(a => { const [l, f] = a.trim().split(',').map(x => x.trim()); return f ? `${f} ${l}` : l; }).join(', '), v.year].filter(Boolean).join(' · ')}</p>}
+        {v.description ? <p className="whitespace-pre-line text-sm leading-relaxed text-slate-300">{v.description.length > 900 ? `${v.description.slice(0, 900)}…` : v.description}</p>
+          : <p className="text-sm italic text-slate-500">No description.</p>}
+        <p className="text-xs text-slate-500">Open it in the Library to see whether it’s on the shelf, or to reserve it.</p>
+      </div>
     </div>
   );
   if (v.kind === 'thread') return (
@@ -156,7 +169,7 @@ export default function RefPopup({ r, onClose }: { r: Ref; onClose: () => void }
           <span className="mt-0.5 text-base" aria-hidden>{REF_ICON[v?.kind ?? r.kind]}</span>
           <div className="min-w-0 flex-1">
             <p className="text-base font-semibold text-slate-100">{v?.sealed && !v.locked && <span className="mr-1" title="Sealed: end-to-end encrypted">🔐</span>}{title}</p>
-            {v && <p className="text-[11px] text-slate-500">Preview{v.author ? ` · @${v.author}` : ''} · {day(v.created_at)}</p>}
+            {v && <p className="text-[11px] text-slate-500">{v.kind === 'book' ? 'A book in the Library' : <>Preview{v.author ? ` · @${v.author}` : ''} · {day(v.created_at)}</>}</p>}
           </div>
           <CloseButton onClick={onClose} />
         </div>

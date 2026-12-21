@@ -28,6 +28,7 @@ export async function GET(req: NextRequest, { params }: Params) {
     doc: !access.disabled.includes('documents'),
     event: !access.disabled.includes('events'),
     thread: !access.disabled.includes('discussions'),
+    book: !access.disabled.includes('library'),
   };
   // Items not marked Public: documents and events need an account, discussions membership
   // (the demo Society and invited guests see everything, as elsewhere)
@@ -36,7 +37,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   const threadsPublicOnly = !inside && !seesAll;
 
   const list = req.nextUrl.searchParams.get('list') === '1';
-  const wanted: Record<RefKind, string[]> = { note: [], doc: [], event: [], thread: [] };
+  const wanted: Record<RefKind, string[]> = { note: [], doc: [], event: [], thread: [], book: [] };
   if (!list) {
     for (const part of (req.nextUrl.searchParams.get('r') ?? '').split(',').slice(0, 50)) {
       const [k, id] = part.split(':');
@@ -101,6 +102,20 @@ export async function GET(req: NextRequest, { params }: Params) {
     for (const t of rows) out.push({
       society: societyId, kind: 'thread', id: t.id, title: t.title, sealed: t.protection === 'sealed' ? { type: 'thread', id: t.id } : null,
       created_at: t.created_at, author: t.author, posts: t.posts, first: t.first ?? null, locked: t.locked,
+    });
+  }
+
+  // Library books: for members (the catalogue isn't public), the demo Society and guests
+  if (may.book && (inside || seesAll) && want(wanted.book)) {
+    const { rows } = await pool.query(
+      `SELECT t.id, t.title, t.subtitle, t.authors, t.description, t.year, t.cover, t.created_at
+       FROM library_titles t WHERE t.customer_id = $1 AND t.deleted_at IS NULL ${list ? '' : 'AND t.id = ANY($2::uuid[])'}
+       ORDER BY t.created_at DESC LIMIT ${list ? 2000 : LIST_LIMIT}`,
+      list ? [societyId] : [societyId, wanted.book]);
+    await openRows(societyId, rows, ['title', 'subtitle', 'authors', 'description']);
+    for (const t of rows) out.push({
+      society: societyId, kind: 'book', id: t.id, title: t.subtitle ? `${t.title}: ${t.subtitle}` : t.title, sealed: null,
+      created_at: t.created_at, author: null, authors: t.authors, year: t.year, cover: t.cover, description: t.description,
     });
   }
 
