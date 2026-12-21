@@ -1,16 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { moderatedSociety } from '@/lib/societies';
-import { decideLink, endLink, linkState, requestLink } from '@/lib/societyLinks';
+import { decideLink, endLink, linkState, requestLink, suggestSocieties } from '@/lib/societyLinks';
 import { lockSafe } from '@/lib/lockSafe';
 
 type Params = { params: Promise<{ id: string }> };
 
 // Linked Societies, for this Society's admins: who it sends to and receives from.
-// GET — the state; POST { society } — invite a Society to receive what this one pushes;
+// GET — the state (?q=: Societies to suggest in the invite box); POST { society } — invite a Society to receive what this one pushes;
 // PATCH { linkId, accept } — answer an invitation; DELETE ?link= — withdraw, stop sending or stop receiving.
 export async function GET(req: NextRequest, { params }: Params) {
   const m = await moderatedSociety(req, params);
   if (!m) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  const q = req.nextUrl.searchParams.get('q');
+  if (q != null) return NextResponse.json({ suggestions: await suggestSocieties(m.id, m.session.sub, q) });
   return NextResponse.json(await linkState(m.id));
 }
 

@@ -92,6 +92,26 @@ async function readTarget(raw: unknown): Promise<number | null> {
   return resolveSocietyId(v);
 }
 
+/**
+ * For the invite box: Societies this admin owns, helps run or belongs to, whose names match
+ * what they've typed. Not this Society, and not ones it already sends to or has invited.
+ */
+export async function suggestSocieties(sid: number, userId: string, q: string) {
+  const words = q.trim().toLowerCase().slice(0, 60).replace(/[%_\\]/g, '');
+  if (!words) return [];
+  const { rows } = await pool.query(
+    `SELECT c.id, c.name, c.subdomain FROM customers c
+     WHERE c.id <> $1 AND COALESCE(c.status, 'active') = 'active' AND c.purge_after IS NULL
+       AND (c.owner_id::text = $2
+         OR EXISTS (SELECT 1 FROM customer_members m WHERE m.customer_id = c.id AND m.user_id::text = $2)
+         OR EXISTS (SELECT 1 FROM customer_roles r WHERE r.tenant_id = c.id AND r.user_id::text = $2))
+       AND NOT EXISTS (SELECT 1 FROM society_links l WHERE l.from_id = $1 AND l.to_id = c.id AND l.status IN ('pending', 'active'))
+       AND (lower(c.name) LIKE '%' || $3 || '%' OR lower(c.subdomain) LIKE '%' || $3 || '%')
+     ORDER BY lower(c.name) LIKE $3 || '%' DESC, c.name LIMIT 8`,
+    [sid, userId, words]);
+  return rows.map(r => ({ id: r.id as number, name: r.name as string, slug: r.subdomain as string | null }));
+}
+
 /** Invite another Society to receive what this one pushes. */
 export async function requestLink(sid: number, userId: string, raw: unknown): Promise<{ ok: true; otherName: string } | { error: string }> {
   const target = await readTarget(raw);
