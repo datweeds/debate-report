@@ -96,6 +96,17 @@ function ManageSocieties() {
             <div className="h-20 rounded-xl bg-slate-800/40 animate-pulse" />
           ) : (
             <>
+              {list.canCreate && (
+                <button onClick={() => router.replace('/dashboard/societies?new=1')}
+                  className={`w-full rounded-xl border border-dashed px-3 py-2.5 text-sm font-medium transition-colors ${
+                    creating ? 'border-blue-500/60 text-blue-300 bg-blue-500/10' : 'border-slate-700 text-slate-400 hover:text-slate-200 hover:border-slate-500'
+                  }`}>
+                  + New Society
+                </button>
+              )}
+              {list.societies.length > 0 && (
+                <h2 className={`text-xs font-semibold uppercase tracking-wide text-slate-500 px-1 ${list.canCreate ? 'pt-3' : ''}`}>My Societies</h2>
+              )}
               {list.societies.map(s => (
                 <button key={s.id} onClick={() => router.replace(`/dashboard/societies?society=${s.id}`)}
                   className={`w-full text-left rounded-xl border px-3 py-2.5 transition-colors ${
@@ -117,14 +128,6 @@ function ManageSocieties() {
               ))}
               {list.societies.length === 0 && !list.canCreate && (
                 <p className="text-sm text-slate-500 rounded-xl border border-slate-800 bg-dr-card p-4">You don&apos;t moderate any Societies.</p>
-              )}
-              {list.canCreate && (
-                <button onClick={() => router.replace('/dashboard/societies?new=1')}
-                  className={`w-full rounded-xl border border-dashed px-3 py-2.5 text-sm font-medium transition-colors ${
-                    creating ? 'border-blue-500/60 text-blue-300 bg-blue-500/10' : 'border-slate-700 text-slate-400 hover:text-slate-200 hover:border-slate-500'
-                  }`}>
-                  + New Society
-                </button>
               )}
             </>
           )}
