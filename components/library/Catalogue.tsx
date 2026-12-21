@@ -3,10 +3,10 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Availability, Chip, Cover, fmtDay, inputCls, plural, showAuthors, smallInput, type Swatch, type Title } from './shared';
 
-// List or tiles: remembered in this browser
+// Tiles (the default) or a list: remembered in this browser
 const VIEW_KEY = 'nv_library_view', VIEW_EVENT = 'nv-library-view';
 const subscribeView = (cb: () => void) => { window.addEventListener(VIEW_EVENT, cb); window.addEventListener('storage', cb); return () => { window.removeEventListener(VIEW_EVENT, cb); window.removeEventListener('storage', cb); }; };
-const readView = () => { try { return localStorage.getItem(VIEW_KEY) === 'tiles' ? 'tiles' : 'list'; } catch { return 'list'; } };
+const readView = () => { try { return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'tiles'; } catch { return 'tiles'; } };
 const saveView = (v: 'list' | 'tiles') => { try { localStorage.setItem(VIEW_KEY, v); } catch { /* private mode */ } window.dispatchEvent(new Event(VIEW_EVENT)); };
 
 export type CatalogueData = {
@@ -39,7 +39,7 @@ export default function Catalogue({ base, reloadKey = 0, onOpen, onData, toolbar
   const [page, setPage] = useState(0);
   const [data, setData] = useState<CatalogueData | null>(null);
   const [loading, setLoading] = useState(true);
-  const view = useSyncExternalStore(subscribeView, readView, () => 'list' as const);
+  const view = useSyncExternalStore(subscribeView, readView, () => 'tiles' as const);
 
   const query = useMemo(() => {
     const p = new URLSearchParams({ q, sort, page: String(page) });
