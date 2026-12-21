@@ -36,6 +36,8 @@ export default function Catalogue({ base, reloadKey = 0, onOpen, onData, toolbar
   const [genre, setGenre] = useState('');
   const [sortChosen, setSort] = useState('');
   const [showFilters, setShowFilters] = useState(false);
+  // Sidebar sections: Tags open to start with, the rest folded away
+  const [openGroups, setOpenGroups] = useState<string[]>(['Tags']);
   const sort = sortChosen || (q.trim() ? 'relevance' : 'title');   // best match while searching, unless a sort is chosen
   const [page, setPage] = useState(0);
   const [data, setData] = useState<CatalogueData | null>(null);
@@ -81,26 +83,44 @@ export default function Catalogue({ base, reloadKey = 0, onOpen, onData, toolbar
       <span className="truncate">{on && '✓ '}{label}</span><span className="rounded bg-slate-800 px-1.5 text-[11px] tabular-nums text-slate-400">{n ?? 0}</span>
     </button></li>
   );
-  const group = (title: string, items: React.ReactNode[]) => items.length ? (
-    <div><h3 className="mb-1 px-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{title}</h3><ul className="space-y-0.5">{items}</ul></div>
-  ) : null;
+  // A folding section; when folded, its header still says how many of its filters are on
+  const group = (title: string, items: React.ReactNode[], active = 0) => {
+    if (!items.length) return null;
+    const open = openGroups.includes(title);
+    return (
+      <div className="overflow-hidden rounded-lg border border-slate-800">
+        <h3>
+          <button type="button" aria-expanded={open}
+            onClick={() => setOpenGroups(open ? openGroups.filter(g => g !== title) : [...openGroups, title])}
+            className="flex w-full items-center justify-between gap-2 bg-slate-800/80 px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-200 hover:bg-slate-700/80">
+            <span className="flex items-center gap-2">
+              {title}
+              {active > 0 && <span className="rounded-full bg-blue-500/25 px-1.5 text-[10px] normal-case tracking-normal text-blue-200">{active} on</span>}
+            </span>
+            <span aria-hidden className={`text-slate-400 transition-transform ${open ? 'rotate-90' : ''}`}>▸</span>
+          </button>
+        </h3>
+        {open && <ul className="space-y-0.5 p-1">{items}</ul>}
+      </div>
+    );
+  };
   const MEDIA_NAMES: Record<string, string> = { book: 'Books', magazine: 'Magazines', ebook: 'Ebooks', other: 'Other' };
   const GENRES: Record<string, string> = { fiction: 'Fiction and Literature', poetry: 'Poetry', religion: 'Religion & Spirituality', philosophy: 'Philosophy',
     psychology: 'Psychology', myth: 'Myths & Folklore', history: 'History', biography: 'Biography & Memoir', arts: 'Arts', music: 'Music',
     science: 'Science & Nature', health: 'Health & Wellbeing', food: 'Food & Cooking', society: 'Society & Politics', language: 'Language', travel: 'Travel', reference: 'Reference' };
   const sidebar = (
-    <aside className="space-y-4">
+    <aside className="space-y-2">
+      {group('Tags', (data?.tags ?? []).map(t => facet(t.id, t.name, tags.includes(t.id), data?.tagCounts?.[t.id], () => setTags(tags.includes(t.id) ? tags.filter(x => x !== t.id) : [...tags, t.id]))), tags.length)}
+      {group('Type', Object.keys(MEDIA_NAMES).filter(k => f?.media?.[k] || media === k).map(k => facet(`m${k}`, MEDIA_NAMES[k], media === k, f?.media?.[k], () => setMedia(media === k ? '' : k))), media ? 1 : 0)}
+      {group('Genre', Object.keys(GENRES).filter(k => f?.genre?.[k] || genre === k).sort((a, b) => (f?.genre?.[b] ?? 0) - (f?.genre?.[a] ?? 0))
+        .map(k => facet(`g${k}`, GENRES[k], genre === k, f?.genre?.[k], () => setGenre(genre === k ? '' : k))), genre ? 1 : 0)}
       {group('Collections', [
         facet('avail', 'Available now', available, f?.available, () => setAvailable(!available)),
         facet('loan', 'For borrowing', loanable, f?.loanable, () => setLoanable(!loanable)),
         facet('inhouse', 'In-house reading only', inHouse, f?.inHouse, () => setInHouse(!inHouse)),
         facet('first', 'First edition', first, f?.first, () => setFirst(!first)),
         facet('priv', 'Privately printed', privately, f?.privately, () => setPrivately(!privately)),
-      ])}
-      {group('Tags', (data?.tags ?? []).map(t => facet(t.id, t.name, tags.includes(t.id), data?.tagCounts?.[t.id], () => setTags(tags.includes(t.id) ? tags.filter(x => x !== t.id) : [...tags, t.id]))))}
-      {group('Genre', Object.keys(GENRES).filter(k => f?.genre?.[k] || genre === k).sort((a, b) => (f?.genre?.[b] ?? 0) - (f?.genre?.[a] ?? 0))
-        .map(k => facet(`g${k}`, GENRES[k], genre === k, f?.genre?.[k], () => setGenre(genre === k ? '' : k))))}
-      {group('Type', Object.keys(MEDIA_NAMES).filter(k => f?.media?.[k] || media === k).map(k => facet(`m${k}`, MEDIA_NAMES[k], media === k, f?.media?.[k], () => setMedia(media === k ? '' : k))))}
+      ], [available, loanable, inHouse, first, privately].filter(Boolean).length)}
       {filtered && <button type="button" className="px-2 text-xs text-blue-400 hover:underline" onClick={clearAll}>Clear all</button>}
     </aside>
   );
