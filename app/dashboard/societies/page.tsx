@@ -20,6 +20,7 @@ import SocietyAiCard from '@/components/societies/SocietyAiCard';
 import FeaturesCard from '@/components/societies/FeaturesCard';
 import ExtensionsCard from '@/components/societies/ExtensionsCard';
 import AdminMessagesCard from '@/components/messages/AdminMessagesCard';
+import LinkedSocietiesCard from '@/components/links/LinkedSocietiesCard';
 import NewsCard from '@/components/societies/NewsCard';
 import WebAddressField from '@/components/societies/WebAddressField';
 import AccessLogCard from '@/components/societies/AccessLogCard';
@@ -519,6 +520,7 @@ function SocietyEditor({ id, onChanged }: { id: number; onChanged: () => void })
       <ExtensionsCard key={`ext-${s.id}`} societyId={s.id} />
 
       <AdminMessagesCard key={`msg-${s.id}`} societyId={s.id} />
+      <LinkedSocietiesCard key={`links-${s.id}`} societyId={s.id} />
 
       <NewsCard key={`news-${s.id}`} societyId={s.id} switchedOff={(s.disabled_sections ?? []).includes('news')} />
 

@@ -10,6 +10,8 @@ import ShareDialog from './ShareDialog';
 import VersionsDialog from './VersionsDialog';
 import NoteEditor from './NoteEditor';
 import NoteViewer from './NoteViewer';
+import PushButton, { type PushState } from '@/components/links/PushButton';
+import LinkedDocuments from '@/components/links/LinkedDocuments';
 import RefPopup from '@/components/refs/RefPopup';
 import SecureAccessDialog from '@/components/sealed/SecureAccessDialog';
 import { useSecureAccess } from '@/components/sealed/useSecureAccess';
@@ -18,13 +20,14 @@ import { itemAad, openBytes, sealBytes } from '@/lib/sealed/core';
 import { Chip, type Swatch } from '@/components/tasks/shared';
 import SwatchManager from '@/components/tasks/Managers';
 
-type Folder = { id: string; name: string; item_count: number; seal_root: string | null };
+type Folder = { id: string; name: string; item_count: number; seal_root: string | null; pushed?: PushState };
 type Item = {
   id: string; kind: 'file' | 'link' | 'note'; title: string; description: string | null; url: string | null;
   file_name: string | null; mime_type: string | null; size_bytes: number | null; created_at: string;
   open_count: number; download_count: number; uploaded_by: string | null; uploader: string | null;
   protection: 'server' | 'sealed'; seal_root: string | null; is_public?: boolean;
   share_count?: number;   // working share links (admins only)
+  pushed?: PushState;     // pushed to a linked Society, on its own or with its folder (admins only)
   // Collaboration: version, last update, and check-out status
   version?: number; version_count?: number; updated_at?: string | null; updated_by_handle?: string | null;
   checked_out_by?: string | null; checked_out_handle?: string | null; checked_out_at?: string | null;
@@ -38,6 +41,7 @@ type Data = {
   sealed: { id: string; epoch: number; pending: number } | null; canSeal: boolean;
   canMarkPublic?: boolean; publicOnly?: boolean; canCollaborate?: boolean;
   tags?: Swatch[]; canTag?: boolean;   // the Society's document tags; whether this person can put them on documents
+  pushTo?: number;                     // how many Societies this one sends to (Society Admins)
 };
 type Found = { key: string; items: Item[]; total: number; limit: number };
 const SEALED_FOLDER = 'Sealed folder: its documents (the files themselves, their titles, descriptions and links) and its folder names are end-to-end encrypted, so only members can read them, not new.vote. File types and sizes stay visible. Sealed documents can’t be moved or copied elsewhere, and there is no AI, abuse scanning or Sys Admin emergency access.';
@@ -717,6 +721,9 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
                 hint={i.share_count ? 'people outside this Society can open it; manage or revoke the links here'
                   : shareOutside(i) ? 'reference it in a note, event or discussion, or make a link for people outside this Society' : 'reference it in a note, event or discussion'} />
             )}
+            {!!data.pushTo && data.canModerate && !hereRoot && !i.seal_root && i.protection !== 'sealed' && (
+              <PushButton societyId={societyId} kind="document" id={i.id} name={i.title} state={i.pushed} onChanged={() => void load()} className="text-sky-300" />
+            )}
             {canSend && !hereRoot && i.protection !== 'sealed' && (
               <IconAction icon="move" label="Move / copy" onClick={() => startSend({ type: 'doc', id: i.id, name: i.title })} className="text-violet-300 hover:text-violet-200" />
             )}
@@ -998,6 +1005,7 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
                 </button>
                 {data.canModerate && (
                   <span className="flex gap-1">
+                    {!!data.pushTo && !f.seal_root && <PushButton societyId={societyId} kind="folder" id={f.id} name={f.name} state={f.pushed} onChanged={() => void load()} />}
                     {canSend && !f.seal_root && <IconAction icon="move" label="Move / copy" onClick={() => startSend({ type: 'folder', id: f.id, name: f.name })} className="text-violet-300 hover:text-violet-200" />}
                     {data.canSeal && !f.seal_root && !hereRoot && <IconAction icon="seal" label="Seal" hint="end-to-end encrypt this folder" onClick={() => sealFolder(f)} disabled={!!converting} className="text-emerald-300 hover:text-emerald-200" />}
                     {(!f.seal_root || rootKeys.get(f.seal_root)?.keys.size) && <IconAction icon="edit" label="Rename" onClick={() => renameFolder(f)} className="text-slate-400 hover:text-slate-200" />}
@@ -1010,6 +1018,9 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
           </ul>
         </div>
       )}
+
+      {/* Linked Societies: what they have pushed to this one, at the top level */}
+      {!data.publicOnly && !data.path.length && !finding && <LinkedDocuments societyId={societyId} />}
 
       {managingTags && (
         <SwatchManager title="Document tags" url={`${base}/documents/tags`} items={data.tags ?? []} counts={managingTags.counts}

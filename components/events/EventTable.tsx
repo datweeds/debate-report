@@ -78,10 +78,11 @@ const KIND_STYLE: Record<Row['kind'], string> = {
 };
 const KIND_MARK: Partial<Record<Row['kind'], string>> = { task: '☑ ', project: '◆ ' };
 
-export default function EventTable({ events, tasks, holidays, tagsOf, memberCount, societyName, filterNote, onOpen, onTask }: {
+export default function EventTable({ events, tasks, holidays, tagsOf, memberCount, societyName, filterNote, onOpen, onTask, pushOf }: {
   events: CalEvent[]; tasks: CalTask[]; holidays: Holiday[]; tagsOf: (e: CalEvent) => Swatch[];
   memberCount: number | null; societyName: string; filterNote: string;
   onOpen: (e: CalEvent) => void; onTask: (t: CalTask) => void;
+  pushOf?: (e: CalEvent) => React.ReactNode;   // linked Societies: push it, or show it's pushed
 }) {
   const rows = buildRows(events, tasks, holidays, tagsOf, memberCount);
   const [busy, setBusy] = useState(false);
@@ -131,9 +132,13 @@ export default function EventTable({ events, tasks, holidays, tagsOf, memberCoun
                     <td className="whitespace-nowrap px-3 py-2 text-xs text-blue-200">{fmt(r.start)}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-xs text-slate-400">{fmt(r.end)}</td>
                     <td className={`px-3 py-2 ${KIND_STYLE[r.kind]}`}>
+                      <span className="flex items-center gap-1">
                       {clickable
                         ? <button onClick={e => { e.stopPropagation(); open(); }} className="text-left hover:underline">{KIND_MARK[r.kind] ?? ''}{r.name}</button>
                         : r.name}
+                      {r.event && pushOf?.(r.event)}
+                      </span>
+                      {r.event?.from && <span className="block text-[11px] text-sky-300">↘ Shared by {r.event.from.name}</span>}
                     </td>
                     <td className="max-w-[14rem] truncate px-3 py-2 text-xs text-slate-400" title={r.location}>{r.location}</td>
                     <td className="px-3 py-2">

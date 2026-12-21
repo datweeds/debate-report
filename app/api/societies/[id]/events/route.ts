@@ -10,6 +10,7 @@ import { lockSafe } from '@/lib/lockSafe';
 import { allowsSealed, sealedFor, sealedSection } from '@/lib/sealed/server';
 import { responsesFor } from '@/lib/eventResponses';
 import { eventTags, readTagIds, setEventTags } from '@/lib/eventTags';
+import { linkedEvents, pushedFlags } from '@/lib/societyLinks';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -57,6 +58,13 @@ export async function GET(req: NextRequest, { params }: Params) {
   // Members' responses, as much as this viewer may see; the author's id stays on the server
   const responses = await responsesFor(events, { me, isMember: a.isMember, canModerate: a.canModerate });
   for (const e of events) { e.responses = responses.get(e.id) ?? null; delete e.created_by; }
+  // Linked Societies: which events Society Admins have pushed, and events pushed to this Society (read-only)
+  const flags = a.canModerate ? await pushedFlags(a.societyId) : null;
+  if (flags) for (const e of events) e.pushed = flags.direct.has(e.id);
+  if (!a.publicOnly && (a.isMember || a.isGuest)) {
+    events.push(...await linkedEvents(a.societyId, from, to));
+    events.sort((x, y) => new Date(x.starts_at).getTime() - new Date(y.starts_at).getTime());
+  }
   await openRows(a.societyId, tasks, ['title', 'project']);
   // Sealed projects' task names can't be read here: show them as sealed
   await hideEndToEnd(tasks);
@@ -75,6 +83,7 @@ export async function GET(req: NextRequest, { params }: Params) {
       ...quick.map(t => ({ ...t, kind: 'task', done: t.status === 'complete' || t.status === 'cancelled', project: `T-${String(t.number).padStart(4, '0')}`, status: STATUS[t.status] ?? t.status, href: `/society/${a.societyId}/tasks?task=${t.id}` })),
     ],
     canModerate: a.canModerate,
+    pushTo: flags?.links.length ?? 0,   // how many Societies this one sends to (Society Admins)
     tags,
     // Calendar links (iCal feeds): members only, and only if the Society's admins allow them
     canSubscribe: a.isMember && !a.isGuest && !a.breakGlass,

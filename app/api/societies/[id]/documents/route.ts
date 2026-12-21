@@ -13,6 +13,7 @@ import { MEMBER_LIMIT_BYTES, MODERATOR_LIMIT_BYTES, NOTE_MAX_CHARS, NOTE_SEALED_
 import { lockSafe } from '@/lib/lockSafe';
 import { shareState } from '@/lib/documentShares';
 import { docTags, tagIdsByDoc } from '@/lib/docTags';
+import { flagOf, pushedFlags } from '@/lib/societyLinks';
 
 type Params = { params: Promise<{ id: string }> };
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -42,6 +43,14 @@ async function addShareCounts(items: Row[], societyPublic: boolean) {
     const i = byDoc.get(s.document_id);
     if (i && shareState({ ...s, visibility: societyPublic ? 'public' : 'private', protection: i.protection }) === 'ok') i.share_count = (i.share_count as number) + 1;
   }
+}
+
+/** Society Admins: which documents are pushed to linked Societies (on their own, or with their folder). */
+async function addPushed(societyId: number, items: Row[], folders: Row[] = []) {
+  const f = await pushedFlags(societyId);
+  for (const i of items) i.pushed = flagOf(f, 'document', i.id, i.folder_id as string | null);
+  for (const x of folders) x.pushed = flagOf(f, 'folder', x.id);
+  return f.links.length;
 }
 
 /** Each document's tags (sealed ones have none). */
@@ -141,7 +150,7 @@ export async function GET(req: NextRequest, { params }: Params) {
     };
     for (const i of items) { i.seal_root = null; i.folder_path = pathOf(i.folder_id); }
     await addTagIds(items);
-    if (a.canModerate) await addShareCounts(items, !!a.societyPublic);
+    if (a.canModerate) { await addShareCounts(items, !!a.societyPublic); await addPushed(a.societyId, items); }
     return NextResponse.json({ items, total: hits.length, limit: FIND_LIMIT });
   }
 
@@ -177,6 +186,8 @@ export async function GET(req: NextRequest, { params }: Params) {
   for (const i of items) i.seal_root = here?.id ?? null;
   // Admins: how many working share links each document has (to highlight the Share icon)
   if (a.canModerate) await addShareCounts(items, !!a.societyPublic);
+  // Linked Societies: what's pushed, and how many Societies this one sends to (Society Admins)
+  const pushTo = a.canModerate ? await addPushed(a.societyId, items as Row[], folders as Row[]) : 0;
   // Document tags: the Society's list, and each document's (not in sealed folders)
   const tags = await docTags(a.societyId);
   if (!here) await addTagIds(items); else for (const i of items) i.tag_ids = [];
@@ -191,7 +202,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   const ent = await entitlementsFor(a.societyId);
   const limit = ent.enforced ? ent.limits.maxFileBytes : (a.canModerate ? MODERATOR_LIMIT_BYTES : MEMBER_LIMIT_BYTES);
   return NextResponse.json({
-    folderId, path, folders, items, tags,
+    folderId, path, folders, items, tags, pushTo,
     canTag: a.isMember && !here,   // put tags on documents: members, not in sealed folders
     sealed: here ? { id: here.id, epoch: here.epoch, pending } : null,
     canSeal: a.canModerate && a.isMember && await allowsSealed(a.societyId),

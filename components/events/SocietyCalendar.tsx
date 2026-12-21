@@ -17,6 +17,7 @@ import CalendarTaskPreview from './CalendarTaskPreview';
 import { HolidayControls, useHolidays, type Holiday } from './Holidays';
 import CalendarFeedDialog from './CalendarFeedDialog';
 import EventTable from './EventTable';
+import PushButton, { PushedTick } from '@/components/links/PushButton';
 import SwatchManager from '@/components/tasks/Managers';
 import { Chip, type Swatch } from '@/components/tasks/shared';
 
@@ -25,6 +26,8 @@ type Ev = {
   starts_at: string; ends_at: string | null; all_day: boolean; created_by_handle: string | null;
   response_visibility: ResponseVisibility; responses: Responses | null;
   series_id: string | null; series_rule: Rule | null; is_public?: boolean; tag_ids: string[];
+  pushed?: boolean;                        // pushed to a linked Society (Society Admins see this)
+  from?: { id: number; name: string };     // pushed here by a linked Society: read-only
 };
 // A project task on its due date ('YYYY-MM-DD', a calendar date with no time zone).
 type Task = { id: string; kind?: 'project' | 'task'; title: string; project: string; due_at: string; status: string; done?: boolean; href: string };
@@ -101,7 +104,7 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
   const [showTasks, setShowTasks] = useState(true);            // your own (and shared) tasks
   const [showProjectTasks, setShowProjectTasks] = useState(true);
   const [showCompleted, setShowCompleted] = useState(false);   // completed tasks stay out unless asked for
-  const [data, setData] = useState<{ events: Ev[]; tasks: Task[]; canModerate: boolean; sealed: { id: string; epoch: number } | null; canSeal: boolean; publicOnly?: boolean; canMarkPublic?: boolean; tags: Swatch[]; canSubscribe?: boolean; feedsAllowed?: boolean; memberCount?: number | null; societyName?: string } | null>(null);
+  const [data, setData] = useState<{ events: Ev[]; tasks: Task[]; canModerate: boolean; sealed: { id: string; epoch: number } | null; canSeal: boolean; publicOnly?: boolean; canMarkPublic?: boolean; tags: Swatch[]; canSubscribe?: boolean; feedsAllowed?: boolean; memberCount?: number | null; societyName?: string; pushTo?: number } | null>(null);
   const [subscribing, setSubscribing] = useState(false);
   const [tagFilter, setTagFilter] = useState<string[]>([]);   // none chosen = all tags
   const [respFilter, setRespFilter] = useState<RespFilter>('');   // events by the viewer's own response
@@ -142,7 +145,7 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
   }, [sealedId, access.status, access.identity, keys?.id, societyBase]);
 
   // Events as people read them: sealed text opened, or a placeholder without a key
-  const opened = useMemo(() => (data?.events ?? []).map(e => !sealedId ? e : {
+  const opened = useMemo(() => (data?.events ?? []).map(e => !sealedId || e.from ? e : {
     ...e,
     title: openItemText(keys, e.title) ?? 'Sealed event',
     description: openItemText(keys, e.description),
@@ -244,6 +247,11 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
     link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   const canWrite = !sealedId || !!keys?.keys.has(keys.epoch);
+  // Linked Societies: push an event (Society Admins, when this Society sends to any), or show that it's pushed
+  const pushOf = (e: Ev) => e.from ? null
+    : data?.canModerate && data.pushTo && !sealedId
+      ? <PushButton societyId={societyId} kind="event" id={e.id} name={e.title} state={e.pushed ? 'direct' : null} onChanged={() => void load()} />
+      : e.pushed ? <PushedTick state="direct" /> : null;
   const seal = sealedId && keys ? (v: string) => (v ? sealItemText(keys, v) : v) : undefined;
 
   // Still fetching a sealed calendar's keys: hold the placeholder, rather than draw it locked first
@@ -388,7 +396,9 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
                       {ev.slice(0, Math.max(0, 3 - hd.length)).map(e => (
                         <button key={e.id} onClick={ev2 => { ev2.stopPropagation(); setOpen(e); }}
                           style={{ borderLeftColor: colorOf(e) }}
-                          className="block w-full truncate rounded border-l-[3px] bg-blue-500/20 px-1.5 py-0.5 text-left text-[11px] text-blue-100 hover:bg-blue-500/30">
+                          title={e.from ? `Shared by ${e.from.name}` : e.pushed ? 'Pushed to a linked Society' : undefined}
+                          className={`block w-full truncate rounded border-l-[3px] px-1.5 py-0.5 text-left text-[11px] ${e.from ? 'border-dashed bg-sky-500/10 text-sky-100 hover:bg-sky-500/20' : 'bg-blue-500/20 text-blue-100 hover:bg-blue-500/30'}`}>
+                          {e.pushed && <span className="text-emerald-300" aria-label="Pushed">✓ </span>}{e.from && <span aria-hidden>↘ </span>}
                           {!e.all_day && <span className="text-blue-300">{timeLabel(e)} </span>}{e.title}
                         </button>
                       ))}
@@ -409,12 +419,12 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
           {/* The selected day's items (the main view on phones) */}
           <DayList
             title={new Date(selectedDay + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
-            events={sel.ev} tasks={sel.tk} holidays={sel.hd} onOpen={setOpen} onTask={setTaskOpen} tagsOf={tagsOf}
+            events={sel.ev} tasks={sel.tk} holidays={sel.hd} onOpen={setOpen} onTask={setTaskOpen} tagsOf={tagsOf} pushOf={pushOf}
             empty={data.canModerate ? 'Nothing on this day. Double-click a day, or use “Add event”.' : 'Nothing on this day.'}
           />
         </>
       ) : (
-        <EventTable events={events} tasks={tasks} holidays={hol.holidays} tagsOf={tagsOf} onOpen={setOpen} onTask={setTaskOpen}
+        <EventTable events={events} tasks={tasks} holidays={hol.holidays} tagsOf={tagsOf} onOpen={setOpen} onTask={setTaskOpen} pushOf={pushOf}
           memberCount={data.memberCount ?? null} societyName={data.societyName ?? 'Society'}
           filterNote={[
             activeFilter.length ? `Tags: ${activeFilter.map(id => tagById.get(id)?.name).join(', ')}` : '',
@@ -425,7 +435,11 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
 
       {open && (
         <Modal onClose={() => { setOpen(null); setAskDelete(false); }}>
-          <h3 className="text-lg font-semibold text-slate-100">{open.title}{open.is_public && !data.publicOnly && <PublicBadge />}</h3>
+          <div className="flex items-start gap-2">
+            <h3 className="min-w-0 flex-1 text-lg font-semibold text-slate-100">{open.title}{open.is_public && !data.publicOnly && <PublicBadge />}</h3>
+            {pushOf(open)}
+          </div>
+          {open.from && <p className="mt-1 text-xs text-sky-300">↘ Shared by {open.from.name}: read-only, kept up to date by them.</p>}
           <p className="mt-1 text-sm text-blue-300">{rangeLabel(open)}</p>
           {open.series_rule && <p className="mt-1 text-xs text-slate-400">↻ {describe(open.series_rule, new Date(open.starts_at), open.all_day)}</p>}
           {tagsOf(open).length > 0 && <div className="mt-2 flex flex-wrap gap-1">{tagsOf(open).map(t => <Chip key={t.id} s={t} />)}</div>}
@@ -433,10 +447,10 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
           {open.description && <div className="mt-3"><RichText text={open.description} /></div>}
           {open.responses && <EventResponses key={open.id} url={`${base}/${open.id}/response`} initial={open.responses} onChanged={() => void load()} />}
           <div className="mt-5 flex flex-wrap items-center gap-3 text-sm">
-            {sealedId
+            {sealedId || open.from
               ? <button onClick={() => downloadIcs(open)} className="rounded-lg border border-slate-600 px-3 py-1.5 text-slate-200 hover:border-slate-400">Add to my calendar</button>
               : <a href={`${base}/${open.id}/ics`} className="rounded-lg border border-slate-600 px-3 py-1.5 text-slate-200 hover:border-slate-400">Add to my calendar</a>}
-            {data.canModerate && canWrite && (
+            {data.canModerate && canWrite && !open.from && (
               <>
                 <button onClick={() => { setEditing(toForm(open)); setOpen(null); }} className="text-slate-400 hover:text-slate-200">Edit</button>
                 <button onClick={() => { setEditing(duplicateOf(open)); setOpen(null); }} title="A new event with the same details, on a date you choose"
@@ -452,8 +466,8 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
                 )}
               </>
             )}
-            <ReportButton kind="event" id={open.id} what="this event" sealed={!!sealedId}
-              shown={() => [open.title, open.description, open.location].filter(Boolean).join('\n')} />
+            {!open.from && <ReportButton kind="event" id={open.id} what="this event" sealed={!!sealedId}
+              shown={() => [open.title, open.description, open.location].filter(Boolean).join('\n')} />}
             <span className="flex-1" />
             {open.created_by_handle && <span className="text-xs text-slate-500">Added by @{open.created_by_handle}</span>}
           </div>
@@ -532,7 +546,7 @@ function HolidayChip({ h }: { h: Holiday }) {
   );
 }
 
-function DayList({ title, events, tasks, holidays = [], onOpen, onTask, empty, tagsOf }: { title: string; events: Ev[]; tasks: Task[]; holidays?: Holiday[]; onOpen: (e: Ev) => void; onTask: (t: Task) => void; empty: string; tagsOf: (e: Ev) => Swatch[] }) {
+function DayList({ title, events, tasks, holidays = [], onOpen, onTask, empty, tagsOf, pushOf }: { title: string; events: Ev[]; tasks: Task[]; holidays?: Holiday[]; onOpen: (e: Ev) => void; onTask: (t: Task) => void; empty: string; tagsOf: (e: Ev) => Swatch[]; pushOf: (e: Ev) => React.ReactNode }) {
   return (
     <div className="rounded-2xl border border-slate-800 bg-dr-card p-4">
       <p className="text-sm font-semibold text-slate-200 mb-2">{title}</p>
@@ -547,12 +561,14 @@ function DayList({ title, events, tasks, holidays = [], onOpen, onTask, empty, t
             </li>
           ))}
           {events.map(e => (
-            <li key={e.id}>
-              <button onClick={() => onOpen(e)} className="flex w-full items-start gap-3 text-left">
+            <li key={e.id} className="flex items-start gap-2">
+              <button onClick={() => onOpen(e)} className="flex min-w-0 flex-1 items-start gap-3 text-left">
                 <span className="w-14 flex-shrink-0 text-xs text-blue-300">{timeLabel(e)}</span>
                 <span className="min-w-0 text-sm text-slate-100">{e.title}{e.location && <span className="block truncate text-xs text-slate-500">{e.location}</span>}
+                  {e.from && <span className="block text-[11px] text-sky-300">↘ Shared by {e.from.name}</span>}
                   {tagsOf(e).length > 0 && <span className="mt-0.5 flex flex-wrap gap-1">{tagsOf(e).map(t => <Chip key={t.id} s={t} />)}</span>}</span>
               </button>
+              {pushOf(e)}
             </li>
           ))}
           {tasks.map(t => (

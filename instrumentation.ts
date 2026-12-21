@@ -41,6 +41,9 @@ export async function register() {
   // Library: reminders before and after books are due, reservations not collected, forgetting past borrowers (hourly)
   const { libraryPass } = await import('./lib/library/server');
   setInterval(() => void libraryPass().catch(err => console.error('[library] pass', err)), 4 * QUARTER_HOUR).unref();
+  // Linked Societies: invitations not answered within 5 days lapse, and the inviting Society is told (hourly)
+  const { linkPass } = await import('./lib/societyLinks');
+  setInterval(() => void linkPass().catch(err => console.error('[links] pass', err)), 4 * QUARTER_HOUR).unref();
   // Quarantined images past their time (30 days, or a year after an NCA report)
   const { purgeDueSocieties } = await import('./lib/societyDeletion');
   setInterval(() => void purgeDueSocieties().catch(err => console.error('[society deletion] purge pass', err)), 4 * QUARTER_HOUR).unref();
