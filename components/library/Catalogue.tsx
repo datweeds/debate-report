@@ -1,7 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Availability, Chip, Cover, fmtDay, inputCls, plural, showAuthors, smallInput, type Swatch, type Title } from './shared';
+
+// List or tiles: remembered in this browser
+const VIEW_KEY = 'nv_library_view', VIEW_EVENT = 'nv-library-view';
+const subscribeView = (cb: () => void) => { window.addEventListener(VIEW_EVENT, cb); window.addEventListener('storage', cb); return () => { window.removeEventListener(VIEW_EVENT, cb); window.removeEventListener('storage', cb); }; };
+const readView = () => { try { return localStorage.getItem(VIEW_KEY) === 'tiles' ? 'tiles' : 'list'; } catch { return 'list'; } };
+const saveView = (v: 'list' | 'tiles') => { try { localStorage.setItem(VIEW_KEY, v); } catch { /* private mode */ } window.dispatchEvent(new Event(VIEW_EVENT)); };
 
 export type CatalogueData = {
   titles: Title[]; total: number; page: number; pages: number; tagCounts: Record<string, number>; tags: Swatch[]; catalogueSize: number;
@@ -33,6 +39,7 @@ export default function Catalogue({ base, reloadKey = 0, onOpen, onData, toolbar
   const [page, setPage] = useState(0);
   const [data, setData] = useState<CatalogueData | null>(null);
   const [loading, setLoading] = useState(true);
+  const view = useSyncExternalStore(subscribeView, readView, () => 'list' as const);
 
   const query = useMemo(() => {
     const p = new URLSearchParams({ q, sort, page: String(page) });
@@ -108,6 +115,18 @@ export default function Catalogue({ base, reloadKey = 0, onOpen, onData, toolbar
           <option value="year">Newest first</option><option value="added">Recently added</option>
         </select>
         <button type="button" onClick={() => setShowFilters(v => !v)} className={`${smallInput} lg:hidden`} aria-expanded={showFilters}>Filters{filtered ? ' ●' : ''}</button>
+        <span className="flex overflow-hidden rounded-lg border border-slate-700" role="group" aria-label="Show as">
+          {(['list', 'tiles'] as const).map(v => (
+            <button key={v} type="button" onClick={() => saveView(v)} aria-pressed={view === v} title={v === 'list' ? 'List' : 'Tiles'}
+              className={`px-2 py-1.5 ${view === v ? 'bg-slate-700 text-slate-100' : 'text-slate-400 hover:text-slate-200'}`}>
+              <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" d={v === 'list' ? 'M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75Zm0 5.25h.007v.008H3.75V12Zm0 5.25h.007v.008H3.75v-.008Z'
+                  : 'M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6Zm0 9.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6Zm0 9.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25A2.25 2.25 0 0 1 13.5 18v-2.25Z'} />
+              </svg>
+              <span className="sr-only">{v === 'list' ? 'List' : 'Tiles'}</span>
+            </button>
+          ))}
+        </span>
         {toolbar}
       </div>
       <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
@@ -118,6 +137,26 @@ export default function Catalogue({ base, reloadKey = 0, onOpen, onData, toolbar
         {loading && !data ? 'Loading…' : data ? (filtered ? `${plural(data.total, 'book')} found, of ${data.catalogueSize}` : `${plural(data.catalogueSize, 'book')} in the catalogue`) : ''}
       </p>
 
+      {view === 'tiles' ? (
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+          {data?.titles.map(t => (
+            <li key={t.id}>
+              <button type="button" onClick={() => onOpen(t)} className="group flex h-full w-full flex-col gap-2 rounded-xl border border-slate-800 p-2 text-left hover:border-slate-600 hover:bg-slate-800/30">
+                <Cover t={t} className="aspect-[2/3] w-full transition-transform group-hover:scale-[1.02]" />
+                <span className="min-w-0 space-y-1">
+                  <span className="line-clamp-2 text-sm font-medium leading-snug text-slate-100">{t.title}</span>
+                  {t.authors && <span className="block truncate text-xs text-slate-400">{showAuthors(t.authors, 1)}{t.year ? ` · ${t.year}` : ''}</span>}
+                  {!!t.tag_ids.length && <span className="flex flex-wrap gap-1">{t.tag_ids.slice(0, 2).map(id => tagById.get(id)).filter(Boolean).map(s => <Chip key={s!.id} s={s!} />)}</span>}
+                  <span className="block"><Availability t={t} /></span>
+                  {t.mine?.loan_due && <span className="block text-[11px] text-blue-300">You have this · due {fmtDay(t.mine.loan_due)}</span>}
+                  {t.mine?.hold && <span className="block text-[11px] text-blue-300">{t.mine.hold.status === 'ready' ? 'Set aside for you' : `Reserved · ${t.mine.hold.position} in the queue`}</span>}
+                </span>
+              </button>
+            </li>
+          ))}
+          {data && !data.titles.length && <li className="col-span-full px-3 py-8 text-center text-sm text-slate-500">{data.catalogueSize ? 'No books match.' : 'The catalogue is empty.'}</li>}
+        </ul>
+      ) : (
       <ul className="divide-y divide-slate-800/80 overflow-hidden rounded-xl border border-slate-800">
         {data?.titles.map(t => (
           <li key={t.id}>
@@ -144,6 +183,7 @@ export default function Catalogue({ base, reloadKey = 0, onOpen, onData, toolbar
         ))}
         {data && !data.titles.length && <li className="px-3 py-8 text-center text-sm text-slate-500">{data.catalogueSize ? 'No books match.' : 'The catalogue is empty.'}</li>}
       </ul>
+      )}
 
       {data && data.pages > 1 && (
         <div className="flex items-center justify-center gap-3 text-xs text-slate-400">

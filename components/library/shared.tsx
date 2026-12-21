@@ -54,7 +54,7 @@ export function Cover({ t, className = 'h-28 w-20' }: { t: Pick<Title, 'cover' |
   return (
     <div aria-hidden className={`${className} flex flex-shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-700 p-1.5 text-center`}
       style={{ background: `linear-gradient(160deg, hsl(${hue} 35% 26%), hsl(${(hue + 40) % 360} 30% 16%))` }}>
-      <span className="line-clamp-4 text-[10px] font-semibold leading-tight text-slate-200">{t.media === 'magazine' ? '📰 ' : ''}{t.title}</span>
+      <span className={`${className.includes('w-full') ? 'line-clamp-6 px-2 text-base' : 'line-clamp-4 text-[10px]'} font-semibold leading-tight text-slate-200`}>{t.media === 'magazine' ? '📰 ' : ''}{t.title}</span>
     </div>
   );
 }
