@@ -21,6 +21,7 @@ export default function TitleDialog({ detailUrl, sid, me, tags, loanDays, onClos
   const [msgLoan, setMsgLoan] = useState<Copy['loan'] | null>(null);
   const [editCopy, setEditCopy] = useState<Copy | null>(null);
   const [notice, setNotice] = useState('');
+  const [zoom, setZoom] = useState(false);
   const api = sid ? `/api/societies/${sid}/library` : '';
   const librarian = !!me?.isLibrarian;
 
@@ -52,7 +53,10 @@ export default function TitleDialog({ detailUrl, sid, me, tags, loanDays, onClos
     <Modal onClose={onClose} label={t.title} wide>
       <div className="space-y-4">
         <div className="flex items-start gap-4">
-          <Cover t={t} className="h-40 w-28" />
+          {t.cover
+            ? <button type="button" onClick={() => setZoom(true)} title="View the cover full-screen" className="flex-shrink-0 cursor-zoom-in rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400">
+                <Cover t={t} className="h-40 w-28" /></button>
+            : <Cover t={t} className="h-40 w-28" />}
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex items-start justify-between gap-2">
               <h3 className="text-lg font-semibold leading-snug text-slate-100">{t.title}{t.subtitle && <span className="block text-sm font-normal text-slate-400">{t.subtitle}</span>}</h3>
@@ -148,6 +152,7 @@ export default function TitleDialog({ detailUrl, sid, me, tags, loanDays, onClos
         {error && <p className="text-sm text-rose-300">{error}</p>}
       </div>
 
+      {zoom && t.cover && <CoverViewer src={t.cover} title={t.title} onClose={() => setZoom(false)} />}
       {lendCopy && sid && <LendDialog sid={sid} copy={lendCopy} title={t} loanDays={loanDays ?? 28} onClose={() => setLendCopy(null)}
         onDone={async msg => { setLendCopy(null); setNotice(msg); await load(); onChanged?.(); }} />}
       {msgLoan && sid && <MessageDialog sid={sid} loan={msgLoan} title={t.title} onClose={() => setMsgLoan(null)} onSent={m => { setMsgLoan(null); setNotice(m); }} />}
@@ -260,5 +265,22 @@ function CopyDialog({ sid, copy, onClose, onDone }: { sid: number; copy: Copy; o
         </div>
       </div>
     </Modal>
+  );
+}
+
+// A cover, full-screen. A click anywhere or Escape closes it (and only it, not the book's details).
+function CoverViewer({ src, title, onClose }: { src: string; title: string; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onClose]);
+  return (
+    <div role="dialog" aria-modal="true" aria-label={`Cover of ${title}`} onClick={e => { e.stopPropagation(); onClose(); }}
+      className="fixed inset-0 z-[90] flex cursor-zoom-out items-center justify-center bg-black/90 p-4">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt={`Cover of ${title}`} className="max-h-[95vh] max-w-[95vw] rounded-md object-contain shadow-2xl" />
+      <span className="absolute right-4 top-3 text-sm text-slate-300">Close ✕</span>
+    </div>
   );
 }

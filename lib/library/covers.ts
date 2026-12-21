@@ -48,3 +48,38 @@ export async function clearCover(sid: number, titleId: string) {
   await pool.query('UPDATE library_titles SET cover = NULL, updated_at = now() WHERE id = $1', [titleId]);
   await removeFile(t.cover);
 }
+
+// ── Bulk covers: match image file names to books ─────────────────────────────
+
+export type CoverMatch = { name: string; titleId: string | null; how: 'librarything' | 'isbn' | 'title' | null; candidates: string[] };
+
+const foldName = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  .replace(/\.[a-z0-9]{2,5}$/, '').replace(/[_\-.+]+/g, ' ').replace(/[^a-z0-9 ]+/g, '').replace(/\s+/g, ' ').trim();
+const foldTitle = (s: string) => foldName(s).replace(/^(the|a|an) /, '');
+
+/**
+ * Which book each file is for, from its name: a LibraryThing book ID (as in the export's "Book ID"),
+ * an ISBN, or the title (the whole title, or enough of its start to be the only match).
+ */
+export function matchCoverNames(names: string[], titles: { id: string; title: string; isbn13: string | null; isbn10: string | null; lt_book?: string }[]): CoverMatch[] {
+  const byLt = new Map(titles.filter(t => t.lt_book).map(t => [t.lt_book!, t.id]));
+  const byIsbn = new Map<string, string>();
+  for (const t of titles) { if (t.isbn13) byIsbn.set(t.isbn13, t.id); if (t.isbn10) byIsbn.set(t.isbn10, t.id); }
+  const folded = titles.map(t => ({ id: t.id, f: foldTitle(t.title) })).filter(t => t.f);
+  return names.map(name => {
+    const base = name.replace(/\.[A-Za-z0-9]{2,5}$/, '');
+    const runs = [...(base.match(/\d{5,13}X?/gi) ?? []), ...(base.replace(/[\s-]/g, '').match(/\d{9,13}X?/gi) ?? [])];
+    for (const run of runs) {
+      if (byLt.has(run)) return { name, titleId: byLt.get(run)!, how: 'librarything', candidates: [] };
+      if (byIsbn.has(run.toUpperCase())) return { name, titleId: byIsbn.get(run.toUpperCase())!, how: 'isbn', candidates: [] };
+    }
+    const f = foldTitle(base);
+    if (f.length < 3) return { name, titleId: null, how: null, candidates: [] };
+    const exact = folded.filter(t => t.f === f);
+    if (exact.length === 1) return { name, titleId: exact[0].id, how: 'title', candidates: [] };
+    const starts = folded.filter(t => t.f.startsWith(f) || (f.startsWith(t.f) && t.f.length >= 8));
+    if (starts.length === 1 && f.length >= 6) return { name, titleId: starts[0].id, how: 'title', candidates: [] };
+    const near = (exact.length ? exact : starts.length ? starts : folded.filter(t => f.length >= 6 && t.f.includes(f))).slice(0, 6);
+    return { name, titleId: null, how: null, candidates: near.map(t => t.id) };
+  });
+}

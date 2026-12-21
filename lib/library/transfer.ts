@@ -285,14 +285,14 @@ export async function exportCsv(sid: number): Promise<string> {
   const [titles, tags] = await Promise.all([loadTitles(sid, { librarian: true }), libraryTags(sid)]);
   const tagName = new Map(tags.map(t => [t.id, t.name]));
   const head = ['Title', 'Subtitle', 'Authors', 'Publisher', 'Year', 'Pages', 'Language', 'Media', 'ISBN-13', 'ISBN-10', 'Dewey', 'LCC',
-    'Subjects', 'Series', 'Tags', 'Copies', 'In-house only copies', 'Owners', 'First edition', 'Privately printed', 'Description', 'Notes', 'Added'];
+    'Subjects', 'Series', 'Tags', 'Copies', 'In-house only copies', 'Owners', 'First edition', 'Privately printed', 'Description', 'Notes', 'Added', 'Has cover', 'LibraryThing book ID'];
   const lines = [head.join(',')];
   for (const t of titles.sort((a, b) => a.title.localeCompare(b.title))) {
     const cs = t.copy_list ?? [];
     const owners = [...new Set(cs.map(c => c.owner ?? 'The Society'))].join('; ');
     lines.push([t.title, t.subtitle, t.authors, t.publisher, t.year, t.pages, t.language, t.media, t.isbn13, t.isbn10, t.dewey, t.lcc,
       t.subjects.join(' | '), t.series, t.tag_ids.map(id => tagName.get(id)).filter(Boolean).join(', '), cs.length, cs.filter(c => !c.loanable).length,
-      owners, t.first_edition ? 'yes' : '', t.privately_printed ? 'yes' : '', t.description, t.notes, t.added.slice(0, 10)].map(csvCell).join(','));
+      owners, t.first_edition ? 'yes' : '', t.privately_printed ? 'yes' : '', t.description, t.notes, t.added.slice(0, 10), t.cover ? 'yes' : '', t.ext_ids?.lt_book ?? ''].map(csvCell).join(','));
   }
   return '﻿' + lines.join('\r\n') + '\r\n';
 }

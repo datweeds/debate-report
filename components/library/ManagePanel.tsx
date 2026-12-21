@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import SwatchManager from '@/components/tasks/Managers';
+import BulkCovers from './BulkCovers';
 import { btn, btnGhost, card, fmtDay, inputCls, plural, send, smallInput, Toggle, type Me, type Settings, type Swatch } from './shared';
 
 type Person = { id: string; handle: string; name: string | null };
@@ -19,6 +20,7 @@ export default function ManagePanel({ sid, me, settings, tags, onChanged }: { si
   return (
     <div className="space-y-4">
       <ImportExport sid={sid} onChanged={onChanged} />
+      <BulkCovers sid={sid} onChanged={onChanged} />
       <LinkCard sid={sid} />
       <section className={`${card} flex flex-wrap items-center justify-between gap-3 p-4`}>
         <div><h3 className="text-sm font-semibold text-slate-200">Tags</h3><p className="text-xs text-slate-400">{plural(tags.length, 'tag')}: colour-coded subjects or groups for books, which members can filter by.</p></div>

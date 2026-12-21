@@ -46,21 +46,22 @@ export default function LibraryApp({ sid }: { sid: number }) {
 
   return (
     <div className="space-y-4 pt-4">
-      <div className="flex flex-wrap items-center gap-1 border-b border-slate-800 pb-2">
+      {/* Stays in view below the site header (4rem) while you scroll */}
+      <div className="sticky top-16 z-30 -mx-1 flex h-12 items-center gap-1 overflow-x-auto border-b border-slate-800 bg-dr-base px-1 [scrollbar-width:none]">
         {tabs.map(([k, l]) => (
           <button key={k} type="button" onClick={() => go({ tab: k })} aria-current={tab === k ? 'page' : undefined}
-            className={`rounded-lg px-3 py-1.5 text-sm ${tab === k ? 'bg-slate-800 text-slate-100' : 'text-slate-400 hover:text-slate-200'}`}>{l}</button>
+            className={`flex-shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${tab === k ? 'bg-slate-800 text-slate-100' : 'text-slate-400 hover:text-slate-200'}`}>{l}</button>
         ))}
-        {me?.isLibrarian && <button type="button" className={`${btn} ml-auto`} onClick={() => setEditing('new')}>+ Add a book</button>}
+        {me?.isLibrarian && <button type="button" className={`${btn} ml-auto flex-shrink-0 whitespace-nowrap`} onClick={() => setEditing('new')}>+ Add a book</button>}
       </div>
 
-      {tab === 'catalogue' && <Catalogue base={`/api/societies/${sid}/library`} reloadKey={reloadKey} onOpen={t => open(t.id)} onData={onData} />}
+      {tab === 'catalogue' && <Catalogue base={`/api/societies/${sid}/library`} reloadKey={reloadKey} onOpen={t => open(t.id)} onData={onData} stickyTop={112} />}
       {tab === 'mine' && <MyBooks sid={sid} onOpen={open} reloadKey={reloadKey} onChanged={reload} />}
       {tab === 'loans' && me?.isLibrarian && <LoansPanel sid={sid} onOpen={open} reloadKey={reloadKey} onChanged={reload} />}
       {tab === 'holds' && me?.isLibrarian && <HoldsPanel sid={sid} onOpen={open} reloadKey={reloadKey} onChanged={reload} />}
       {tab === 'analytics' && me?.isLibrarian && <AnalyticsPanel sid={sid} onOpen={open} reloadKey={reloadKey} />}
       {tab === 'manage' && me?.isLibrarian && <ManagePanel sid={sid} me={me} settings={settings} tags={tags} onChanged={reload} />}
-      {tab !== 'catalogue' && !me && <Catalogue base={`/api/societies/${sid}/library`} reloadKey={reloadKey} onOpen={t => open(t.id)} onData={onData} />}
+      {tab !== 'catalogue' && !me && <Catalogue base={`/api/societies/${sid}/library`} reloadKey={reloadKey} onOpen={t => open(t.id)} onData={onData} stickyTop={112} />}
 
       {openId && <TitleDialog key={`${openId}-${savedTick}`} detailUrl={`/api/societies/${sid}/library/titles/${openId}`} sid={sid} me={me} tags={tags}
         loanDays={settings?.loan_days} onClose={() => go({ book: null })} onChanged={reload} onEdit={t => setEditing(t)} />}

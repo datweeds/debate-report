@@ -18,10 +18,11 @@ export type CatalogueData = {
   error?: string;
 };
 
+// stickyTop: where the search bar stays, in px from the top of the window (below the site header and any tab bar).
 // Search and browse the catalogue: words, tags, type, what's available, sort. Shared by the
 // Society's Library tab and the library link (`base` is the search address).
-export default function Catalogue({ base, reloadKey = 0, onOpen, onData, toolbar }: {
-  base: string; reloadKey?: number; onOpen: (t: Title) => void; onData?: (d: CatalogueData) => void; toolbar?: React.ReactNode;
+export default function Catalogue({ base, reloadKey = 0, onOpen, onData, toolbar, stickyTop = 64 }: {
+  base: string; reloadKey?: number; stickyTop?: number; onOpen: (t: Title) => void; onData?: (d: CatalogueData) => void; toolbar?: React.ReactNode;
 }) {
   const [q, setQ] = useState('');
   const [tags, setTags] = useState<string[]>([]);
@@ -106,7 +107,8 @@ export default function Catalogue({ base, reloadKey = 0, onOpen, onData, toolbar
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
+      {/* The search bar, and on wide screens the filters, stay in view while the books scroll */}
+      <div className="sticky z-20 -mx-1 flex flex-wrap items-center gap-2 bg-dr-base px-1 py-2" style={{ top: stickyTop }}>
         <input value={q} onChange={e => reset(() => setQ(e.target.value))} placeholder="Search title, author, subject, ISBN…" aria-label="Search the catalogue"
           className={`${inputCls} min-w-[14rem] flex-1`} />
         <select value={sort} onChange={e => reset(() => setSort(e.target.value))} className={smallInput} aria-label="Sort">
@@ -130,7 +132,8 @@ export default function Catalogue({ base, reloadKey = 0, onOpen, onData, toolbar
         {toolbar}
       </div>
       <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
-      <div className={`${showFilters ? 'block' : 'hidden'} rounded-xl border border-slate-800 bg-slate-900/40 p-2 lg:block lg:self-start`}>{sidebar}</div>
+      <div className={`${showFilters ? 'block' : 'hidden'} rounded-xl border border-slate-800 bg-slate-900/40 p-2 lg:sticky lg:block lg:self-start lg:overflow-y-auto`}
+        style={{ top: stickyTop + 68, maxHeight: `calc(100vh - ${stickyTop + 84}px)` }}>{sidebar}</div>
       <div className="min-w-0 space-y-3">
       {data?.error && <p className="text-sm text-rose-300">{data.error}</p>}
       <p className="text-xs text-slate-500" aria-live="polite">

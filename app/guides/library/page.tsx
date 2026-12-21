@@ -90,6 +90,7 @@ const SECTIONS: GuideSection[] = [
       <span key="s14">Choose Import. Descriptions and covers are then filled in from Open Library, one book at a time, for books with an ISBN.</span>,
     ]} />
     <Note>Loans and private comments in the file are never imported, because they name people. Books on loan in LibraryThing are listed, so you can lend them again here once the borrower has joined. Importing the same file again skips the books already added.</Note>
+    <P><strong>Covers in bulk</strong>: to add many covers at once (scans, photos, or images saved from LibraryThing), name each image file with the book’s LibraryThing book ID (the export’s “Book ID” column, also in new.vote’s CSV export), its ISBN or its title, and choose them all together. new.vote shows which book each file matches, lets you correct any, and skips books that already have a cover unless you say otherwise.</P>
     <P><strong>Export as CSV</strong> gives the whole catalogue (without loans or borrowers) as a spreadsheet, which can be imported again.</P>
   </> },
 
