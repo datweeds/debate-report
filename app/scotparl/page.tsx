@@ -48,7 +48,8 @@ export type UpdateItem = {
 // Item types that live on pages now hidden from non-sysadmin users — their
 // activity shouldn't surface in a feed that links somewhere the viewer can't
 // actually open.
-const SYSADMIN_ONLY_ITEM_TYPES = ['Proposal', 'Bill', 'Act', 'SSI', 'Principle'];
+// Every item links into the Scottish Parliament section, which is Sys Admin only (proxy.ts)
+const SYSADMIN_ONLY_ITEM_TYPES = ['Proposal', 'Debate', 'Vote', 'Bill', 'Act', 'SSI', 'Principle'];
 
 async function getRecentUpdates(since: string | null, limit: number, isSysAdmin: boolean, userId: string | null): Promise<UpdateItem[]> {
   // Viewer id (for debate access), then `since`, if given.

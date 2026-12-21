@@ -44,6 +44,16 @@ export async function proxy(req: NextRequest) {
     }
   }
 
+  // The Scottish Parliament section (bills, debates, proposals, principles, its admin
+  // panel and its API) is out of use: Sys Admin only, and "not found" for everyone
+  // else. /scotparl itself is the signed-in overview of a person's Societies and stays.
+  const scotparlHidden = async (path: string) =>
+    (path.startsWith('/scotparl/') || path.startsWith('/api/scotparl')) && !(token && (await verifyToken(token))?.isSysAdmin);
+  const notFound = (path: string) => path.startsWith('/api/')
+    ? NextResponse.json({ error: 'Not found' }, { status: 404 })
+    : NextResponse.rewrite(new URL('/not-found-page', req.url));   // no such route: the site's 404 page
+  if (await scotparlHidden(pathname)) return notFound(pathname);
+
   if (pathname.startsWith('/api/admin')) {
     if (!token) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
     const session = await verifyToken(token);
@@ -80,6 +90,7 @@ export async function proxy(req: NextRequest) {
     ) {
       const url = req.nextUrl.clone();
       url.pathname = `/scotparl${pathname}`;
+      if (await scotparlHidden(url.pathname)) return notFound(url.pathname);
       return NextResponse.rewrite(url, { request: { headers: requestHeaders } });
     }
   }

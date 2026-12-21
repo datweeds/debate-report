@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
   title: { template: '%s — Scottish Parliament | new.vote', default: 'Scottish Parliament — new.vote' },
+  robots: { index: false, follow: false },
 };
 
 export default function ScotparlLayout({ children }: { children: React.ReactNode }) {
