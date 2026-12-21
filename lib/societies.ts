@@ -6,6 +6,7 @@ import pool from './db';
 import { getSessionFromRequest, type SessionPayload } from './auth';
 import { isSocietyModerator } from './roles';
 import { featureOfApiPath } from './features';
+import { extensionsOff } from './extensions';
 
 export type SocietyVisibility = 'public' | 'apply' | 'invite';
 
@@ -17,7 +18,7 @@ export type SocietyAccess = {
   canSeeTeaser: boolean; // may see its name, image and description (and ask to join, for 'apply')
   pendingRequest: boolean;
   breakGlass: string | null; // SysAdmin emergency access to a private Society: when it ends
-  disabled: string[];        // features the Society has switched off (lib/features.ts)
+  disabled: string[];        // features the Society has switched off (lib/features.ts), and extensions it hasn't switched on
   isDemo: boolean;           // the demo Society: everything readable, even without an account
   closed: boolean;           // closed by its moderators: only they can open it (to reopen it)
   held: boolean;             // read-only: its paid plan ended and it isn't one of its owner's 3 free Societies (lib/holds.ts)
@@ -28,7 +29,7 @@ export type SocietyAccess = {
 export async function getSocietyAccess(session: SessionPayload | null, customerId: number): Promise<SocietyAccess | null> {
   const uid = session?.sub ?? null;
   const { rows: [row] } = await pool.query(
-    `SELECT c.visibility, c.disabled_sections, c.is_demo, c.status, c.held_at, c.suspended_at, c.suspended_reason, c.suspended_hidden,
+    `SELECT c.visibility, c.disabled_sections, c.enabled_extensions, c.is_demo, c.status, c.held_at, c.suspended_at, c.suspended_reason, c.suspended_hidden,
             EXISTS (SELECT 1 FROM customer_members m WHERE m.customer_id = c.id AND m.user_id = $2) AS is_member,
             EXISTS (SELECT 1 FROM customer_roles r WHERE r.tenant_id = c.id AND r.user_id = $2 AND r.role = 'customer_admin') AS is_moderator,
             EXISTS (SELECT 1 FROM society_join_requests j WHERE j.customer_id = c.id AND j.user_id = $2 AND j.status = 'pending') AS pending,
@@ -60,7 +61,7 @@ export async function getSocietyAccess(session: SessionPayload | null, customerI
     canSeeTeaser: row.visibility !== 'invite' || inside || !!breakGlass || isGuest,
     pendingRequest: row.pending,
     breakGlass,
-    disabled: row.disabled_sections ?? [],
+    disabled: [...(row.disabled_sections ?? []), ...extensionsOff(row.enabled_extensions)],
     isDemo: !!row.is_demo,
     closed: row.status === 'closed',
     held: !!row.held_at,

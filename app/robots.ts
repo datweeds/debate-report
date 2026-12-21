@@ -8,7 +8,7 @@ import type { MetadataRoute } from "next";
 //    The privacy policy (section 1, "AI companies") promises this.
 
 const NEVER = ["/api/", "/dashboard", "/admin", "/sysadmin", "/my-data", "/my-stuff", "/my-content",
-  "/your-content", "/key", "/sso", "/stripe", "/s/", "/scotparl/"];
+  "/your-content", "/key", "/sso", "/stripe", "/s/", "/l/", "/scotparl/"];
 
 const OUR_PAGES = ["/$", "/features", "/pricing", "/about", "/how-it-works", "/guides", "/blog", "/newsletter",
   "/young-people", "/terms", "/privacy", "/contact", "/service", "/status", "/security", "/support",

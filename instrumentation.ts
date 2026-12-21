@@ -38,6 +38,9 @@ export async function register() {
   // Project task reminders (due soon, overdue), by push and email (hourly, sent 08:00 to 20:00 UK time)
   const { taskReminderPass } = await import('./lib/taskReminders');
   setInterval(() => void taskReminderPass().catch(err => console.error('[reminders] pass', err)), 4 * QUARTER_HOUR).unref();
+  // Library: reminders before and after books are due, reservations not collected, forgetting past borrowers (hourly)
+  const { libraryPass } = await import('./lib/library/server');
+  setInterval(() => void libraryPass().catch(err => console.error('[library] pass', err)), 4 * QUARTER_HOUR).unref();
   // Quarantined images past their time (30 days, or a year after an NCA report)
   const { purgeDueSocieties } = await import('./lib/societyDeletion');
   setInterval(() => void purgeDueSocieties().catch(err => console.error('[society deletion] purge pass', err)), 4 * QUARTER_HOUR).unref();

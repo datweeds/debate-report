@@ -57,6 +57,7 @@ export default function Footer() {
 
             <FooterColumn title="Explore">
               <li><FooterLink href="/features">Features</FooterLink></li>
+              <li><FooterLink href="/extensions">Extensions</FooterLink></li>
               <li><FooterLink href="/#societies">Find a Society</FooterLink></li>
               <li><FooterLink href="/chamber">Debates</FooterLink></li>
               <li><FooterLink href="/blog">Newsletter</FooterLink></li>

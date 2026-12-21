@@ -2,6 +2,7 @@
 // Societies are listed to everyone; Invite ones only to their members.
 // Closed Societies are never listed. Server-only.
 import pool from './db';
+import { extensionsOff } from './extensions';
 import { lastActivity, memberCounts } from './societyActivity';
 
 export type SocietyCard = {
@@ -13,15 +14,15 @@ export type SocietyCard = {
 
 // Columns for a card; $1 is the viewer's id (or null)
 const CARD = `c.id, c.name, c.subdomain AS slug, left(c.description, 400) AS description, c.visibility, c.topics,
-  c.disabled_sections, c.area_id,
+  c.disabled_sections, c.enabled_extensions, c.area_id,
   (EXISTS (SELECT 1 FROM customer_members m WHERE m.customer_id = c.id AND m.user_id = $1)
    OR EXISTS (SELECT 1 FROM customer_roles r WHERE r.tenant_id = c.id AND r.user_id = $1 AND r.role = 'customer_admin')) AS is_member`;
 const LISTED = `(c.status = 'active' OR c.status IS NULL) AND c.suspended_at IS NULL`;
 
 type Row = { id: number; name: string; slug: string | null; description: string | null; visibility: SocietyCard['visibility'];
-  topics: string[] | null; disabled_sections: string[] | null; is_member: boolean; area_id?: string | null; total?: string };
+  topics: string[] | null; disabled_sections: string[] | null; enabled_extensions?: string[] | null; is_member: boolean; area_id?: string | null; total?: string };
 const card = (r: Row): SocietyCard => ({ id: r.id, name: r.name, slug: r.slug, description: r.description, visibility: r.visibility,
-  isMember: r.is_member, topics: r.topics ?? [], disabled: r.disabled_sections ?? [], members: 0, lastActivity: null,
+  isMember: r.is_member, topics: r.topics ?? [], disabled: [...(r.disabled_sections ?? []), ...extensionsOff(r.enabled_extensions)], members: 0, lastActivity: null,
   area: r.area_id ? { label: r.area_id, level: '' } : null });
 
 // Members and last activity, for a page of cards

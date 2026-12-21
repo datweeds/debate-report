@@ -15,6 +15,7 @@ export const SOCIETY_SECTIONS = [
   { slug: 'meet',        label: 'Meet' },
   { slug: 'tasks',       label: 'Tasks' },
   { slug: 'principles',  label: 'Principles' },
+  { slug: 'library',     label: 'Library' },      // an extension: shown once switched on
   { slug: 'about',       label: 'About' },
 ] as const;
 

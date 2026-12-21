@@ -27,6 +27,7 @@ export const PUSH_KINDS = [
   { id: 'events', label: 'New events' },
   { id: 'projects', label: 'New projects, and tasks given to you' },
   { id: 'reminders', label: 'Reminders about your project tasks (due soon or overdue)' },
+  { id: 'library', label: 'Library: books due back, reservations ready, and messages from librarians' },
   { id: 'polls', label: 'Polls opening' },
   { id: 'debates', label: 'New debates' },
   { id: 'news', label: 'New News editions' },

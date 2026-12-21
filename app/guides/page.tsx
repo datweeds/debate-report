@@ -10,6 +10,7 @@ const GUIDES = [
   { href: '/guides/debate', title: 'Debate guide', text: 'How debating works in depth: the parts of an argument, reading a debate, voting, adding arguments and spotting fallacies.', members: false },
   { href: '/guides/admin', title: 'Admin guide', text: 'For Society Admins: what new.vote is for, configuring a Society, its tools, and your responsibilities.', members: true },
   { href: '/guides/projects', title: 'Project Manager’s guide', text: 'Planning and running a project: the AI Project Planner, tasks and sub-tasks, the team and its workload, dependencies, milestones and status reports.', members: false },
+  { href: '/guides/library', title: 'Library guide', text: 'Running a lending library with the Library extension: cataloguing, lending, reservations, reminders, the library link, importing from LibraryThing and analytics.', members: false },
   { href: '/guides/society-admin-procedure', title: 'Society Admin procedure', text: 'What every Society Admin agrees to check and do, each week, month and year, to keep members safe.', members: false },
   { href: '/guides/age-check', title: 'Proving your age', text: 'Coming in 2027: why we’ll ask, the ways you’ll be able to (a digital wallet or a face check on your device), and your privacy.', members: false },
   { href: '/young-people', title: 'For young people', text: 'Our rules and how we look after your information, in plain words, for members aged 16 and 17.', members: false },

@@ -19,13 +19,14 @@ export const FEATURE_KEYS = FEATURES.map(f => f.key) as readonly FeatureKey[];
 export const featureBySlug = (slug: string) => FEATURES.find(f => f.slug === slug);
 
 /** Which feature a Society API path belongs to: /api/societies/<id>/<segment>/… */
-const API_SEGMENTS: Record<string, FeatureKey> = {
+const API_SEGMENTS: Record<string, string> = {
   threads: 'discussions', posts: 'discussions',
   documents: 'documents', folders: 'documents',
   events: 'events', tasks: 'tasks', projects: 'projects', principles: 'principles',
   polls: 'polls', rtc: 'meet', news: 'news',
+  library: 'library',   // an extension (lib/extensions.ts)
 };
-export function featureOfApiPath(pathname: string): FeatureKey | null {
+export function featureOfApiPath(pathname: string): string | null {
   const m = pathname.match(/^\/api\/societies\/[^/]+\/([^/]+)/);
   return m ? API_SEGMENTS[m[1]] ?? null : null;
 }

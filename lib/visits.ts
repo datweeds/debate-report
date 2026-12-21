@@ -28,7 +28,7 @@ async function salt(): Promise<{ day: string; salt: string }> {
 // ── Page patterns ──
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Pages whose address holds a secret or an id: the segment is replaced by its label
-const SECRET: Record<string, string> = { guest: '[token]', join: '[token]', s: '[token]', 'verify-contact': '[token]', 'verify-email': '[token]' };
+const SECRET: Record<string, string> = { guest: '[token]', join: '[token]', s: '[token]', l: '[token]', 'verify-contact': '[token]', 'verify-email': '[token]' };
 
 const publicCache = new Map<string, { ok: boolean; at: number }>();
 async function isPublicSociety(ref: string): Promise<boolean> {
