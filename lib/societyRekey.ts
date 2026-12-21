@@ -65,6 +65,8 @@ const TARGETS: { table: string; cols: string[]; society: string; join?: string; 
   { table: 'library_titles', cols: ['title', 'subtitle', 'authors', 'publisher', 'description', 'subjects', 'notes', 'series'], society: 't.customer_id' },
   { table: 'library_copies', cols: ['owner', 'shelf', 'note'], society: 't.customer_id' },
   { table: 'library_tags', cols: ['name'], society: 't.customer_id' },
+  { table: 'society_threads', cols: ['subject', 'guest_name', 'guest_email'], society: 't.customer_id', always: true },
+  { table: 'society_messages', cols: ['body'], society: 't.customer_id', always: true },
   { table: 'society_discussion_categories', cols: ['name'], society: 't.customer_id' },
   { table: 'society_principles', cols: ['title', 'body', 'grounding', 'section'], society: 'v.customer_id',
     join: 'JOIN society_principle_versions v ON v.id = t.version_id' },

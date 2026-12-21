@@ -8,9 +8,10 @@ import BookEditor from './BookEditor';
 import AnalyticsPanel from './AnalyticsPanel';
 import ManagePanel from './ManagePanel';
 import { HoldsPanel, LoansPanel, MyBooks } from './LoansPanel';
+import Messages from '@/components/messages/Messages';
 import { btn, type Me, type Settings, type Swatch, type Title } from './shared';
 
-type Tab = 'catalogue' | 'mine' | 'loans' | 'holds' | 'analytics' | 'manage';
+type Tab = 'catalogue' | 'mine' | 'loans' | 'holds' | 'messages' | 'analytics' | 'manage';
 
 // A Society's Library tab. Members: the catalogue and their own books. Librarians: also loans,
 // reservations, analytics and managing the library.
@@ -41,7 +42,7 @@ export default function LibraryApp({ sid }: { sid: number }) {
   const onData = useCallback((d: CatalogueData) => { if (d.me) setMe(d.me); if (d.tags) setTags(d.tags); if (d.settings) setSettings(d.settings); }, []);
 
   const tabs: [Tab, string][] = [['catalogue', 'Catalogue'], ...(me && !me.readOnly ? [['mine', 'My books']] as [Tab, string][] : []),
-    ...(me?.isLibrarian ? [['loans', 'Loans'], ['holds', 'Reservations'], ['analytics', 'Analytics'], ['manage', 'Manage']] as [Tab, string][] : [])];
+    ...(me?.isLibrarian ? [['loans', 'Loans'], ['holds', 'Reservations'], ['messages', 'Messages'], ['analytics', 'Analytics'], ['manage', 'Manage']] as [Tab, string][] : [])];
   const open = (id: string) => go({ book: id });
 
   return (
@@ -59,6 +60,7 @@ export default function LibraryApp({ sid }: { sid: number }) {
       {tab === 'mine' && <MyBooks sid={sid} onOpen={open} reloadKey={reloadKey} onChanged={reload} />}
       {tab === 'loans' && me?.isLibrarian && <LoansPanel sid={sid} onOpen={open} reloadKey={reloadKey} onChanged={reload} />}
       {tab === 'holds' && me?.isLibrarian && <HoldsPanel sid={sid} onOpen={open} reloadKey={reloadKey} onChanged={reload} />}
+      {tab === 'messages' && me?.isLibrarian && <Messages sid={sid} fixedInbox="library" initialThread={sp.get('thread')} />}
       {tab === 'analytics' && me?.isLibrarian && <AnalyticsPanel sid={sid} onOpen={open} reloadKey={reloadKey} />}
       {tab === 'manage' && me?.isLibrarian && <ManagePanel sid={sid} me={me} settings={settings} tags={tags} onChanged={reload} />}
       {tab !== 'catalogue' && !me && <Catalogue base={`/api/societies/${sid}/library`} reloadKey={reloadKey} onOpen={t => open(t.id)} onData={onData} stickyTop={112} />}

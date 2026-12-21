@@ -31,8 +31,38 @@ export default function LinkLibrary({ token, society, loggedIn, isMember, pendin
       </header>
       <Catalogue base={`/api/library/${token}`} onOpen={t => open(t.id)} onData={(d: CatalogueData) => setTags(d.tags ?? [])} />
       {openId && <TitleDialog detailUrl={`/api/library/${token}?book=${openId}`} tags={tags} onClose={() => open(null)}
-        borrowAction={<JoinToBorrow society={society} token={token} titleId={openId} loggedIn={loggedIn} isMember={isMember} pending={pending} />} />}
+        borrowAction={<div className="space-y-2"><JoinToBorrow society={society} token={token} titleId={openId} loggedIn={loggedIn} isMember={isMember} pending={pending} />
+          {!isMember && <AskLibrarian token={token} titleId={openId} loggedIn={loggedIn} />}</div>} />}
       <p className="pt-4 text-center text-xs text-slate-500">A library on <Link href="/" className="hover:underline">new.vote</Link>. Who has borrowed a book is never shown here.</p>
+    </div>
+  );
+}
+
+// A question for the librarians, from anyone with the library link: replies come by email.
+function AskLibrarian({ token, titleId, loggedIn }: { token: string; titleId: string; loggedIn: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [text, setText] = useState('');
+  const [website, setWebsite] = useState('');
+  const [state, setState] = useState<'idle' | 'busy' | 'sent'>('idle');
+  const [error, setError] = useState('');
+  const input = 'w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder-slate-600 focus:border-blue-500 focus:outline-none';
+  if (state === 'sent') return <p className="text-xs text-emerald-300">Sent to the librarians. They’ll reply by email.</p>;
+  if (!open) return <button type="button" className="text-xs text-blue-400 hover:underline" onClick={() => setOpen(true)}>Ask the librarian about this book</button>;
+  return (
+    <div className="space-y-2 rounded-lg border border-slate-700 bg-slate-900/60 p-3 text-sm">
+      <p className="text-xs text-slate-400">The librarians will reply by email{loggedIn ? ' to the address on your account' : ''}.</p>
+      {!loggedIn && <div className="grid gap-2 sm:grid-cols-2"><input value={name} onChange={e => setName(e.target.value)} placeholder="Your name" className={input} />
+        <input value={email} onChange={e => setEmail(e.target.value)} type="email" placeholder="Your email" className={input} /></div>}
+      <input value={website} onChange={e => setWebsite(e.target.value)} tabIndex={-1} autoComplete="off" aria-hidden className="hidden" />
+      <textarea value={text} onChange={e => setText(e.target.value)} rows={3} maxLength={5000} placeholder="Your question" className={input} />
+      {error && <p className="text-xs text-rose-300">{error}</p>}
+      <button type="button" className={btn} disabled={state === 'busy' || !text.trim()} onClick={async () => {
+        setState('busy'); setError('');
+        const r = await send(`/api/library/${token}/message`, 'POST', { name, email, body: text, titleId, website });
+        if (r.ok) setState('sent'); else { setState('idle'); setError(String(r.data.error ?? 'Couldn’t send it')); }
+      }}>{state === 'busy' ? 'Sending…' : 'Send'}</button>
     </div>
   );
 }

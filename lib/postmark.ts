@@ -97,6 +97,27 @@ export async function sendContactNotification({ name, email, subject, message, t
   return res.json();
 }
 
+// A message from a Society's team (Library or Society Admins) to a member or visitor. Sent from
+// new.vote's address, named after the team member; Reply-To is their own address (if confirmed), so
+// an email reply goes straight to them. Never throws.
+export async function sendSocietyMessage({ to, subject, text, fromName, replyTo }: { to: string; subject: string; text: string; fromName: string; replyTo: string | null }) {
+  if (!TOKEN) return;
+  try {
+    const name = fromName.replace(/["<>\r\n]/g, '').slice(0, 120);
+    const res = await fetch(`${POSTMARK_API}/email`, {
+      method: 'POST',
+      headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-Postmark-Server-Token': TOKEN },
+      body: JSON.stringify({
+        From: `"${name}" <${FROM}>`, To: to, ...(replyTo ? { ReplyTo: replyTo } : {}), Subject: subject.slice(0, 250),
+        TextBody: `${text}\n\n— Sent with ${PRODUCT_NAME}, ${BASE_URL}`, MessageStream: 'outbound',
+      }),
+    });
+    if (!res.ok) console.error('[society message]', res.status, await res.text());
+  } catch (err) {
+    console.error('[society message]', err);
+  }
+}
+
 // A plain notice to one member (e.g. the decision on their join request).
 // Sent from the account's sender; never throws, as the decision already stands.
 export async function sendMemberNotice({ to, subject, text }: { to: string; subject: string; text: string }) {

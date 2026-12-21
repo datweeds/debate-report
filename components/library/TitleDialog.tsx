@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import CloseButton from '@/components/ui/CloseButton';
+import { WriteToTeam } from '@/components/messages/Messages';
 import { addDays, Availability, btn, btnGhost, Chip, Cover, fmtDay, inputCls, MEDIA_LABEL, Modal, send, showAuthors, smallInput, todayKey,
   type Copy, type Me, type Swatch, type Title } from './shared';
 
@@ -22,6 +23,7 @@ export default function TitleDialog({ detailUrl, sid, me, tags, loanDays, onClos
   const [editCopy, setEditCopy] = useState<Copy | null>(null);
   const [notice, setNotice] = useState('');
   const [zoom, setZoom] = useState(false);
+  const [holdNote, setHoldNote] = useState<string | null>(null);   // null: no note box
   const api = sid ? `/api/societies/${sid}/library` : '';
   const librarian = !!me?.isLibrarian;
 
@@ -77,16 +79,24 @@ export default function TitleDialog({ detailUrl, sid, me, tags, loanDays, onClos
                     <p className="flex flex-wrap items-center gap-2 text-blue-300">
                       {t.mine.hold.status === 'ready' ? `It’s set aside for you until ${fmtDay(t.mine.hold.ready_until)}: ask a librarian for it.` : `You’ve reserved it: you’re ${t.mine.hold.position === 1 ? 'next' : `number ${t.mine.hold.position} in the queue`}.`}
                       <button type="button" disabled={busy} className="text-xs text-slate-400 underline hover:text-slate-200"
-                        onClick={() => act(send(`${api}/holds/${t.mine!.hold!.id}`, 'PATCH', { action: 'cancel' }))}>Cancel reservation</button>
+                        onClick={() => act(send(`${api}/holds/${t.mine!.hold!.id}`, 'PATCH', { action: 'cancel' }), () => setNotice('Reservation cancelled.'))}>Cancel reservation</button>
                     </p>
                   ) : (
-                    <button type="button" disabled={busy} className={btn} onClick={() => act(send(`${api}/holds`, 'POST', { titleId: t.id }), d => setNotice(d.status === 'ready'
-                      ? 'Reserved, and set aside for you: ask a librarian for it.' : 'Reserved. You’ll be told when it’s ready.'))}>
-                      {t.loanable ? (t.available ? 'Reserve this book' : 'Join the queue') : 'Reserve to read in the library'}
-                    </button>
+                    <span className="block space-y-1.5">
+                      {holdNote !== null && <textarea value={holdNote} onChange={e => setHoldNote(e.target.value)} rows={2} maxLength={2000}
+                        placeholder="A note for the librarian (optional): when you’ll collect it, for example" className={inputCls} />}
+                      <span className="flex flex-wrap items-center gap-3">
+                        <button type="button" disabled={busy} className={btn} onClick={() => act(send(`${api}/holds`, 'POST', { titleId: t.id, note: holdNote?.trim() || undefined }), d => { setHoldNote(null); setNotice(d.status === 'ready'
+                          ? 'Reserved, and set aside for you: ask a librarian for it.' : 'Reserved. You’ll be told when it’s ready.'); })}>
+                          {t.loanable ? (t.available ? 'Reserve this book' : 'Join the queue') : 'Reserve to read in the library'}
+                        </button>
+                        {holdNote === null && <button type="button" className="text-xs text-blue-400 hover:underline" onClick={() => setHoldNote('')}>Add a note for the librarian</button>}
+                      </span>
+                    </span>
                   )}
               </div>
             )}
+            {me && !me.readOnly && sid && <div className="pt-1"><WriteToTeam sid={sid} inbox="library" titleId={t.id} label="Ask the librarian about this book" /></div>}
             {borrowAction}
             {notice && <p className="text-xs text-emerald-300">{notice}</p>}
           </div>

@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { MessageDialog } from './TitleDialog';
+import Link from 'next/link';
+import { WriteToTeam } from '@/components/messages/Messages';
 import { btnGhost, card, Cover, fmtDay, plural, send, showAuthors } from './shared';
 
 type Loan = {
@@ -140,6 +142,11 @@ export function MyBooks({ sid, onOpen, reloadKey, onChanged }: { sid: number; on
   useEffect(() => { void load(); }, [load, reloadKey]);
   if (!d) return <p className="text-sm text-slate-500">Loading…</p>;
   return (
+    <div className="space-y-4">
+    <div className="flex flex-wrap items-center gap-3 text-sm">
+      <WriteToTeam sid={sid} inbox="library" label="Message the librarians" />
+      <Link href={`/society/${sid}/messages`} className="text-xs text-slate-400 hover:text-slate-200">Your messages →</Link>
+    </div>
     <div className="grid gap-4 md:grid-cols-2">
       <section className={`${card} p-4`}>
         <h3 className="mb-2 text-sm font-semibold text-slate-200">Books you have</h3>
@@ -169,6 +176,7 @@ export function MyBooks({ sid, onOpen, reloadKey, onChanged }: { sid: number; on
           {!d.holds.length && <li className="text-xs text-slate-500">None. Open a book to reserve it.</li>}
         </ul>
       </section>
+    </div>
     </div>
   );
 }

@@ -50,6 +50,11 @@ export const SCAN_TARGETS: ScanTarget[] = [
     from: 'discussion_posts t JOIN discussion_threads th ON th.id = t.thread_id', where: 't.deleted_at IS NULL AND th.deleted_at IS NULL',
     society: 'th.customer_id', author: 't.created_by', href: society('th.customer_id', `/discussions/' || th.id || '`),
   },
+  {
+    type: 'society_message', label: 'Message to or from a Society team', table: 'society_messages', column: 'body', idColumn: 'id',
+    from: 'society_messages t JOIN society_threads th ON th.id = t.thread_id',
+    society: 't.customer_id', author: 't.author_id', href: society('t.customer_id', `/messages?thread=' || t.thread_id || '`),
+  },
   ...(['title', 'description', 'body'] as const).map(c => ({
     type: `document_${c}`, label: c === 'body' ? 'Note text' : `Document ${c}`, table: 'documents', column: c, idColumn: 'id',
     from: 'documents t', where: 't.deleted_at IS NULL',

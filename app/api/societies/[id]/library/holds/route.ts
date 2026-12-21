@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { lockSafe } from '@/lib/lockSafe';
 import { fail, guard } from '@/lib/library/http';
 import { holdLists, myLibrary, placeHold } from '@/lib/library/server';
+import { readBody, startThread } from '@/lib/messages';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -21,7 +22,14 @@ async function handlePOST(req: NextRequest, { params }: Params) {
   if ('res' in g) return g.res;
   const b = await req.json().catch(() => ({}));
   const r = await placeHold(g.a, b.titleId);
-  return r.ok ? NextResponse.json(r, { status: 201 }) : fail(r);
+  if (!r.ok) return fail(r);
+  // A note with the reservation goes to the librarians as a message about it
+  const note = readBody(b.note);
+  if (note && g.a.userId) {
+    await startThread(g.a.societyId, 'library', { memberId: g.a.userId }, 'A note with a reservation', note,
+      { role: 'member', authorId: g.a.userId, titleId: b.titleId, holdId: r.id });
+  }
+  return NextResponse.json(r, { status: 201 });
 }
 
 export const POST = lockSafe(handlePOST);

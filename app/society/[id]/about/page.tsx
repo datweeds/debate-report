@@ -76,6 +76,7 @@ export default async function SocietyAboutPage({ params }: { params: Promise<{ i
           <p className="text-xs text-slate-500">Society Admins can invite named guests to look around this Society, read-only, for up to 14 days before they join.</p>
         )}
         <SocietyMetrics societyId={society.id} disabled={access.disabled} />
+        {(access.isMember || access.isModerator) && <p className="text-xs"><Link href={`/society/${society.id}/messages?compose=admins`} className="text-blue-400 underline-offset-2 hover:underline">Message the Society Admins</Link> <span className="text-slate-500">· your conversations: <Link href={`/society/${society.id}/messages`} className="text-blue-400 hover:underline">Messages</Link></span></p>}
         {canContact && <ContactAdminsLink societyId={society.id} societyName={society.name} loggedIn={!!session} accountEmail={accountEmail} />}
       </div>
       <aside className="space-y-4">

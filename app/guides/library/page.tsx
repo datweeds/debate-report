@@ -74,6 +74,15 @@ const SECTIONS: GuideSection[] = [
     ]} />
   </> },
 
+  { id: 'messages', title: 'Messages', short: 'Messages', body: <>
+    <List items={[
+      <span key="m1">Members can <strong>ask the librarian about a book</strong> from its page, add a note when they reserve one, or write from <strong>My books</strong>. Anyone with the library link can ask a question too, giving an email address for the reply.</span>,
+      <span key="m2">Messages arrive in the Library’s <strong>Messages</strong> tab, which every librarian sees: search them, archive those that are dealt with, and mark one unread to come back to it. Librarians are notified of new ones.</span>,
+      <span key="m3">A librarian’s reply is sent by email (if the member has a confirmed address, or to the address a visitor gave), and as a notification on their devices. Emails come from new.vote, in the librarian’s name; when the member replies to the email, it goes to the librarian’s own address.</span>,
+      <span key="m4">Librarians can also start a message to one member, several, or everyone.</span>,
+    ]} />
+  </> },
+
   { id: 'link', title: 'The library link', short: 'Link', body: <>
     <P>
       In <strong>Manage</strong>, make a library link and share it on a poster, in a newsletter or on your website. Anyone with it can search the catalogue
