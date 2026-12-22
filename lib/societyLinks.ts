@@ -308,9 +308,10 @@ async function incoming(sid: number) {
   }));
 }
 
-/** Pushed events in a date range, read-only, each marked with the Society it comes from. */
+/** Pushed events in a date range, read-only, each marked with the Society it comes from, with that Society's tags on them. */
 export async function linkedEvents(sid: number, from: Date, to: Date) {
   const out: Record<string, unknown>[] = [];
+  const tags: { id: string; name: string; color: string; from: string }[] = [];
   for (const inc of await incoming(sid)) {
     const ids = inc.rows.filter(r => r.kind === 'event').map(r => r.item_id);
     if (!ids.length || await sealedSection(inc.owner, 'calendar')) continue;
@@ -321,9 +322,17 @@ export async function linkedEvents(sid: number, from: Date, to: Date) {
          AND COALESCE(e.ends_at, e.starts_at) + CASE WHEN e.all_day THEN interval '1 day' ELSE interval '0' END > $3`,
       [inc.owner, ids, from, to]);
     await openRows(inc.owner, rows, ['title', 'description', 'location']);
-    for (const e of rows) out.push({ ...e, created_by_handle: null, responses: null, series_rule: null, is_public: false, tag_ids: [], from: { id: inc.owner, name: inc.name } });
+    const { rows: links } = await pool.query(
+      `SELECT l.event_id, t.id, t.name, t.color FROM society_event_tag_links l JOIN society_event_tags t ON t.id = l.tag_id
+       WHERE l.event_id = ANY($1::uuid[]) ORDER BY t.sort_order`, [rows.map(e => e.id)]);
+    await openRows(inc.owner, links, ['name']);
+    for (const l of links) if (!tags.some(t => t.id === l.id)) tags.push({ id: l.id, name: l.name, color: l.color, from: inc.name });
+    for (const e of rows) out.push({
+      ...e, created_by_handle: null, responses: null, series_rule: null, is_public: false,
+      tag_ids: links.filter(l => l.event_id === e.id).map(l => l.id), from: { id: inc.owner, name: inc.name },
+    });
   }
-  return out;
+  return { events: out, tags };
 }
 
 /** One sender's pushed folders' trees (sealed parts left out) and the documents it pushed on their own. */
@@ -353,7 +362,83 @@ async function listing(s: Awaited<ReturnType<typeof scopeOf>>, folderId: string 
   const shown = folders.filter(f => s.covered.has(f.id));
   await Promise.all([openRows(s.owner, shown, ['name']), openRows(s.owner, items, ['title', 'description', 'url', 'file_name'])]);
   shown.sort((x, y) => String(x.name).localeCompare(String(y.name)));
+  const tags = await docTagsOf(s.owner, items.map(i => i.id));
+  for (const i of items) i.tags = tags.get(i.id) ?? [];
   return { folders: shown, items };
+}
+
+type DocTagChip = { id: string; name: string; color: string };
+
+/** The sending Society's tags on its documents, by document. */
+async function docTagsOf(owner: number, docIds: string[]): Promise<Map<string, DocTagChip[]>> {
+  const out = new Map<string, DocTagChip[]>();
+  if (!docIds.length) return out;
+  const { rows } = await pool.query(
+    `SELECT l.document_id, t.id, t.name, t.color FROM document_tag_links l JOIN society_doc_tags t ON t.id = l.tag_id
+     WHERE l.document_id = ANY($1::uuid[]) AND t.customer_id = $2 ORDER BY t.sort_order, t.created_at`, [docIds, owner]);
+  await openRows(owner, rows, ['name']);
+  for (const r of rows) out.set(r.document_id, [...(out.get(r.document_id) ?? []), { id: r.id, name: r.name, color: r.color }]);
+  return out;
+}
+
+/** Every document one sender has pushed: on its own, or anywhere inside a pushed folder. */
+async function scopeDocs(s: Awaited<ReturnType<typeof scopeOf>>) {
+  const { rows } = await pool.query(
+    `SELECT ${DOC_COLS} FROM documents d WHERE d.customer_id = $1 AND d.deleted_at IS NULL AND d.protection IS DISTINCT FROM 'sealed'
+       AND (d.id = ANY($2::uuid[]) OR d.folder_id = ANY($3::uuid[])) ORDER BY d.created_at DESC`,
+    [s.owner, s.docs, [...s.covered]]);
+  return rows;
+}
+
+/** The tags on documents pushed to this Society (each sender's own), for its tag filter. */
+export async function linkedDocTags(sid: number) {
+  const out: (DocTagChip & { from: string })[] = [];
+  for (const inc of await incoming(sid)) {
+    if (!inc.rows.some(r => r.kind !== 'event')) continue;
+    const s = await scopeOf(inc);
+    const tags = await docTagsOf(s.owner, (await scopeDocs(s)).map(d => d.id));
+    for (const list of tags.values()) for (const t of list) if (!out.some(x => x.id === t.id)) out.push({ ...t, from: s.name });
+  }
+  return out;
+}
+
+/**
+ * Find in what was pushed: documents with all the words (title, description, file name, link)
+ * and every tag named (tags match by name, so a tag here finds the sender's tag of the same name).
+ */
+export async function linkedFind(sid: number, q: string, tagNames: string[]) {
+  const words = q.trim().toLowerCase().slice(0, 100).split(/\s+/).filter(Boolean);
+  const want = tagNames.map(n => n.trim().toLowerCase()).filter(Boolean).slice(0, 20);
+  const found: Record<string, unknown>[] = [];
+  for (const inc of await incoming(sid)) {
+    if (!inc.rows.some(r => r.kind !== 'event')) continue;
+    const s = await scopeOf(inc);
+    const docs = await scopeDocs(s);
+    if (!docs.length) continue;
+    await openRows(s.owner, docs, ['title', 'description', 'url', 'file_name']);
+    const tags = await docTagsOf(s.owner, docs.map(d => d.id));
+    const { rows: folders } = await pool.query('SELECT id, parent_id, name FROM document_folders WHERE id = ANY($1::uuid[])', [[...s.covered]]);
+    await openRows(s.owner, folders, ['name']);
+    const byId = new Map(folders.map(f => [f.id as string, f]));
+    // Where it is, from the pushed folder down
+    const pathOf = (fid: string | null) => {
+      const names: string[] = [];
+      for (let f = fid ? byId.get(fid) : undefined, n = 0; f && n < 50; n++) {
+        names.unshift(String(f.name));
+        if (s.top.includes(f.id)) break;
+        f = f.parent_id ? byId.get(f.parent_id) : undefined;
+      }
+      return names.join(' / ');
+    };
+    for (const d of docs) {
+      const t = tags.get(d.id) ?? [];
+      const text = [d.title, d.description, d.file_name, d.url].filter(Boolean).join(' ').toLowerCase();
+      if (!words.every(w => text.includes(w))) continue;
+      if (!want.every(n => t.some(x => x.name.trim().toLowerCase() === n))) continue;
+      found.push({ ...d, tags: t, from: { id: s.owner, name: s.name }, folder_path: s.docs.includes(d.id) ? '' : pathOf(d.folder_id) });
+    }
+  }
+  return { items: found.slice(0, 300), total: found.length };
 }
 
 /**

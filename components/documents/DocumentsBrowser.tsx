@@ -42,6 +42,7 @@ type Data = {
   canMarkPublic?: boolean; publicOnly?: boolean; canCollaborate?: boolean;
   tags?: Swatch[]; canTag?: boolean;   // the Society's document tags; whether this person can put them on documents
   pushTo?: number;                     // how many Societies this one sends to (Society Admins)
+  linkedTags?: (Swatch & { from: string })[];   // tags on documents linked Societies pushed here (top level)
 };
 type Found = { key: string; items: Item[]; total: number; limit: number };
 const SEALED_FOLDER = 'Sealed folder: its documents (the files themselves, their titles, descriptions and links) and its folder names are end-to-end encrypted, so only members can read them, not new.vote. File types and sizes stay visible. Sealed documents can’t be moved or copied elsewhere, and there is no AI, abuse scanning or Sys Admin emergency access.';
@@ -347,7 +348,9 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
   const sorted = useMemo(() => (data ? sortItems(data.items) : []), [data, sortItems]);
 
   // Document tags, and Find (words and/or tags) through this folder and the folders inside it
-  const tagById = useMemo(() => new Map((data?.tags ?? []).map(t => [t.id, t])), [data?.tags]);
+  // This Society's tags, and (top level) tags on documents linked Societies pushed here, for filtering
+  const filterTags: (Swatch & { id: string; from?: string })[] = useMemo(() => [...(data?.tags ?? []), ...(data?.linkedTags ?? [])], [data?.tags, data?.linkedTags]);
+  const tagById = useMemo(() => new Map(filterTags.map(t => [t.id, t as Swatch & { id: string }])), [filterTags]);
   const tagsOf = (i: Item) => (i.tag_ids ?? []).map(id => tagById.get(id)).filter((t): t is Swatch => !!t);
   const activeTags = useMemo(() => tagFilter.filter(id => tagById.has(id)), [tagFilter, tagById]);   // a deleted tag drops out
   const findKey = useMemo(() => {
@@ -776,7 +779,7 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
   const findReady = !!found && found.key === findKey;
   const results = findReady ? sortItems(found!.items) : [];
   const here = data.path[data.path.length - 1]?.name;
-  const showFindBar = !data.publicOnly && !hereRoot && ((data.tags ?? []).length > 0 || data.canModerate || data.folders.length > 0 || data.items.length > 0);
+  const showFindBar = !data.publicOnly && !hereRoot && ((data.tags ?? []).length > 0 || (data.linkedTags ?? []).length > 0 || data.canModerate || data.folders.length > 0 || data.items.length > 0);
 
   return (
     <div className="space-y-4">
@@ -831,16 +834,16 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
         </nav>
         <div className="flex flex-wrap items-center gap-2">
           {/* Filter by tag: one or several (documents with all of them), through the folders inside this one */}
-          {showFindBar && (data.tags ?? []).length > 0 && (
+          {showFindBar && filterTags.length > 0 && (
             <div role="group" aria-label="Show documents with these tags" className="flex flex-wrap items-center gap-1.5">
-              {(data.tags ?? []).map(t => {
+              {filterTags.map(t => {
                 const on = activeTags.includes(t.id);
                 return (
                   <button key={t.id} type="button" onClick={() => toggleTagFilter(t.id)} aria-pressed={on}
-                    title={on ? `Stop filtering by “${t.name}”` : `Show documents tagged “${t.name}”`}
+                    title={(on ? `Stop filtering by “${t.name}”` : `Show documents tagged “${t.name}”`) + (t.from ? ` (a tag from ${t.from}, on documents it shared)` : '')}
                     className={`rounded-full transition-opacity ${on ? '' : 'opacity-60 hover:opacity-100'}`}
                     style={on ? { boxShadow: `0 0 0 2px ${t.color}` } : undefined}>
-                    <Chip s={t} />
+                    <Chip s={t.from ? { ...t, name: `↘ ${t.name}` } : t} />
                   </button>
                 );
               })}
@@ -981,7 +984,12 @@ export default function DocumentsBrowser({ societyId }: { societyId: number }) {
           </p>
           {results.length > 0 && <ul className="divide-y divide-slate-800/60">{results.map(i => itemRow(i, true))}</ul>}
         </div>
-      ) : data.folders.length === 0 && sorted.length === 0 ? (
+      ) : null}
+      {/* Find at the top level also searches what linked Societies pushed here (tags match by name) */}
+      {finding && !data.path.length && !data.publicOnly && (
+        <LinkedDocuments societyId={societyId} find={{ q: q.trim(), tags: activeTags.map(id => tagById.get(id)?.name ?? '').filter(Boolean) }} />
+      )}
+      {finding ? null : data.folders.length === 0 && sorted.length === 0 ? (
         <div className="rounded-2xl border border-slate-800 bg-dr-card p-10 text-center text-sm text-slate-500">
           {data.publicOnly ? 'This Society hasn’t made any documents Public.' : data.path.length ? 'This folder is empty.' : 'No documents yet.'}
           {data.canPost ? ' Upload a file, add a link or write a note.' : ''}

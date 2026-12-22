@@ -13,7 +13,7 @@ import { MEMBER_LIMIT_BYTES, MODERATOR_LIMIT_BYTES, NOTE_MAX_CHARS, NOTE_SEALED_
 import { lockSafe } from '@/lib/lockSafe';
 import { shareState } from '@/lib/documentShares';
 import { docTags, tagIdsByDoc } from '@/lib/docTags';
-import { flagOf, pushedFlags } from '@/lib/societyLinks';
+import { flagOf, linkedDocTags, pushedFlags } from '@/lib/societyLinks';
 
 type Params = { params: Promise<{ id: string }> };
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -190,6 +190,16 @@ export async function GET(req: NextRequest, { params }: Params) {
   const pushTo = a.canModerate ? await addPushed(a.societyId, items as Row[], folders as Row[]) : 0;
   // Document tags: the Society's list, and each document's (not in sealed folders)
   const tags = await docTags(a.societyId);
+  // Linked Societies: tags on documents pushed here, for the tag filter (top level only). One with
+  // the same name as a tag here is that tag (filtering matches by name); the rest are listed as well.
+  const linkedTags: { id: string; name: string; color: string; from: string }[] = [];
+  if (!folderId && (a.isMember || a.isGuest)) {
+    const names = new Set(tags.map(t => t.name.trim().toLowerCase()));
+    for (const t of await linkedDocTags(a.societyId)) {
+      const key = t.name.trim().toLowerCase();
+      if (!names.has(key)) { names.add(key); linkedTags.push(t); }
+    }
+  }
   if (!here) await addTagIds(items); else for (const i of items) i.tag_ids = [];
   // Still being sealed: documents in this sealed folder not yet converted
   let pending = 0;
@@ -202,7 +212,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   const ent = await entitlementsFor(a.societyId);
   const limit = ent.enforced ? ent.limits.maxFileBytes : (a.canModerate ? MODERATOR_LIMIT_BYTES : MEMBER_LIMIT_BYTES);
   return NextResponse.json({
-    folderId, path, folders, items, tags, pushTo,
+    folderId, path, folders, items, tags, pushTo, linkedTags,
     canTag: a.isMember && !here,   // put tags on documents: members, not in sealed folders
     sealed: here ? { id: here.id, epoch: here.epoch, pending } : null,
     canSeal: a.canModerate && a.isMember && await allowsSealed(a.societyId),

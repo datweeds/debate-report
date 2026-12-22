@@ -104,7 +104,7 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
   const [showTasks, setShowTasks] = useState(true);            // your own (and shared) tasks
   const [showProjectTasks, setShowProjectTasks] = useState(true);
   const [showCompleted, setShowCompleted] = useState(false);   // completed tasks stay out unless asked for
-  const [data, setData] = useState<{ events: Ev[]; tasks: Task[]; canModerate: boolean; sealed: { id: string; epoch: number } | null; canSeal: boolean; publicOnly?: boolean; canMarkPublic?: boolean; tags: Swatch[]; canSubscribe?: boolean; feedsAllowed?: boolean; memberCount?: number | null; societyName?: string; pushTo?: number } | null>(null);
+  const [data, setData] = useState<{ events: Ev[]; tasks: Task[]; canModerate: boolean; sealed: { id: string; epoch: number } | null; canSeal: boolean; publicOnly?: boolean; canMarkPublic?: boolean; tags: Swatch[]; canSubscribe?: boolean; feedsAllowed?: boolean; memberCount?: number | null; societyName?: string; pushTo?: number; linkedTags?: (Swatch & { from: string })[] } | null>(null);
   const [subscribing, setSubscribing] = useState(false);
   const [tagFilter, setTagFilter] = useState<string[]>([]);   // none chosen = all tags
   const [respFilter, setRespFilter] = useState<RespFilter>('');   // events by the viewer's own response
@@ -173,7 +173,9 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
     if (e) { toOpen.current = null; setOpen(e); }
   }, [opened]);
 
-  const tagById = useMemo(() => new Map((data?.tags ?? []).map(t => [t.id, t])), [data?.tags]);
+  // This Society's tags, and tags that came with events pushed from linked Societies (for filtering only)
+  const tagById = useMemo(() => new Map([...(data?.tags ?? []), ...(data?.linkedTags ?? [])].map(t => [t.id, t as Swatch])), [data?.tags, data?.linkedTags]);
+  const filterTags: (Swatch & { from?: string })[] = [...(data?.tags ?? []), ...(data?.linkedTags ?? [])];
   const tagsOf = (e: Ev) => (e.tag_ids ?? []).map(id => tagById.get(id)).filter((t): t is Swatch => !!t);
   const colorOf = (e: Ev) => tagsOf(e)[0]?.color ?? '#3b82f6';
   const activeFilter = tagFilter.filter(id => tagById.has(id));   // a deleted tag drops out
@@ -327,20 +329,20 @@ export default function SocietyCalendar({ societyId }: { societyId: number }) {
         )}
       </div>
       {/* Filter events by tag: one or several; applies to Month and List */}
-      {showEvents && (data.tags.length > 1 || data.canSubscribe) && (
+      {showEvents && (filterTags.length > 1 || data.canSubscribe) && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        {data.tags.length > 1 && (
+        {filterTags.length > 1 && (
         <div role="group" aria-label="Show events with these tags" className="flex flex-wrap items-center gap-1.5">
           <span className="mr-0.5 text-xs text-slate-500">Event tags:</span>
           <button onClick={() => setTagFilter([])} aria-pressed={!activeFilter.length}
             className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${!activeFilter.length ? 'border-slate-400 bg-slate-700 text-slate-100' : 'border-slate-700 text-slate-400 hover:text-slate-200'}`}>All</button>
-          {data.tags.map(t => {
+          {filterTags.map(t => {
             const on = activeFilter.includes(t.id);
             return (
-              <button key={t.id} onClick={() => toggleFilter(t.id)} aria-pressed={on}
+              <button key={t.id} onClick={() => toggleFilter(t.id)} aria-pressed={on} title={t.from ? `A tag from ${t.from}, on events it shared` : undefined}
                 className="flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium"
                 style={on ? { background: t.color + '33', color: t.color, borderColor: t.color } : { color: '#94a3b8', borderColor: '#334155' }}>
-                <span className="h-2 w-2 rounded-full" style={{ background: t.color }} aria-hidden />{t.name}
+                <span className="h-2 w-2 rounded-full" style={{ background: t.color }} aria-hidden />{t.from && <span aria-hidden>↘</span>}{t.name}
               </button>
             );
           })}

@@ -61,8 +61,20 @@ export async function GET(req: NextRequest, { params }: Params) {
   // Linked Societies: which events Society Admins have pushed, and events pushed to this Society (read-only)
   const flags = a.canModerate ? await pushedFlags(a.societyId) : null;
   if (flags) for (const e of events) e.pushed = flags.direct.has(e.id);
+  // Pushed events bring their tags: one with the same name as a tag here counts as that tag
+  // (so one filter covers both); the rest are extra filters, marked with the Society they come from.
+  const linkedTags: { id: string; name: string; color: string; from: string }[] = [];
   if (!a.publicOnly && (a.isMember || a.isGuest)) {
-    events.push(...await linkedEvents(a.societyId, from, to));
+    const linked = await linkedEvents(a.societyId, from, to);
+    const mine = new Map(tags.map(t => [t.name.trim().toLowerCase(), t.id]));
+    const same = new Map<string, string>();   // their tag id → the tag here (or the first linked tag) with that name
+    for (const t of linked.tags) {
+      const key = t.name.trim().toLowerCase();
+      const here = mine.get(key) ?? linkedTags.find(x => x.name.trim().toLowerCase() === key)?.id;
+      if (here) same.set(t.id, here); else linkedTags.push(t);
+    }
+    for (const e of linked.events) e.tag_ids = [...new Set((e.tag_ids as string[]).map(id => same.get(id) ?? id))];
+    events.push(...linked.events);
     events.sort((x, y) => new Date(x.starts_at).getTime() - new Date(y.starts_at).getTime());
   }
   await openRows(a.societyId, tasks, ['title', 'project']);
@@ -84,7 +96,7 @@ export async function GET(req: NextRequest, { params }: Params) {
     ],
     canModerate: a.canModerate,
     pushTo: flags?.links.length ?? 0,   // how many Societies this one sends to (Society Admins)
-    tags,
+    tags, linkedTags,
     // Calendar links (iCal feeds): members only, and only if the Society's admins allow them
     canSubscribe: a.isMember && !a.isGuest && !a.breakGlass,
     ...await (async () => {
