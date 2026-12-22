@@ -5,7 +5,7 @@ import FeatureNav from '@/components/FeatureNav';
 
 export const metadata: Metadata = {
   title: 'Features',
-  description: 'Everything a new.vote Society can do: structured debate, secret-ballot polls, news, discussions, calls, documents, events, projects and principles.',
+  description: 'Democratic decision-making tools for your Society: secret-ballot and ranked-choice polls, structured debate, discussions, calls, documents, events, projects and principles.',
 };
 
 type Item = { title: string; text: string };
