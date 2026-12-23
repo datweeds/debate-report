@@ -6,6 +6,7 @@ import { aiComplete, AiUnavailable } from '@/lib/ai/gateway';
 import { isSocietyModerator } from '@/lib/roles';
 import { getDebateAccess, statementAccess } from '@/lib/debateAccess';
 import { openDeep } from '@/lib/societyCrypto';
+import { gatherSources, sourcesPrompt, SourceError, type ArgueSource } from '@/lib/argueSources';
 import { AI_OFF, debateE2E, openDebateJson, sealDebateJson } from '@/lib/debateCrypto';
 
 export const maxDuration = 60;
@@ -101,6 +102,28 @@ export async function POST(req: NextRequest, { params }: Params) {
   if (await debateE2E(stmt.debate_id)) return NextResponse.json({ error: AI_OFF }, { status: 409 });
   await openDeep(stmt);
 
+  // Optional source material (web pages, files, pasted text), and whether to use only that
+  let sources: ArgueSource[] = [];
+  let onlySources = false;
+  if ((req.headers.get('content-type') ?? '').includes('multipart/form-data')) {
+    const form = await req.formData().catch(() => null);
+    if (!form) return NextResponse.json({ error: 'Couldn’t read the material sent' }, { status: 400 });
+    onlySources = form.get('mode') === 'only';
+    try {
+      sources = await gatherSources({
+        urls: form.getAll('urls').map(String),
+        files: form.getAll('files').filter((f): f is File => typeof f !== 'string'),
+        text: String(form.get('text') ?? '').slice(0, 60_000),
+      });
+    } catch (e) {
+      if (e instanceof SourceError) return NextResponse.json({ error: e.message }, { status: 400 });
+      console.error('Argue sources error:', e);
+      return NextResponse.json({ error: 'Couldn’t read the source material' }, { status: 400 });
+    }
+    if (onlySources && !sources.length) return NextResponse.json({ error: 'Add a web address, a file or some text to use only your material' }, { status: 400 });
+  }
+  const src = sources.length ? sourcesPrompt(sources, onlySources) : null;
+
   const isResolution = !stmt.resolution_id;
   const resTitle     = isResolution ? stmt.stat_title : (stmt.res_title ?? '');
   const resDesc      = isResolution ? stmt.stat_description : (stmt.res_desc ?? '');
@@ -117,7 +140,7 @@ ${resDesc ? resDesc : ''}
 **Statement under analysis:** ${stmtTitle}
 ${stmtDesc ? stmtDesc : ''}
 ${direction}
-
+${src ? src.material : ''}
 Generate a structured argument analysis. Return ONLY valid JSON — no preamble, no markdown fences:
 
 {
@@ -158,7 +181,7 @@ Rules:
 - For each rebuttal, set "rebuts" to the claim it targets, e.g. "Claim 5" or "Claim 7"
 - Rate strength 1-10: 1-3 = Weak, 4-6 = Moderate, 7-8 = Strong, 9-10 = Very Strong
 - Rank arguments from strongest to weakest within each group
-- Return ONLY valid JSON`;
+${src ? src.rules + '\n' : ''}- Return ONLY valid JSON`;
 
   let results: object;
   try {
@@ -176,6 +199,8 @@ Rules:
       throw new Error('No JSON object in response');
     }
     results = JSON.parse(jsonMatch[0]);
+    // Keep what the arguments were drawn from, for showing alongside them
+    if (sources.length) results = { ...results, sources: sources.map(s => ({ label: s.label, name: s.name, truncated: s.truncated })), only_sources: onlySources };
   } catch (err) {
     if (err instanceof AiUnavailable) {
       return err.upgrade ? aiUpgradeRefusal(err.message, stmt.customer_id ?? null, session.sub) : NextResponse.json({ error: `AI isn’t available for this Society: ${err.message}` }, { status: 503 });

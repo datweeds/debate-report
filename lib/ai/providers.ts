@@ -15,7 +15,7 @@ export class ProviderError extends Error {
 
 export const localEndpointsAllowed = () => process.env.AI_ALLOW_LOCAL_ENDPOINTS === '1';
 
-function isPrivate(ip: string): boolean {
+export function isPrivate(ip: string): boolean {
   if (net.isIPv4(ip)) {
     const [a, b] = ip.split('.').map(Number);
     return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31)

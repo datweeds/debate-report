@@ -16,9 +16,11 @@ type ArgItem = {
   warrant?: string; warrant_desc?: string; warrant_id?: string | null;
   rebuts?: string;
   strength?: number; strength_label?: string;
+  source?: string;   // which source material it draws on: S1, S2… or AI
 };
 
-type ArgResults = { for: ArgItem[]; against: ArgItem[]; rebuttals: ArgItem[] };
+type SourceInfo = { label: string; name: string; truncated?: boolean };
+type ArgResults = { for: ArgItem[]; against: ArgItem[]; rebuttals: ArgItem[]; sources?: SourceInfo[]; only_sources?: boolean };
 type QuotaInfo = { quota: number; used: number; remaining: number };
 type Session = { id: string; results: ArgResults };
 
@@ -37,8 +39,9 @@ function StrengthBar({ strength }: { strength?: number }) {
 }
 
 function ArgCard({
-  item, groupKey, index, selected, onToggle, alreadyAdded,
+  item, groupKey, index, selected, onToggle, alreadyAdded, sources,
 }: {
+  sources?: SourceInfo[];
   item: ArgItem;
   groupKey: 'for' | 'against' | 'rebuttal';
   index: number;
@@ -90,6 +93,12 @@ function ArgCard({
              `Rebuttal ${index + 1}${item.rebuts ? ` (rebuts ${item.rebuts})` : ''}`}
           </span>
           {item.strength !== undefined && <StrengthBar strength={item.strength} />}
+          {item.source && sources?.length ? (
+            <span className="ml-auto flex-shrink-0 rounded-full border border-slate-700 px-2 py-0.5 text-[10px] text-slate-400"
+              title={item.source.split(/[,\s]+/).filter(Boolean).map(l => l === 'AI' ? 'AI: from the AI’s own knowledge' : `${l}: ${sources.find(x => x.label === l)?.name ?? l}`).join('\n')}>
+              {item.source}
+            </span>
+          ) : null}
         </div>
       </div>
       <div className="divide-y divide-slate-800/40">
@@ -119,7 +128,13 @@ export default function AiGeneratorPage() {
   const [session,     setSession]     = useState<Session | null>(null);
   const [generating,  setGenerating]  = useState(false);
   const [genError,    setGenError]    = useState('');
-  const [upgrade, setUpgrade] = useState<PlanBlock | null>(null);   // the Society's plan doesn't include this AI feature
+  const [upgrade, setUpgrade] = useState<PlanBlock | null>(null);
+  // Optional source material for the AI to analyse
+  const [srcUrls,  setSrcUrls]  = useState<string[]>(['']);
+  const [srcFiles, setSrcFiles] = useState<File[]>([]);
+  const [srcText,  setSrcText]  = useState('');
+  const [srcOnly,  setSrcOnly]  = useState(false);
+  const hasSources = srcUrls.some(u => u.trim()) || srcFiles.length > 0 || srcText.trim().length > 0;   // the Society's plan doesn't include this AI feature
 
   const [selected,    setSelected]    = useState<Set<string>>(new Set());
   const [adding,      setAdding]      = useState(false);
@@ -175,7 +190,15 @@ export default function AiGeneratorPage() {
     if (!stmtId) return;
     setGenerating(true); setGenError(''); setAddError(''); setAddSuccess(''); setUpgrade(null);
     try {
-      const r = await fetch(`/api/statements/${stmtId}/argue`, { method: 'POST' });
+      let body: FormData | undefined;
+      if (hasSources) {
+        body = new FormData();
+        body.set('mode', srcOnly ? 'only' : 'mixed');
+        for (const u of srcUrls) if (u.trim()) body.append('urls', u.trim());
+        for (const f of srcFiles) body.append('files', f);
+        if (srcText.trim()) body.set('text', srcText.trim());
+      }
+      const r = await fetch(`/api/statements/${stmtId}/argue`, { method: 'POST', body });
       const d = await r.json();
       if (!r.ok) { if (isPlanBlock(d)) setUpgrade(d); else setGenError(d.error ?? 'Generation failed'); return; }
       setSession(d.session);
@@ -316,6 +339,74 @@ export default function AiGeneratorPage() {
         )}
       </div>
 
+      {/* Optional source material */}
+      {stmtId && (
+        <div className="rounded-2xl border border-slate-800 bg-dr-card p-5 mb-5 space-y-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Source material <span className="normal-case tracking-normal font-normal text-slate-600">(optional)</span></p>
+            <p className="mt-1 text-xs text-slate-500">Give the AI web pages, documents or text to draw claims, evidence and rebuttals from. They’re read when you press Generate and sent to this Society’s AI to analyse; new.vote doesn’t keep them.</p>
+          </div>
+
+          <div className="space-y-2">
+            <label className="block text-xs text-slate-400">Web addresses <span className="text-slate-600">(up to 3)</span></label>
+            {srcUrls.map((u, i) => (
+              <div key={i} className="flex gap-2">
+                <input type="url" value={u} onChange={e => setSrcUrls(l => l.map((x, j) => j === i ? e.target.value : x))} placeholder="https://…"
+                  aria-label={`Web address ${i + 1}`}
+                  className="flex-1 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-slate-200 focus:border-blue-500 focus:outline-none" />
+                {(srcUrls.length > 1 || u) && (
+                  <button type="button" onClick={() => setSrcUrls(l => l.length > 1 ? l.filter((_, j) => j !== i) : [''])} aria-label={`Remove web address ${i + 1}`}
+                    className="rounded-lg border border-slate-700 px-2.5 text-xs text-slate-400 hover:text-slate-200">✕</button>
+                )}
+              </div>
+            ))}
+            {srcUrls.length < 3 && (
+              <button type="button" onClick={() => setSrcUrls(l => [...l, ''])} className="text-xs text-blue-400 hover:text-blue-300">+ Another web address</button>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <label className="block text-xs text-slate-400">Files <span className="text-slate-600">(up to 3: PDF, Word, text, Markdown or HTML; 10 MB each)</span></label>
+            {srcFiles.length > 0 && (
+              <ul className="space-y-1">
+                {srcFiles.map((f, i) => (
+                  <li key={i} className="flex items-center gap-2 text-xs text-slate-300">
+                    <span className="truncate">📄 {f.name}</span>
+                    <span className="text-slate-600">{f.size > 1048576 ? `${(f.size / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(f.size / 1024))} KB`}</span>
+                    <button type="button" onClick={() => setSrcFiles(l => l.filter((_, j) => j !== i))} className="text-slate-500 hover:text-slate-200" aria-label={`Remove ${f.name}`}>✕</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {srcFiles.length < 3 && (
+              <input type="file" multiple accept=".pdf,.docx,.txt,.md,.markdown,.html,.htm,.csv"
+                onChange={e => { const picked = Array.from(e.target.files ?? []); e.target.value = ''; setSrcFiles(l => [...l, ...picked].slice(0, 3)); }}
+                className="block text-xs text-slate-400 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-700 file:px-3 file:py-1.5 file:text-xs file:text-slate-200 hover:file:bg-slate-600" />
+            )}
+          </div>
+
+          <div>
+            <label htmlFor="src-text" className="block text-xs text-slate-400 mb-1">Or paste text</label>
+            <textarea id="src-text" value={srcText} onChange={e => setSrcText(e.target.value)} rows={4} maxLength={60000} placeholder="e.g. a report summary, minutes, or notes"
+              className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-slate-200 focus:border-blue-500 focus:outline-none" />
+          </div>
+
+          {hasSources && (
+            <fieldset className="space-y-2">
+              <legend className="text-xs text-slate-400 mb-1">Use</legend>
+              <label className="flex items-start gap-2 text-sm text-slate-200">
+                <input type="radio" name="src-mode" checked={!srcOnly} onChange={() => setSrcOnly(false)} className="mt-1 accent-blue-500" />
+                <span>My material and the AI’s own knowledge <span className="block text-xs text-slate-500">Your material comes first; the AI adds what it knows where that helps.</span></span>
+              </label>
+              <label className="flex items-start gap-2 text-sm text-slate-200">
+                <input type="radio" name="src-mode" checked={srcOnly} onChange={() => setSrcOnly(true)} className="mt-1 accent-blue-500" />
+                <span>Only my material <span className="block text-xs text-slate-500">Every argument comes from what you’ve given. There may be fewer of them.</span></span>
+              </label>
+            </fieldset>
+          )}
+        </div>
+      )}
+
       {/* Step 2: Generate */}
       {stmtId && (
         <div className="rounded-2xl border border-slate-800 bg-dr-card p-5 mb-5">
@@ -377,6 +468,15 @@ export default function AiGeneratorPage() {
             </button>
           </div>
 
+          {results.sources?.length ? (
+            <div className="rounded-xl border border-slate-800 bg-slate-900/40 px-4 py-3 text-xs text-slate-400">
+              <p className="font-semibold text-slate-300">{results.only_sources ? 'Drawn only from your material:' : 'Drawn from your material and the AI’s own knowledge (marked AI):'}</p>
+              <ul className="mt-1 space-y-0.5">
+                {results.sources.map(x => <li key={x.label}><span className="font-mono text-slate-300">{x.label}</span> {x.name}{x.truncated ? <span className="text-amber-400"> (long: only the first part was used)</span> : null}</li>)}
+              </ul>
+            </div>
+          ) : null}
+
           {allGroups.map(({ key, label, items }) => items.length > 0 && (
             <div key={key}>
               <p className={`text-xs font-bold uppercase tracking-wider mb-2 ${
@@ -392,6 +492,7 @@ export default function AiGeneratorPage() {
                     selected={selected}
                     onToggle={toggleKey}
                     alreadyAdded={alreadyAdded}
+                    sources={results.sources}
                   />
                 ))}
               </div>
