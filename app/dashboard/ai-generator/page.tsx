@@ -130,7 +130,12 @@ export default function AiGeneratorPage() {
   useEffect(() => {
     fetch('/api/debates')
       .then(r => r.ok ? r.json() : [])
-      .then(setDebates)
+      .then((list: Debate[]) => {
+        setDebates(list);
+        // Arriving from a newly created debate (?debate=<id>): start with it chosen
+        const wanted = new URLSearchParams(window.location.search).get('debate');
+        if (wanted && list.some(d => d.id === wanted)) setDebateId(wanted);
+      })
       .catch(() => {});
   }, []);
 

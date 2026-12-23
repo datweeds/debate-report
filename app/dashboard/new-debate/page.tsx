@@ -32,6 +32,8 @@ export default function NewDebatePage() {
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [error,       setError]       = useState('');
   const [submitting,  setSubmitting]  = useState(false);
+  // Once created: offer the AI Argument Generator or the debate itself
+  const [created, setCreated] = useState<{ id: string; sealed: boolean; imageError?: string } | null>(null);
   const [societies,   setSocieties]   = useState<{ id: number; name: string }[]>([]);
   const [societyId,   setSocietyId]   = useState<number | null>(null);
 
@@ -89,7 +91,7 @@ export default function NewDebatePage() {
     setSubmitting(true);
     try {
       // Step 1 — create the debate record (sealed here if the Society's debates are sealed)
-      const { seal } = societyId != null ? await societyDebateSealer(societyId) : { seal: (t: string) => t };
+      const { seal, sealed } = societyId != null ? await societyDebateSealer(societyId) : { seal: (t: string) => t, sealed: false };
       const res = await fetch('/api/debates', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -107,13 +109,12 @@ export default function NewDebatePage() {
         const imgRes = await fetch(`/api/debates/${debateId}/image`, { method: 'POST', body: form });
         if (!imgRes.ok) {
           const imgData = await imgRes.json();
-          setError(`Debate created but image failed: ${imgData.error}`);
-          router.push(`/debates/${debateId}`);
+          setCreated({ id: debateId, sealed, imageError: imgData.error ?? 'upload failed' });
           return;
         }
       }
 
-      router.push(`/debates/${debateId}`);
+      setCreated({ id: debateId, sealed });
     } catch (e) {
       setError(e instanceof Error && e.message.includes('sealed') ? e.message : 'Something went wrong. Please try again.');
     } finally {
@@ -122,6 +123,33 @@ export default function NewDebatePage() {
   }
 
   if (loading || !user) return null;
+
+  if (created) return (
+    <div className="px-8 py-10">
+      <div className="mx-auto max-w-2xl space-y-4">
+        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-6" role="status">
+          <h1 className="text-xl font-bold text-slate-100">✓ Debate created</h1>
+          <p className="mt-1 text-sm text-slate-400 break-words">“{title.trim()}”</p>
+          {created.imageError && <p className="mt-2 text-xs text-amber-300">The picture didn’t upload ({created.imageError}). You can add one from the debate’s Edit page.</p>}
+          <p className="mt-4 text-sm text-slate-300">
+            {created.sealed
+              ? 'What next? This Society’s debates are sealed, so the AI Argument Generator is off for it.'
+              : 'What next? Get the debate going with For and Against arguments drafted by AI, which you choose from before anything is added, or go straight to the debate.'}
+          </p>
+          <div className="mt-4 flex flex-wrap gap-3">
+            {!created.sealed && (
+              <Link href={`/dashboard/ai-generator?debate=${created.id}`} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500">
+                ✨ Generate arguments with AI
+              </Link>
+            )}
+            <Link href={`/debates/${created.id}`} className={created.sealed ? 'rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500' : 'rounded-lg border border-slate-600 px-4 py-2 text-sm font-semibold text-slate-200 hover:border-slate-400'}>
+              View the debate →
+            </Link>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <div className="px-8 py-10">
