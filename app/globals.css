@@ -430,3 +430,10 @@
 [data-theme="light"] .nv-s1 { stop-color: #1d4ed8; }
 [data-theme="light"] .nv-s2 { stop-color: #0891b2; }
 [data-theme="light"] .nv-dot { fill: #d97706; }
+
+/* Manage Society: a card shown inside a collapsible sub-section loses its frame and title (components/societies/SettingsFold.tsx) */
+.settings-fold-body > div, .settings-fold-body > form > div { border-width: 0; background: transparent; padding: 0; border-radius: 0; }
+.settings-fold-body > div > h2:first-child, .settings-fold-body > div > h3:first-child,
+.settings-fold-body > div > div:first-child > h2:first-child, .settings-fold-body > div > div:first-child > h3:first-child,
+.settings-fold-body > form > div > div:first-child > h2:first-child { display: none; }
+.settings-fold-body > div > div:first-child:has(> h2:only-child), .settings-fold-body > form > div > div:first-child:has(> h2:only-child) { display: none; }

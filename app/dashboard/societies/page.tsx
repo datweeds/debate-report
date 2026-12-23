@@ -25,6 +25,7 @@ import NewsCard from '@/components/societies/NewsCard';
 import WebAddressField from '@/components/societies/WebAddressField';
 import AccessLogCard from '@/components/societies/AccessLogCard';
 import LifecycleCard from '@/components/societies/LifecycleCard';
+import { SettingsFold, SettingsGroup } from '@/components/societies/SettingsFold';
 
 type Visibility = 'public' | 'apply' | 'invite';
 
@@ -438,216 +439,256 @@ function SocietyEditor({ id, onChanged }: { id: number; onChanged: () => void })
 
       <AlertsSummaryCard societyId={id} />
 
-      <form onSubmit={save} onChange={() => setSaveResult(r => (r?.ok ? null : r))}>
-        <Card title="Details" right={saved ? <span className="text-xs text-emerald-400">✓ Saved</span> : null}>
-          <div className="space-y-4">
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Name</label>
-              <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} minLength={3} maxLength={120} className={inputCls} />
-            </div>
-            <WebAddressField value={form.slug} exceptId={id} onChange={v => setForm(f => ({ ...f, slug: v }))} onValidity={setSlugOk}
-              note={form.slug !== (s.subdomain ?? '') ? 'Changing it stops links to the old address working; numbered links still work.' : undefined} />
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Who can see it</label>
-              <VisibilityPicker value={form.visibility} onChange={v => setForm(f => ({ ...f, visibility: v }))} />
-              {s.is_default && form.visibility !== 'public' && (
-                <p className="mt-1 text-xs text-amber-400">This is the site&apos;s default Society; making it private will stop it being the default.</p>
-              )}
-            </div>
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Hero text</label>
-              <input value={form.hero_text} onChange={e => setForm(f => ({ ...f, hero_text: e.target.value }))} maxLength={300} className={inputCls} />
-            </div>
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Description</label>
-              <textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} rows={6} className={inputCls} />
-            </div>
-            {areaIdx?.adult && (
+      <SettingsGroup title="Basics" hint="Set these up first: who the Society is for, what it uses, and who's in it.">
+        <SettingsFold id="details" title="Details" hint="Name, web address, who can see it, description, picture, topics and contact email">
+        <form onSubmit={save} onChange={() => setSaveResult(r => (r?.ok ? null : r))}>
+          <Card title="Details" right={saved ? <span className="text-xs text-emerald-400">✓ Saved</span> : null}>
+            <div className="space-y-4">
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Area <span className="text-slate-600">(optional: where the Society is based, if it&apos;s local. Only adults see it, and members must be 18 or over to join)</span></label>
-                {s.area ? (
-                  <div className="flex flex-wrap items-center gap-2 text-sm">
-                    <span className="rounded-lg border border-slate-700 px-3 py-1.5 text-slate-200">📍 {s.area.label} <span className="text-xs text-slate-500">({LEVEL_LABEL[s.area.level] ?? s.area.level})</span></span>
-                    <button type="button" onClick={() => saveArea(null)} className="text-xs text-slate-500 hover:text-slate-300">Clear</button>
-                  </div>
-                ) : <PlaceSearch onPick={a => saveArea(a.id)} placeholder="Type a town, city, county or country…" />}
-                {areaMsg && <p className="mt-1 text-xs text-rose-400">{areaMsg}</p>}
+                <label className="block text-xs text-slate-400 mb-1">Name</label>
+                <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} minLength={3} maxLength={120} className={inputCls} />
               </div>
-            )}
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Topics <span className="text-slate-600">(up to 3: they help people find the Society)</span></label>
-              <div className="flex flex-wrap gap-1.5">
-                {TOPIC_OPTIONS.map(t => {
-                  const on = form.topics.includes(t.key);
-                  const full = !on && form.topics.length >= 3;
-                  return (
-                    <button key={t.key} type="button" disabled={full} aria-pressed={on}
-                      onClick={() => setForm(f => ({ ...f, topics: on ? f.topics.filter(x => x !== t.key) : [...f.topics, t.key] }))}
-                      className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors disabled:opacity-40 ${on ? 'border-blue-500/60 bg-blue-500/15 font-semibold text-blue-200' : 'border-slate-700 text-slate-400 hover:text-slate-200'}`}>
-                      {on && '✓ '}{topicLabel(t.label, t.key, topicCounts)}
-                    </button>
-                  );
-                })}
+              <WebAddressField value={form.slug} exceptId={id} onChange={v => setForm(f => ({ ...f, slug: v }))} onValidity={setSlugOk}
+                note={form.slug !== (s.subdomain ?? '') ? 'Changing it stops links to the old address working; numbered links still work.' : undefined} />
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Who can see it</label>
+                <VisibilityPicker value={form.visibility} onChange={v => setForm(f => ({ ...f, visibility: v }))} />
+                {s.is_default && form.visibility !== 'public' && (
+                  <p className="mt-1 text-xs text-amber-400">This is the site&apos;s default Society; making it private will stop it being the default.</p>
+                )}
               </div>
-            </div>
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Contact email <span className="text-slate-600">(optional: blank uses the owner&apos;s account email. For messages from the About page, and from the new.vote team about reports or safety; never shown publicly)</span></label>
-              <input value={form.contact_email} onChange={e => setForm(f => ({ ...f, contact_email: e.target.value }))} type="email" className={inputCls} placeholder={data.contact?.source === 'owner' ? `Using the owner’s email: ${data.contact.email}` : 'e.g. hello@yoursociety.org'} />
-              {s.contact_email ? <ContactStatus societyId={id} verified={!!s.contact_email_verified_at} hasEmail />
-                : data.contact?.source === 'owner' ? <p className="mt-1 text-[11px] text-slate-400">Using the owner&apos;s account email{data.contact.verified ? ' (confirmed)' : ': not confirmed yet (the owner can confirm it in their profile)'}.</p>
-                : <p className="mt-1 text-[11px] text-amber-300">No contact: the owner has no account email, so add one here.</p>}
-            </div>
-            <SocietyImageField endpoint={`/api/manage/societies/${id}/image`} value={s.hero_image} onChange={() => load()} stockText={`${form.name} ${form.hero_text}`} />
-            <div className="flex flex-wrap items-center gap-3">
-              <button type="submit" disabled={saving || !slugOk}
-                className={`rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 transition-colors ${saved ? 'bg-emerald-600' : 'bg-blue-600 hover:bg-blue-500'}`}>
-                {saving ? 'Saving…' : saved ? '✓ Saved' : 'Save details'}
-              </button>
-              {unsaved && !saving && <span className="text-xs text-amber-300">Unsaved changes</span>}
-              {saveResult && (
-                <span role="status" aria-live="polite"
-                  className={`rounded-lg border px-3 py-1.5 text-xs ${saveResult.ok ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : 'border-rose-500/30 bg-rose-500/10 text-rose-300'}`}>
-                  {saveResult.text}
-                </span>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Hero text</label>
+                <input value={form.hero_text} onChange={e => setForm(f => ({ ...f, hero_text: e.target.value }))} maxLength={300} className={inputCls} />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Description</label>
+                <textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} rows={6} className={inputCls} />
+              </div>
+              {areaIdx?.adult && (
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Area <span className="text-slate-600">(optional: where the Society is based, if it&apos;s local. Only adults see it, and members must be 18 or over to join)</span></label>
+                  {s.area ? (
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      <span className="rounded-lg border border-slate-700 px-3 py-1.5 text-slate-200">📍 {s.area.label} <span className="text-xs text-slate-500">({LEVEL_LABEL[s.area.level] ?? s.area.level})</span></span>
+                      <button type="button" onClick={() => saveArea(null)} className="text-xs text-slate-500 hover:text-slate-300">Clear</button>
+                    </div>
+                  ) : <PlaceSearch onPick={a => saveArea(a.id)} placeholder="Type a town, city, county or country…" />}
+                  {areaMsg && <p className="mt-1 text-xs text-rose-400">{areaMsg}</p>}
+                </div>
               )}
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Topics <span className="text-slate-600">(up to 3: they help people find the Society)</span></label>
+                <div className="flex flex-wrap gap-1.5">
+                  {TOPIC_OPTIONS.map(t => {
+                    const on = form.topics.includes(t.key);
+                    const full = !on && form.topics.length >= 3;
+                    return (
+                      <button key={t.key} type="button" disabled={full} aria-pressed={on}
+                        onClick={() => setForm(f => ({ ...f, topics: on ? f.topics.filter(x => x !== t.key) : [...f.topics, t.key] }))}
+                        className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors disabled:opacity-40 ${on ? 'border-blue-500/60 bg-blue-500/15 font-semibold text-blue-200' : 'border-slate-700 text-slate-400 hover:text-slate-200'}`}>
+                        {on && '✓ '}{topicLabel(t.label, t.key, topicCounts)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Contact email <span className="text-slate-600">(optional: blank uses the owner&apos;s account email. For messages from the About page, and from the new.vote team about reports or safety; never shown publicly)</span></label>
+                <input value={form.contact_email} onChange={e => setForm(f => ({ ...f, contact_email: e.target.value }))} type="email" className={inputCls} placeholder={data.contact?.source === 'owner' ? `Using the owner’s email: ${data.contact.email}` : 'e.g. hello@yoursociety.org'} />
+                {s.contact_email ? <ContactStatus societyId={id} verified={!!s.contact_email_verified_at} hasEmail />
+                  : data.contact?.source === 'owner' ? <p className="mt-1 text-[11px] text-slate-400">Using the owner&apos;s account email{data.contact.verified ? ' (confirmed)' : ': not confirmed yet (the owner can confirm it in their profile)'}.</p>
+                  : <p className="mt-1 text-[11px] text-amber-300">No contact: the owner has no account email, so add one here.</p>}
+              </div>
+              <SocietyImageField endpoint={`/api/manage/societies/${id}/image`} value={s.hero_image} onChange={() => load()} stockText={`${form.name} ${form.hero_text}`} />
+              <div className="flex flex-wrap items-center gap-3">
+                <button type="submit" disabled={saving || !slugOk}
+                  className={`rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 transition-colors ${saved ? 'bg-emerald-600' : 'bg-blue-600 hover:bg-blue-500'}`}>
+                  {saving ? 'Saving…' : saved ? '✓ Saved' : 'Save details'}
+                </button>
+                {unsaved && !saving && <span className="text-xs text-amber-300">Unsaved changes</span>}
+                {saveResult && (
+                  <span role="status" aria-live="polite"
+                    className={`rounded-lg border px-3 py-1.5 text-xs ${saveResult.ok ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : 'border-rose-500/30 bg-rose-500/10 text-rose-300'}`}>
+                    {saveResult.text}
+                  </span>
+                )}
+              </div>
             </div>
-          </div>
-        </Card>
-      </form>
+          </Card>
+        </form>
+        </SettingsFold>
 
-      <FeaturesCard key={s.id} societyId={s.id} initial={s.disabled_sections ?? []} />
+        <SettingsFold id="features" title="Features" hint="Switch off the sections you don't use">
+          <FeaturesCard key={s.id} societyId={s.id} initial={s.disabled_sections ?? []} />
+        </SettingsFold>
 
-      <ExtensionsCard key={`ext-${s.id}`} societyId={s.id} />
+        {(s.visibility === 'apply' || data.requests.length > 0) && (
+          <SettingsFold id="requests" title="Requests to join" hint="People asking to join this Society" forceOpen={data.requests.length > 0}
+            badge={data.requests.length > 0 ? <span className="rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-slate-900">{data.requests.length}</span> : null}>
+            <Card title={`Requests to join (${data.requests.length})`}>
+              {data.requests.length === 0 ? (
+                <p className="text-xs text-slate-500">No pending requests.</p>
+              ) : (
+                <ul className="space-y-3">
+                  {data.requests.map(r => (
+                    <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800/60 pb-3 last:border-0 last:pb-0">
+                      <div className="min-w-0">
+                        <p className="text-sm text-slate-200">{r.user_full_name || `@${r.user_handle ?? 'unknown'}`} {r.under18 && <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] font-semibold text-amber-300">Under 18</span>} <span className="text-xs text-slate-500">· {fmt(r.created_at)}</span></p>
+                        {r.message && <p className="text-xs text-slate-400 mt-1 whitespace-pre-line">{r.message}</p>}
+                      </div>
+                      <div className="flex gap-2">
+                        <button onClick={() => decide(r.id, 'approve')} className="rounded-lg bg-emerald-600/80 px-3 py-1 text-xs font-semibold text-white hover:bg-emerald-500">Approve</button>
+                        <button onClick={() => decide(r.id, 'reject')} className="rounded-lg border border-slate-700 px-3 py-1 text-xs text-slate-400 hover:text-slate-200">Decline</button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </SettingsFold>
+        )}
 
-      <AdminMessagesCard key={`msg-${s.id}`} societyId={s.id} />
-      <LinkedSocietiesCard key={`links-${s.id}`} societyId={s.id} />
+        <SettingsFold id="invitations" title="Invitations" hint="Your invitation message, and personal invitations">
+          <InvitationsCard key={`inv-${s.id}`} societyId={s.id} initialMessage={s.invite_message ?? ''} />
+        </SettingsFold>
 
-      <NewsCard key={`news-${s.id}`} societyId={s.id} switchedOff={(s.disabled_sections ?? []).includes('news')} />
-
-      <SocietyAiCard societyId={s.id} />
-
-      <AccessLogCard key={`privacy-${s.id}`} societyId={s.id} visibility={s.visibility} allowSealed={!!s.allow_sealed} allowCalendarFeeds={!!s.allow_calendar_feeds} />
-
-      {(s.visibility === 'apply' || data.requests.length > 0) && (
-        <Card title={`Requests to join (${data.requests.length})`}>
-          {data.requests.length === 0 ? (
-            <p className="text-xs text-slate-500">No pending requests.</p>
-          ) : (
-            <ul className="space-y-3">
-              {data.requests.map(r => (
-                <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800/60 pb-3 last:border-0 last:pb-0">
-                  <div className="min-w-0">
-                    <p className="text-sm text-slate-200">{r.user_full_name || `@${r.user_handle ?? 'unknown'}`} {r.under18 && <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] font-semibold text-amber-300">Under 18</span>} <span className="text-xs text-slate-500">· {fmt(r.created_at)}</span></p>
-                    {r.message && <p className="text-xs text-slate-400 mt-1 whitespace-pre-line">{r.message}</p>}
-                  </div>
-                  <div className="flex gap-2">
-                    <button onClick={() => decide(r.id, 'approve')} className="rounded-lg bg-emerald-600/80 px-3 py-1 text-xs font-semibold text-white hover:bg-emerald-500">Approve</button>
-                    <button onClick={() => decide(r.id, 'reject')} className="rounded-lg border border-slate-700 px-3 py-1 text-xs text-slate-400 hover:text-slate-200">Decline</button>
-                  </div>
-                </li>
-              ))}
+        <SettingsFold id="invite-links" title="Invite links" hint={`Links anyone can use to join · ${data.invites.filter(i => !i.revoked_at && !(i.expires_at && new Date(i.expires_at) < new Date())).length} active`}>
+        <Card title="Invite links">
+          <form onSubmit={createInvite} className="flex flex-wrap items-end gap-2">
+            <div className="flex-1 min-w-[12rem]">
+              <label className="block text-xs text-slate-400 mb-1">Who is it for? <span className="text-slate-600">(optional)</span></label>
+              <input value={inviteLabel} onChange={e => setInviteLabel(e.target.value)} maxLength={120} className={inputCls} placeholder="e.g. Board members" />
+            </div>
+            <div className="w-28">
+              <label className="block text-xs text-slate-400 mb-1">Expires (days)</label>
+              <input value={inviteDays} onChange={e => setInviteDays(e.target.value)} inputMode="numeric" className={inputCls} placeholder="never" />
+            </div>
+            <button type="submit" className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500">Create link</button>
+          </form>
+          {newLink && newLinkText && (
+            <ShareInvitation link={newLink} text={newLinkText.text} subject={newLinkText.subject}
+              note="Copy or email it now: the link can’t be shown again. Anyone who opens it and creates a username (or logs in) joins the Society." />
+          )}
+          {newLink && !newLinkText && (
+            <div className="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
+              <p className="text-xs text-emerald-300 mb-1">Copy this link now: it can&apos;t be shown again. Anyone who opens it and logs in joins the Society.</p>
+              <div className="flex items-center gap-2">
+                <code className="flex-1 truncate rounded bg-slate-900 px-2 py-1 text-xs text-slate-200">{newLink}</code>
+                <button onClick={() => { navigator.clipboard.writeText(newLink); setCopied(true); }}
+                  className="rounded-lg border border-slate-600 px-3 py-1 text-xs text-slate-200 hover:border-slate-400">{copied ? 'Copied' : 'Copy'}</button>
+              </div>
+            </div>
+          )}
+          {data.invites.length > 0 && (
+            <ul className="mt-4 space-y-2">
+              {data.invites.map(i => {
+                const expired = i.expires_at && new Date(i.expires_at) < new Date();
+                const status = i.revoked_at ? 'Revoked' : expired ? 'Expired' : 'Active';
+                return (
+                  <li key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                    <span className="text-slate-300">{i.label || 'Invite link'}</span>
+                    <span className={status === 'Active' ? 'text-emerald-400' : 'text-slate-500'}>{status}</span>
+                    <span className="text-slate-500">
+                      created {fmt(i.created_at)}{i.expires_at ? ` · expires ${fmt(i.expires_at)}` : ' · no expiry'} · used {i.use_count}×
+                    </span>
+                    {status === 'Active' && (
+                      <button onClick={() => revoke(i.id)} className="ml-auto text-rose-400 hover:text-rose-300">Revoke</button>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </Card>
-      )}
+        </SettingsFold>
 
-      <InvitationsCard key={`inv-${s.id}`} societyId={s.id} initialMessage={s.invite_message ?? ''} />
-
-      <Card title="Invite links">
-        <form onSubmit={createInvite} className="flex flex-wrap items-end gap-2">
-          <div className="flex-1 min-w-[12rem]">
-            <label className="block text-xs text-slate-400 mb-1">Who is it for? <span className="text-slate-600">(optional)</span></label>
-            <input value={inviteLabel} onChange={e => setInviteLabel(e.target.value)} maxLength={120} className={inputCls} placeholder="e.g. Board members" />
-          </div>
-          <div className="w-28">
-            <label className="block text-xs text-slate-400 mb-1">Expires (days)</label>
-            <input value={inviteDays} onChange={e => setInviteDays(e.target.value)} inputMode="numeric" className={inputCls} placeholder="never" />
-          </div>
-          <button type="submit" className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500">Create link</button>
-        </form>
-        {newLink && newLinkText && (
-          <ShareInvitation link={newLink} text={newLinkText.text} subject={newLinkText.subject}
-            note="Copy or email it now: the link can’t be shown again. Anyone who opens it and creates a username (or logs in) joins the Society." />
-        )}
-        {newLink && !newLinkText && (
-          <div className="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
-            <p className="text-xs text-emerald-300 mb-1">Copy this link now: it can&apos;t be shown again. Anyone who opens it and logs in joins the Society.</p>
-            <div className="flex items-center gap-2">
-              <code className="flex-1 truncate rounded bg-slate-900 px-2 py-1 text-xs text-slate-200">{newLink}</code>
-              <button onClick={() => { navigator.clipboard.writeText(newLink); setCopied(true); }}
-                className="rounded-lg border border-slate-600 px-3 py-1 text-xs text-slate-200 hover:border-slate-400">{copied ? 'Copied' : 'Copy'}</button>
-            </div>
-          </div>
-        )}
-        {data.invites.length > 0 && (
-          <ul className="mt-4 space-y-2">
-            {data.invites.map(i => {
-              const expired = i.expires_at && new Date(i.expires_at) < new Date();
-              const status = i.revoked_at ? 'Revoked' : expired ? 'Expired' : 'Active';
-              return (
-                <li key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                  <span className="text-slate-300">{i.label || 'Invite link'}</span>
-                  <span className={status === 'Active' ? 'text-emerald-400' : 'text-slate-500'}>{status}</span>
-                  <span className="text-slate-500">
-                    created {fmt(i.created_at)}{i.expires_at ? ` · expires ${fmt(i.expires_at)}` : ' · no expiry'} · used {i.use_count}×
-                  </span>
-                  {status === 'Active' && (
-                    <button onClick={() => revoke(i.id)} className="ml-auto text-rose-400 hover:text-rose-300">Revoke</button>
+        <SettingsFold id="members" title={`Members (${data.members.length})`} hint="Who's in, Society Admin offers, and removing members">
+        <Card title={`Members (${data.members.length})`}>
+          <ul className="divide-y divide-slate-800/60">
+            {data.members.map(m => (
+              <li key={m.user_id} className="flex flex-wrap items-center gap-2 py-2">
+                <span className="text-sm text-slate-200">@{m.user_handle ?? 'unknown'}</span>
+                {m.user_full_name && <span className="text-xs text-slate-400">{m.user_full_name}</span>}
+                {m.is_moderator && <span className="rounded border border-blue-500/40 bg-blue-500/10 px-1.5 text-[10px] font-semibold text-blue-300">Society Admin</span>}
+                {m.admin_offered && <span className="rounded border border-slate-600 px-1.5 text-[10px] font-semibold text-slate-400">Asked to be Society Admin</span>}
+                {m.under18 && <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] font-semibold text-amber-300">Under 18</span>}
+                {s.area && m.confirmed_adult && <span className="rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 text-[10px] font-semibold text-emerald-300" title="Age confirmed by a check">Confirmed 18+</span>}
+                {m.user_id === data.owner && <span className="rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 text-[10px] font-semibold text-emerald-300">Owner: uses their plan</span>}
+                {m.user_id === data.me && <span className="text-[10px] text-slate-500">(you)</span>}
+                <span className="text-[11px] text-slate-500" title="When and how they joined">joined {fmt(m.joined_at)} · {joinedViaLabel(m.joined_via, m.invite_label)}</span>
+                <span className="ml-auto flex gap-3 text-xs">
+                  {m.is_moderator && m.user_id !== data.owner && data.owner === data.me && (
+                    <button onClick={() => member(m.user_id, 'make_owner')} className="text-emerald-400 hover:text-emerald-300">Make owner</button>
                   )}
-                </li>
-              );
-            })}
+                  {m.is_moderator ? (
+                    moderatorCount > 1 && m.user_id !== data.owner && <button onClick={() => member(m.user_id, 'remove_moderator')} className="text-slate-400 hover:text-slate-200">Remove Society Admin</button>
+                  ) : m.admin_offered ? (
+                    <button onClick={() => member(m.user_id, 'cancel_offer')} className="text-slate-400 hover:text-slate-200">Withdraw Admin offer</button>
+                  ) : (
+                    <button onClick={() => member(m.user_id, 'make_moderator')} className="text-blue-400 hover:text-blue-300">Ask to be Society Admin</button>
+                  )}
+                  {!(m.is_moderator && moderatorCount === 1) && (
+                    <button onClick={() => member(m.user_id, 'remove')} className="text-rose-400 hover:text-rose-300">Remove</button>
+                  )}
+                </span>
+              </li>
+            ))}
           </ul>
-        )}
-      </Card>
+        </Card>
+        </SettingsFold>
 
-      <AdminsCard members={data.members} owner={data.owner} me={data.me} act={member} />
+        <SettingsFold id="admins" title={`Society Admins (${data.members.filter(m => m.is_moderator).length})`} hint="Who runs the Society, and handing it to someone else">
+          <AdminsCard members={data.members} owner={data.owner} me={data.me} act={member} />
+        </SettingsFold>
 
-      <Card title={`Members (${data.members.length})`}>
-        <ul className="divide-y divide-slate-800/60">
-          {data.members.map(m => (
-            <li key={m.user_id} className="flex flex-wrap items-center gap-2 py-2">
-              <span className="text-sm text-slate-200">@{m.user_handle ?? 'unknown'}</span>
-              {m.user_full_name && <span className="text-xs text-slate-400">{m.user_full_name}</span>}
-              {m.is_moderator && <span className="rounded border border-blue-500/40 bg-blue-500/10 px-1.5 text-[10px] font-semibold text-blue-300">Society Admin</span>}
-              {m.admin_offered && <span className="rounded border border-slate-600 px-1.5 text-[10px] font-semibold text-slate-400">Asked to be Society Admin</span>}
-              {m.under18 && <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] font-semibold text-amber-300">Under 18</span>}
-              {s.area && m.confirmed_adult && <span className="rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 text-[10px] font-semibold text-emerald-300" title="Age confirmed by a check">Confirmed 18+</span>}
-              {m.user_id === data.owner && <span className="rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 text-[10px] font-semibold text-emerald-300">Owner: uses their plan</span>}
-              {m.user_id === data.me && <span className="text-[10px] text-slate-500">(you)</span>}
-              <span className="text-[11px] text-slate-500" title="When and how they joined">joined {fmt(m.joined_at)} · {joinedViaLabel(m.joined_via, m.invite_label)}</span>
-              <span className="ml-auto flex gap-3 text-xs">
-                {m.is_moderator && m.user_id !== data.owner && data.owner === data.me && (
-                  <button onClick={() => member(m.user_id, 'make_owner')} className="text-emerald-400 hover:text-emerald-300">Make owner</button>
-                )}
-                {m.is_moderator ? (
-                  moderatorCount > 1 && m.user_id !== data.owner && <button onClick={() => member(m.user_id, 'remove_moderator')} className="text-slate-400 hover:text-slate-200">Remove Society Admin</button>
-                ) : m.admin_offered ? (
-                  <button onClick={() => member(m.user_id, 'cancel_offer')} className="text-slate-400 hover:text-slate-200">Withdraw Admin offer</button>
-                ) : (
-                  <button onClick={() => member(m.user_id, 'make_moderator')} className="text-blue-400 hover:text-blue-300">Ask to be Society Admin</button>
-                )}
-                {!(m.is_moderator && moderatorCount === 1) && (
-                  <button onClick={() => member(m.user_id, 'remove')} className="text-rose-400 hover:text-rose-300">Remove</button>
-                )}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </Card>
-
-      <AgeConcernsCard societyId={s.id} members={data.members.filter(m => m.user_id !== data.me).map(m => ({ user_id: m.user_id, label: m.user_full_name ? `${m.user_full_name} (@${m.user_handle})` : `@${m.user_handle ?? 'unknown'}` }))} />
-
-      <div className="rounded-2xl border border-slate-800 bg-dr-card p-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-slate-200">Plan</h2>
-          {data.owner === data.me && <Link href="/dashboard/billing" className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500">Upgrade or change plan</Link>}
+        <SettingsFold id="plan" title="Plan" hint="This Society's plan and its limits">
+        <div>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-slate-200">Plan</h2>
+            {data.owner === data.me && <Link href="/dashboard/billing" className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500">Upgrade or change plan</Link>}
+          </div>
+          <PlanCard societyId={s.id} />
         </div>
-        <PlanCard societyId={s.id} />
-      </div>
+        </SettingsFold>
+      </SettingsGroup>
 
-      <LifecycleCard id={s.id} name={s.name} status={s.status ?? 'active'} purgeAfter={s.purge_after ?? null} onChanged={() => { load(); onChanged(); }}
-        blocked={s.is_default ? 'This is the site’s default Society, so it can’t be closed or deleted.' : s.is_demo ? 'This is the demo Society, so it can’t be closed or deleted. Ask a Sys Admin to choose another demo first.' : null} />
+      <SettingsGroup title="Enhanced" hint="Optional: use what helps your Society.">
+        <SettingsFold id="messages" title="Messages" hint="Conversations between members and the Society Admins">
+          <AdminMessagesCard key={`msg-${s.id}`} societyId={s.id} />
+        </SettingsFold>
+
+        <SettingsFold id="extensions" title="Extensions" hint="Optional add-ons, such as the Library">
+          <ExtensionsCard key={`ext-${s.id}`} societyId={s.id} />
+        </SettingsFold>
+
+        <SettingsFold id="news" title="News" hint="News for your Society, gathered automatically">
+          <NewsCard key={`news-${s.id}`} societyId={s.id} switchedOff={(s.disabled_sections ?? []).includes('news')} />
+        </SettingsFold>
+
+        <SettingsFold id="ai" title="AI" hint="What AI does in this Society, and this month's use">
+          <SocietyAiCard societyId={s.id} />
+        </SettingsFold>
+
+        <SettingsFold id="linked" title="Linked Societies" hint="Share documents and events with other Societies">
+          <LinkedSocietiesCard key={`links-${s.id}`} societyId={s.id} />
+        </SettingsFold>
+      </SettingsGroup>
+
+      <SettingsGroup title="Advanced" hint="Rarely needed.">
+        <SettingsFold id="privacy" title="Privacy" hint="Sealed content, calendar feeds, and Sys Admin emergency access">
+          <AccessLogCard key={`privacy-${s.id}`} societyId={s.id} visibility={s.visibility} allowSealed={!!s.allow_sealed} allowCalendarFeeds={!!s.allow_calendar_feeds} />
+        </SettingsFold>
+
+        <SettingsFold id="age" title="Age concerns" hint="Raise a concern that a member may be under age">
+          <AgeConcernsCard societyId={s.id} members={data.members.filter(m => m.user_id !== data.me).map(m => ({ user_id: m.user_id, label: m.user_full_name ? `${m.user_full_name} (@${m.user_handle})` : `@${m.user_handle ?? 'unknown'}` }))} />
+        </SettingsFold>
+
+        <SettingsFold id="lifecycle" title="Export, close or delete" hint="Download everything, close the Society, or delete it" danger forceOpen={s.status === 'closed' || !!s.purge_after}>
+        <LifecycleCard id={s.id} name={s.name} status={s.status ?? 'active'} purgeAfter={s.purge_after ?? null} onChanged={() => { load(); onChanged(); }}
+          blocked={s.is_default ? 'This is the site’s default Society, so it can’t be closed or deleted.' : s.is_demo ? 'This is the demo Society, so it can’t be closed or deleted. Ask a Sys Admin to choose another demo first.' : null} />
+        </SettingsFold>
+      </SettingsGroup>
     </div>
   );
 }
