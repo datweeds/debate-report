@@ -5,12 +5,18 @@ import https from 'node:https';
 import dns from 'node:dns';
 import net from 'node:net';
 import JSZip from 'jszip';
+import { readFile } from 'node:fs/promises';
 import { isPrivate, localEndpointsAllowed } from './ai/providers';
+import pool from './db';
+import { isBrowserSealed, storedPath } from './documents';
+import { fileIsSealed, openFile, openRows } from './societyCrypto';
+import { linkedDocument } from './societyLinks';
 
-export type ArgueSource = { label: string; name: string; kind: 'url' | 'file' | 'text'; text: string; truncated: boolean };
+export type ArgueSource = { label: string; name: string; kind: 'url' | 'file' | 'text' | 'document'; text: string; truncated: boolean };
 export class SourceError extends Error {}
 
-export const MAX_URLS = 3, MAX_FILES = 3;
+export const MAX_URLS = 3, MAX_FILES = 3, MAX_DOCS = 5;
+const UUID = /^[0-9a-f-]{36}$/i;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_PAGE_BYTES = 5 * 1024 * 1024;
 const PER_SOURCE_CHARS = 40_000;
@@ -120,11 +126,50 @@ async function fetchPage(raw: string): Promise<{ title: string; text: string }> 
 
 const short = (s: string, n = 80) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 
+// A file, link or note from the Society's Documents, or one a linked Society pushed to it.
+// The same rule as the Documents section: never a sealed one (only members' browsers can read those).
+type DocRow = { id: string; kind: string; title: string | null; url: string | null; file_name: string | null; mime_type: string | null; stored_name: string | null; body: string | null };
+async function readDocument(sid: number, docId: string): Promise<{ name: string; text: string }> {
+  if (!UUID.test(docId)) throw new SourceError('A chosen document wasn’t found');
+  let owner = sid, from = '';
+  let { rows: [d] } = await pool.query<DocRow>(
+    `SELECT id, kind, title, url, file_name, mime_type, stored_name, body FROM documents
+     WHERE id = $1 AND customer_id = $2 AND deleted_at IS NULL AND protection IS DISTINCT FROM 'sealed'`, [docId, sid]);
+  if (!d) {
+    const linked = await linkedDocument(sid, docId);
+    if (!linked) throw new SourceError('A chosen document wasn’t found (it may be sealed, moved or deleted)');
+    d = linked.doc as unknown as DocRow; owner = linked.owner; from = ` (shared by ${linked.ownerName})`;
+  }
+  await openRows(owner, [d], ['title', 'url', 'file_name', 'body']);
+  const name = short(`${d.title || d.file_name || d.url || 'Document'}${from}`);
+  const fail = (why: string) => new SourceError(`${name} ${why}`);
+  if (d.kind === 'note') {
+    const body = String(d.body ?? '');
+    return { name, text: /<[a-z][^>]*>/i.test(body) ? htmlToText(body).text : tidy(body) };
+  }
+  if (d.kind === 'link') {
+    if (!d.url || !/^https?:\/\//i.test(d.url)) throw fail('has no web address that can be read');
+    try { return { name, text: (await fetchPage(d.url)).text }; }
+    catch (e) { throw fail(e instanceof SourceError ? `: its web address ${e.message}` : ': its web address couldn’t be read'); }
+  }
+  if (d.kind !== 'file' || !d.stored_name) throw fail('can’t be read');
+  const raw: Buffer | null = await readFile(storedPath(owner, d.stored_name)).catch(() => null);
+  if (!raw) throw fail('is missing from storage');
+  if (isBrowserSealed(raw)) throw fail('is sealed, so only members’ browsers can read it');
+  const buf: Buffer = fileIsSealed(raw) ? await openFile(owner, raw) : raw;
+  if (buf.length > MAX_FILE_BYTES * 2) throw fail('is too large to read (over 20 MB)');
+  try { return { name, text: (await textOf(buf, d.mime_type ?? '', d.file_name ?? '')).text }; }
+  catch (e) { throw fail(e instanceof SourceError ? e.message : 'couldn’t be read'); }
+}
+
 // Reads everything given and returns labelled sources (S1, S2…), within the overall size limit
-export async function gatherSources(input: { urls: string[]; files: File[]; text: string }): Promise<ArgueSource[]> {
+export async function gatherSources(input: { urls: string[]; files: File[]; text: string; docIds?: string[]; societyId?: number | null }): Promise<ArgueSource[]> {
   const urls = input.urls.map(u => u.trim()).filter(Boolean);
   if (urls.length > MAX_URLS) throw new SourceError(`Up to ${MAX_URLS} web addresses`);
   if (input.files.length > MAX_FILES) throw new SourceError(`Up to ${MAX_FILES} files`);
+  const docIds = [...new Set(input.docIds ?? [])];
+  if (docIds.length > MAX_DOCS) throw new SourceError(`Up to ${MAX_DOCS} documents from Documents`);
+  if (docIds.length && !input.societyId) throw new SourceError('This debate isn’t in a Society, so it has no Documents');
   const out: Omit<ArgueSource, 'label' | 'truncated'>[] = [];
   for (const u of urls) {
     try {
@@ -144,9 +189,13 @@ export async function gatherSources(input: { urls: string[]; files: File[]; text
       throw new SourceError(`${short(f.name, 60)} ${e instanceof SourceError ? e.message : 'couldn’t be read'}`);
     }
   }
+  for (const id of docIds) {
+    const got = await readDocument(input.societyId as number, id);
+    out.push({ name: got.name, kind: 'document', text: got.text });
+  }
   const pasted = tidy(input.text ?? '');
   if (pasted) out.push({ name: 'Pasted text', kind: 'text', text: pasted });
-  for (const s of out) if (s.text.length < 40) throw new SourceError(`No readable text found in ${s.name}${s.kind === 'file' ? ' (a scanned PDF has pictures of pages, not text)' : ''}`);
+  for (const s of out) if (s.text.length < 40) throw new SourceError(`No readable text found in ${s.name}${s.kind === 'file' || s.kind === 'document' ? ' (a scanned PDF has pictures of pages, not text)' : ''}`);
 
   // Share the overall allowance fairly between the sources
   const share = Math.min(PER_SOURCE_CHARS, Math.floor(TOTAL_CHARS / Math.max(1, out.length)));

@@ -6,6 +6,7 @@ import { aiComplete, AiUnavailable } from '@/lib/ai/gateway';
 import { isSocietyModerator } from '@/lib/roles';
 import { getDebateAccess, statementAccess } from '@/lib/debateAccess';
 import { openDeep } from '@/lib/societyCrypto';
+import { societyContentAccess } from '@/lib/societies';
 import { gatherSources, sourcesPrompt, SourceError, type ArgueSource } from '@/lib/argueSources';
 import { AI_OFF, debateE2E, openDebateJson, sealDebateJson } from '@/lib/debateCrypto';
 
@@ -109,11 +110,19 @@ export async function POST(req: NextRequest, { params }: Params) {
     const form = await req.formData().catch(() => null);
     if (!form) return NextResponse.json({ error: 'Couldn’t read the material sent' }, { status: 400 });
     onlySources = form.get('mode') === 'only';
+    // Documents from the debate's Society: only for its members and guests, as in the Documents section
+    const docIds = form.getAll('docs').map(String).filter(Boolean);
+    if (docIds.length) {
+      const a = stmt.customer_id ? await societyContentAccess(req, String(stmt.customer_id)) : null;
+      if (!a || a.publicOnly || !(a.isMember || a.isGuest)) return NextResponse.json({ error: 'Only members of this debate’s Society can use its Documents' }, { status: 403 });
+    }
     try {
       sources = await gatherSources({
         urls: form.getAll('urls').map(String),
         files: form.getAll('files').filter((f): f is File => typeof f !== 'string'),
         text: String(form.get('text') ?? '').slice(0, 60_000),
+        docIds: docIds,
+        societyId: stmt.customer_id ?? null,
       });
     } catch (e) {
       if (e instanceof SourceError) return NextResponse.json({ error: e.message }, { status: 400 });

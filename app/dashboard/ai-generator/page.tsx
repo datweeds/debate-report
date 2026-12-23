@@ -6,6 +6,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import DocumentPicker, { type PickedDoc } from '@/components/ai/DocumentPicker';
 
 type Debate = { id: string; stat_title: string; stat_status: string };
 type Statement = { id: string; stat_type: string; stat_title: string; stat_direction: string | null };
@@ -134,7 +135,9 @@ export default function AiGeneratorPage() {
   const [srcFiles, setSrcFiles] = useState<File[]>([]);
   const [srcText,  setSrcText]  = useState('');
   const [srcOnly,  setSrcOnly]  = useState(false);
-  const hasSources = srcUrls.some(u => u.trim()) || srcFiles.length > 0 || srcText.trim().length > 0;   // the Society's plan doesn't include this AI feature
+  const [srcDocs,  setSrcDocs]  = useState<PickedDoc[]>([]);
+  const [debateSociety, setDebateSociety] = useState<number | null>(null);   // the debate's Society, for its Documents
+  const hasSources = srcUrls.some(u => u.trim()) || srcFiles.length > 0 || srcText.trim().length > 0 || srcDocs.length > 0;   // the Society's plan doesn't include this AI feature
 
   const [selected,    setSelected]    = useState<Set<string>>(new Set());
   const [adding,      setAdding]      = useState(false);
@@ -166,6 +169,8 @@ export default function AiGeneratorPage() {
           ...d.statements.filter((s: Statement) => !s.stat_title?.startsWith('[')),
         ];
         setStatements(all);
+        setDebateSociety(d.resolution.customer_id ?? null);
+        setSrcDocs([]);
         setStmtId(d.resolution.id); // default to resolution
       })
       .catch(() => {});
@@ -196,6 +201,7 @@ export default function AiGeneratorPage() {
         body.set('mode', srcOnly ? 'only' : 'mixed');
         for (const u of srcUrls) if (u.trim()) body.append('urls', u.trim());
         for (const f of srcFiles) body.append('files', f);
+        for (const d of srcDocs) body.append('docs', d.id);
         if (srcText.trim()) body.set('text', srcText.trim());
       }
       const r = await fetch(`/api/statements/${stmtId}/argue`, { method: 'POST', body });
@@ -344,7 +350,7 @@ export default function AiGeneratorPage() {
         <div className="rounded-2xl border border-slate-800 bg-dr-card p-5 mb-5 space-y-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Source material <span className="normal-case tracking-normal font-normal text-slate-600">(optional)</span></p>
-            <p className="mt-1 text-xs text-slate-500">Give the AI web pages, documents or text to draw claims, evidence and rebuttals from. They’re read when you press Generate and sent to this Society’s AI to analyse; new.vote doesn’t keep them.</p>
+            <p className="mt-1 text-xs text-slate-500">Give the AI web pages, files, items from this Society’s Documents or text to draw claims, evidence and rebuttals from. They’re read when you press Generate and sent to this Society’s AI to analyse; new.vote doesn’t keep them.</p>
           </div>
 
           <div className="space-y-2">
@@ -384,6 +390,10 @@ export default function AiGeneratorPage() {
                 className="block text-xs text-slate-400 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-700 file:px-3 file:py-1.5 file:text-xs file:text-slate-200 hover:file:bg-slate-600" />
             )}
           </div>
+
+ {debateSociety != null && (
+            <DocumentPicker key={debateSociety} societyId={debateSociety} picked={srcDocs} onChange={setSrcDocs} max={5} />
+          )}
 
           <div>
             <label htmlFor="src-text" className="block text-xs text-slate-400 mb-1">Or paste text</label>
