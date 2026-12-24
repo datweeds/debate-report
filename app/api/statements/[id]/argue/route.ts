@@ -15,6 +15,8 @@ export const maxDuration = 60;
 type Params = { params: Promise<{ id: string }> };
 
 const QUOTA: Record<string, number> = { debater: 10, moderator: 50, sysadmin: 50 };
+// Room for the AI's reply: a full set of arguments has reached 7,400 tokens, so 8,000 cut some short
+const MAX_OUT = 16_000;
 
 // A generation still "running" after this long was stopped (a restart): it no longer blocks or counts
 const STOPPED = 'It stopped before finishing (the site was restarted): please try again';
@@ -170,6 +172,38 @@ export async function POST(req: NextRequest, { params }: Params) {
   }, { status: 202 });
 }
 
+// The AI's JSON reply. If it was cut off part-way (it ran out of room), keep every complete
+// argument before the cut rather than losing the lot, and say it's partial.
+function parseArgs(text: string): { results: Record<string, unknown>; partial: boolean } {
+  const t = text.replace(/^\s*```(?:json)?\s*/i, '');
+  const start = t.indexOf('{');
+  if (start < 0) throw new Error('No JSON object in response');
+  const end = t.lastIndexOf('}');
+  let parsed: Record<string, unknown> | null = null, partial = false;
+  if (end > start) { try { parsed = JSON.parse(t.slice(start, end + 1)); } catch { /* cut off: salvage below */ } }
+  if (!parsed) {
+    // Walk the text, remembering the last point where an argument or a whole list closed
+    const stack: string[] = [];
+    let inStr = false, esc = false, cut = -1, cutStack: string[] = [];
+    for (let i = start; i < t.length; i++) {
+      const c = t[i];
+      if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+      if (c === '"') inStr = true;
+      else if (c === '{' || c === '[') stack.push(c);
+      else if (c === '}' || c === ']') {
+        stack.pop();
+        if ((c === '}' && stack.length === 2 && stack[1] === '[') || (c === ']' && stack.length === 1)) { cut = i + 1; cutStack = [...stack]; }
+      }
+    }
+    if (cut < 0) throw new Error('Unreadable JSON in response');
+    parsed = JSON.parse(t.slice(start, cut) + cutStack.reverse().map(b => (b === '{' ? '}' : ']')).join(''));
+    partial = true;
+  }
+  const results = parsed as Record<string, unknown>;
+  for (const k of ['for', 'against', 'rebuttals']) if (!Array.isArray(results[k])) results[k] = [];
+  return { results, partial };
+}
+
 type JobInput = {
   jobId: string;
   session: NonNullable<Awaited<ReturnType<typeof getSession>>>;
@@ -258,19 +292,18 @@ ${src ? src.rules + '\n' : ''}- Return ONLY valid JSON`;
     let results: object;
     try {
       // The Society's chosen AI (new.vote's, its own, or none)
-      const { text } = await aiComplete({
+      const { text, tokensOut } = await aiComplete({
         task: 'debate.argue', tier: 'standard', societyId: stmt.customer_id ?? null,
         // On Team and Network plans; a Sys Admin may use it in any Society they run
         planExempt: !!session.isSysAdmin && await isSocietyModerator(session, stmt.customer_id ?? null),
-        system: 'You are an expert debate analyst. Reply with JSON only.', user: prompt, maxTokens: 8000,
+        system: 'You are an expert debate analyst. Reply with JSON only.', user: prompt, maxTokens: MAX_OUT,
       });
-      // Extract JSON object — strip any markdown fences and leading/trailing text
-      const jsonMatch = text.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) {
-        console.error('Argue: no JSON in response', { length: text.length });
-        throw new Error('No JSON object in response');
+      const parsed = parseArgs(text);
+      results = parsed.results;
+      if (parsed.partial) {
+        console.warn('Argue: reply cut short, kept the complete arguments', { tokensOut });
+        results = { ...results, partial: true };
       }
-      results = JSON.parse(jsonMatch[0]);
       // Keep what the arguments were drawn from, for showing alongside them
       if (sources.length) results = { ...results, sources: sources.map(s => ({ label: s.label, name: s.name, truncated: s.truncated })), only_sources: onlySources };
     } catch (err) {

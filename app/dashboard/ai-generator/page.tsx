@@ -21,7 +21,7 @@ type ArgItem = {
 };
 
 type SourceInfo = { label: string; name: string; truncated?: boolean };
-type ArgResults = { for: ArgItem[]; against: ArgItem[]; rebuttals: ArgItem[]; sources?: SourceInfo[]; only_sources?: boolean };
+type ArgResults = { for: ArgItem[]; against: ArgItem[]; rebuttals: ArgItem[]; sources?: SourceInfo[]; only_sources?: boolean; partial?: boolean };
 type QuotaInfo = { quota: number; used: number; remaining: number };
 type Session = { id: string; results: ArgResults };
 
@@ -509,6 +509,11 @@ export default function AiGeneratorPage() {
             </button>
           </div>
 
+          {results.partial && (
+            <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-200">
+              The AI’s reply was cut short, so some arguments may be missing. These are the complete ones; Regenerate to try for a full set.
+            </p>
+          )}
           {results.sources?.length ? (
             <div className="rounded-xl border border-slate-800 bg-slate-900/40 px-4 py-3 text-xs text-slate-400">
               <p className="font-semibold text-slate-300">{results.only_sources ? 'Drawn only from your material:' : 'Drawn from your material and the AI’s own knowledge (marked AI):'}</p>
