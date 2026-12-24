@@ -2,7 +2,7 @@
 
 import UpgradeInvite, { isPlanBlock, type PlanBlock } from '@/components/UpgradeInvite';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -177,18 +177,40 @@ export default function AiGeneratorPage() {
   }, [debateId]);
 
   // Load existing session + quota when statement changes
-  const loadSession = useCallback(async (id: string) => {
-    if (!id) { setSession(null); setQuota(null); return; }
+  // Generations run in the background on the server: while one is running for this statement,
+  // check back every few seconds. Leaving the page loses nothing: the results are saved.
+  const [running, setRunning] = useState<string | null>(null);   // when the running one started
+  const stmtRef = useRef('');
+  const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shownRef = useRef<string | null>(null);                  // the session id on screen
+  const pollAgain = useRef<(id: string) => void>(() => {});
+  const loadSession = useCallback(async (id: string): Promise<boolean> => {
+    if (pollRef.current) { clearTimeout(pollRef.current); pollRef.current = null; }
+    if (!id) { setSession(null); setQuota(null); setRunning(null); return false; }
     try {
       const r = await fetch(`/api/statements/${id}/argue`);
-      if (!r.ok) return;
+      if (!r.ok || stmtRef.current !== id) return false;
       const d = await r.json();
       setQuota({ quota: d.quota, used: d.used, remaining: d.remaining });
-      if (d.session) { setSession(d.session); setSelected(new Set()); }
-      else setSession(null);
-    } catch {}
+      if (d.session) {
+        if (shownRef.current !== d.session.id) { shownRef.current = d.session.id; setSession(d.session); setSelected(new Set()); }
+      } else { shownRef.current = null; setSession(null); }
+      setRunning(d.running ? d.running.started_at : null);
+      if (d.running) {
+        setGenError('');
+        pollRef.current = setTimeout(() => pollAgain.current(id), 3000);
+        return true;
+      }
+      if (d.failure) { if (isPlanBlock(d.failure)) setUpgrade(d.failure); else setGenError(d.failure.error ?? 'Generation failed'); }
+      return false;
+    } catch { return false; }
   }, []);
 
+  useEffect(() => { pollAgain.current = id => { void loadSession(id); }; }, [loadSession]);
+  useEffect(() => {
+    stmtRef.current = stmtId;
+    return () => { if (pollRef.current) { clearTimeout(pollRef.current); pollRef.current = null; } };
+  }, [stmtId]);
   useEffect(() => { loadSession(stmtId); }, [stmtId, loadSession]);
 
   async function generate() {
@@ -205,13 +227,17 @@ export default function AiGeneratorPage() {
         if (srcText.trim()) body.set('text', srcText.trim());
       }
       const r = await fetch(`/api/statements/${stmtId}/argue`, { method: 'POST', body });
-      const d = await r.json();
+      const d = await r.json().catch(() => null);
+      // Started (or one already running): follow it until the results are saved
+      if (r.status === 202 || (r.status === 409 && d?.running)) { await loadSession(stmtId); return; }
+      if (!d) throw new Error('no reply');
       if (!r.ok) { if (isPlanBlock(d)) setUpgrade(d); else setGenError(d.error ?? 'Generation failed'); return; }
-      setSession(d.session);
-      setQuota({ quota: d.quota, used: d.used, remaining: d.remaining });
-      setSelected(new Set());
+      await loadSession(stmtId);
     } catch {
-      setGenError('Network error. Please try again.');
+      // The connection dropped: the generation may still have started, so look before saying so
+      setGenError('The connection dropped. Checking whether the generation started…');
+      const started = await new Promise<boolean>(res => setTimeout(() => { void loadSession(stmtId).then(res); }, 3000));
+      if (!started) setGenError(e => e.startsWith('The connection dropped') ? 'The connection dropped before the generation started. Please try again.' : e);
     } finally {
       setGenerating(false);
     }
@@ -437,10 +463,10 @@ export default function AiGeneratorPage() {
               )}
               <button
                 onClick={generate}
-                disabled={generating || !stmtId || (quota?.remaining === 0)}
+                disabled={generating || !!running || !stmtId || (quota?.remaining === 0)}
                 className="flex items-center gap-2 rounded-xl bg-fuchsia-600 px-4 py-2 text-sm font-semibold text-white hover:bg-fuchsia-500 disabled:opacity-50 transition-colors"
               >
-                {generating ? (
+                {generating || running ? (
                   <>
                     <svg className="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24">
                       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
@@ -460,6 +486,11 @@ export default function AiGeneratorPage() {
             </div>
           </div>
 
+          {running && (
+            <p role="status" aria-live="polite" className="text-xs text-fuchsia-300 mt-3">
+              Generating arguments… This can take a minute or two. You can leave this page: the results are saved, and they’ll be here when you come back to this statement.
+            </p>
+          )}
           {quota?.remaining === 0 && (
             <p className="text-xs text-amber-400 mt-3">Monthly quota reached. Resets at the start of next month.</p>
           )}
