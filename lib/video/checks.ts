@@ -106,7 +106,10 @@ export function checkScript(m: Manifest, snap: Snapshot, sel?: Selection): Revie
 /** Ask the AI whether any line distorts or goes beyond its sources. Advice only. */
 export async function meaningReview(m: Manifest, snap: Snapshot, planExempt = false): Promise<ReviewItem[]> {
   const get = (r: string) => r === 'R' ? { ref: 'R', title: snap.resolution.title, description: snap.resolution.description } : snap.statements.find(s => s.ref === r);
-  const lines = m.scenes.filter(s => !s.hidden && !['opening', 'voting', 'close'].includes(s.onScreen.template))
+  // Only the scenes the AI writes (context, arguments, exchanges). The others are written by code
+  // from exact figures (votes, where it stands) and checked exactly; the AI can't see those
+  // figures, so it would wrongly call them unsupported.
+  const lines = m.scenes.filter(s => !s.hidden && ['context', 'argument', 'clash'].includes(s.onScreen.template))
     .flatMap(s => s.lines.map(l => ({ scene: s.id, ...l })));
   if (!lines.length) return [];
   const refs = [...new Set(lines.flatMap(l => l.sources))];
