@@ -1,0 +1,86 @@
+// Video Studio: the scene manifest, the single source of truth for a video's script, voice,
+// captions and pictures (design §7.2). Versioned and validated on every read and write.
+//
+// The AI only ever fills `lines[].text` and `lines[].sources`. Everything shown on screen comes
+// from the snapshot by statement reference, so a card always shows the debate's own words.
+// Templates and actions are chosen by the application from fixed lists: no code, HTML, paths or
+// URLs ever come from AI text.
+
+export const MANIFEST_VERSION = 1;
+
+export const TEMPLATES = ['opening', 'context', 'argument', 'clash', 'voting', 'close', 'app'] as const;
+export type Template = typeof TEMPLATES[number];
+export type Side = 'for' | 'against';
+
+// One narrated line: voiced on its own, so its measured length gives the next line's start (the cue)
+export type Line = { id: string; text: string; sources: string[] };
+
+// What a scene shows, by reference into the snapshot (never free text from the AI)
+export type OnScreen =
+  | { template: 'opening' }
+  | { template: 'context'; framework?: string }                 // a framework ref, if any
+  | { template: 'argument'; side: Side; claim: string; parts: string[] }   // warrant / evidence / impact refs
+  | { template: 'clash'; pairs: { claim: string; answer: string }[] }      // rebuttal or turn answering a claim
+  | { template: 'voting' }
+  | { template: 'close' }
+  | { template: 'app'; view: 'map' };                              // an approved app view
+
+// A tutorial action, named from a reviewed list; it runs when its cue line starts
+export type Action = { cue: string; run: string; args?: Record<string, string> };
+
+export type Scene = { id: string; onScreen: OnScreen; lines: Line[]; actions?: Action[]; hidden?: boolean };
+
+export type Manifest = {
+  schemaVersion: typeof MANIFEST_VERSION;
+  videoType: 'debate' | 'tutorial';
+  locale: 'en-GB';
+  snapshotId: string | null;
+  snapshotHash: string | null;
+  settings: { voice: string; speed: number; firstSide: Side; targetSeconds: number; scriptBy: 'ai' | 'template' };
+  scenes: Scene[];
+};
+
+export class ManifestError extends Error {}
+
+const isStr = (v: unknown): v is string => typeof v === 'string';
+const REF = /^[A-Z]{1,3}\d{0,3}$/;          // CF1, CA2, E27, RB1, FW1, R
+const ID = /^[a-z][a-z0-9_-]{0,40}$/;
+
+/** Check a manifest's shape (throws ManifestError naming the first problem). */
+export function validateManifest(m: unknown): Manifest {
+  const fail = (msg: string): never => { throw new ManifestError(msg); };
+  if (!m || typeof m !== 'object') fail('Not an object');
+  const x = m as Manifest;
+  if (x.schemaVersion !== MANIFEST_VERSION) fail(`Unknown schema version ${String(x.schemaVersion)}`);
+  if (x.videoType !== 'debate' && x.videoType !== 'tutorial') fail('Bad videoType');
+  if (!x.settings || !isStr(x.settings.voice) || typeof x.settings.speed !== 'number') fail('Bad settings');
+  if (x.settings.speed < 0.8 || x.settings.speed > 1.2) fail('Speed must be 0.8–1.2 (never speed speech up to hide a mismatch)');
+  if (!Array.isArray(x.scenes) || !x.scenes.length || x.scenes.length > 40) fail('1–40 scenes');
+  const ids = new Set<string>(), lineIds = new Set<string>();
+  for (const s of x.scenes) {
+    if (!isStr(s.id) || !ID.test(s.id) || ids.has(s.id)) fail(`Bad or repeated scene id ${String(s.id)}`);
+    ids.add(s.id);
+    if (!s.onScreen || !(TEMPLATES as readonly string[]).includes(s.onScreen.template)) fail(`Scene ${s.id}: unknown template`);
+    const o = s.onScreen;
+    const refs = o.template === 'argument' ? [o.claim, ...o.parts] : o.template === 'clash' ? o.pairs.flatMap(p => [p.claim, p.answer])
+      : o.template === 'context' && o.framework ? [o.framework] : [];
+    for (const r of refs) if (!isStr(r) || !REF.test(r)) fail(`Scene ${s.id}: bad statement reference ${String(r)}`);
+    if (!Array.isArray(s.lines) || s.lines.length > 20) fail(`Scene ${s.id}: up to 20 lines`);
+    for (const l of s.lines) {
+      if (!isStr(l.id) || !ID.test(l.id) || lineIds.has(l.id)) fail(`Scene ${s.id}: bad or repeated line id ${String(l.id)}`);
+      lineIds.add(l.id);
+      if (!isStr(l.text) || !l.text.trim() || l.text.length > 600) fail(`Line ${l.id}: text must be 1–600 characters`);
+      if (/[<>{}`]/.test(l.text)) fail(`Line ${l.id}: no markup in narration`);
+      if (!Array.isArray(l.sources) || l.sources.some(r => !isStr(r) || !REF.test(r))) fail(`Line ${l.id}: bad sources`);
+    }
+    for (const a of s.actions ?? []) {
+      if (!isStr(a.cue) || !s.lines.some(l => l.id === a.cue)) fail(`Scene ${s.id}: action cue ${String(a.cue)} has no line`);
+      if (!isStr(a.run) || !/^[a-z][a-zA-Z.]{1,60}$/.test(a.run)) fail(`Scene ${s.id}: bad action name`);
+    }
+  }
+  return x;
+}
+
+/** Narration words, for timing estimates (about 150 a minute for the default voice; tuned in Phase 1). */
+export const wordCount = (s: string) => (s.match(/[\p{L}\p{N}'’-]+/gu) ?? []).length;
+export const WORDS_PER_SECOND = 2.6;
