@@ -8,6 +8,7 @@ import { aiComplete, AiUnavailable } from '@/lib/ai/gateway';
 import { MANIFEST_VERSION, WORDS_PER_SECOND, wordCount, type Line, type Manifest, type Scene, type Side } from './manifest';
 import type { Selection } from './select';
 import type { Snapshot, SnapStatement } from './snapshot';
+import { standing } from './standing';
 
 export type ScriptResult = { manifest: Manifest; notes: string[]; ai: { used: boolean; model?: string; tokensIn?: number; tokensOut?: number } };
 
@@ -20,13 +21,25 @@ const dayText = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day
 
 /** The scenes, in order, before any narration is written. */
 function plan(snap: Snapshot, sel: Selection): Scene[] {
-  const scenes: Scene[] = [{ id: 'opening', onScreen: { template: 'opening' }, lines: [] }];
+  const sides = { for: sel.arguments.filter(a => a.side === 'for').length, against: sel.arguments.filter(a => a.side === 'against').length };
+  const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`;
+  const points = [
+    'The question being debated',
+    `${n(sides.for, 'argument')} for and ${sides.against} against, with their evidence`,
+    ...(sel.clash.length ? ['The key exchanges between the sides'] : []),
+    'How members have voted, and which side is ahead',
+  ].map(p => p.slice(0, 90));
+  const scenes: Scene[] = [
+    { id: 'intro', onScreen: { template: 'intro', points }, lines: [] },
+    { id: 'opening', onScreen: { template: 'opening' }, lines: [] },
+  ];
   scenes.push({ id: 'context', onScreen: { template: 'context', ...(sel.framework ? { framework: sel.framework } : {}) }, lines: [] });
   const count: Record<Side, number> = { for: 0, against: 0 };
   for (const a of sel.arguments) scenes.push({ id: `arg_${a.side}_${++count[a.side]}`, onScreen: { template: 'argument', side: a.side, claim: a.claim, parts: a.parts }, lines: [] });
   if (sel.clash.length) scenes.push({ id: 'clash', onScreen: { template: 'clash', pairs: sel.clash }, lines: [] });
   scenes.push({ id: 'voting', onScreen: { template: 'voting' }, lines: [] });
-  scenes.push({ id: 'close', onScreen: { template: 'close' }, lines: [] });
+  scenes.push({ id: 'standing', onScreen: { template: 'standing' }, lines: [] });
+  scenes.push({ id: 'outro', onScreen: { template: 'outro', link: 'debate' }, lines: [] });
   return scenes;
 }
 
@@ -47,19 +60,45 @@ function votingLines(snap: Snapshot): Omit<Line, 'id'>[] {
   else out.push({ text: 'Nobody has voted on the resolution itself yet.', sources: ['R'] });
   if (ru.agree + ru.disagree > 0) out.push({ text: `Adding up the votes on the individual arguments, the balance stands at ${pct(ru.agree, ru.disagree)} per cent for and ${100 - pct(ru.agree, ru.disagree)} per cent against, from ${v.debateVoters} ${v.debateVoters === 1 ? 'member' : 'members'} in all.`, sources: ['R'] });
   out.push(snap.resolution.status === 'open'
-    ? { text: `These figures are as of ${asOfText(snap.capturedAt)}, and they can change while the debate is open.`, sources: ['R'] }
+    ? { text: `These figures are as of ${asOfText(snap.capturedAt)}.`, sources: ['R'] }
     : { text: 'These are the final figures: the debate has closed.', sources: ['R'] });
   return out;
 }
 
-function closeLines(snap: Snapshot): Omit<Line, 'id'>[] {
-  const r = snap.resolution;
-  if (r.status === 'closed' && r.decision) {
-    const d = r.decision === 'draw' ? 'the debate was declared a draw' : `the decision recorded was ${r.decision === 'for' ? 'for' : 'against'} the resolution`;
-    return [{ text: `When it closed, ${d}.`, sources: ['R'] }, { text: 'You can read every argument on new.vote.', sources: ['R'] }];
+// The same welcome in every video (voiced once, then always from the cache), then what this one covers
+function introLines(snap: Snapshot, sel: Selection): Omit<Line, 'id'>[] {
+  const from = snap.society ? ` from ${snap.society.name}` : '';
+  return [
+    { text: 'Welcome to new.vote, where groups and organisations debate, vote and decide things together.', sources: [] },
+    { text: `In this video, you'll hear the main arguments on each side of a debate${from}${sel.clash.length ? ', and how each side answers the other' : ''}. Then you'll see how members have voted, and which side is currently ahead.`, sources: ['R'] },
+  ];
+}
+
+function standingLines(snap: Snapshot): Omit<Line, 'id'>[] {
+  const st = standing(snap), side = (s: 'for' | 'against') => s === 'for' ? 'the case for' : 'the case against';
+  if (!st.overall) return [{ text: 'There isn’t enough in the debate yet to say which side is ahead.', sources: ['R'] }];
+  const out: Omit<Line, 'id'>[] = [{ text: 'So where does the debate stand?', sources: ['R'] }];
+  if (st.completeness) {
+    const stronger = st.completeness.for === st.completeness.against ? null : st.completeness.for > st.completeness.against ? 'for' : 'against';
+    out.push({ text: stronger
+      ? `Looking at how complete the arguments are, with warrants, evidence and impacts behind each claim, ${side(stronger)} is stronger, with ${st.completeness[stronger]} per cent of the points.`
+      : 'Looking at how complete the arguments are, with warrants, evidence and impacts behind each claim, the two sides are even.', sources: ['R'] });
   }
-  if (r.status === 'closed') return [{ text: 'The debate has closed. You can read every argument on new.vote.', sources: ['R'] }];
-  return [{ text: 'The debate is still open.', sources: ['R'] }, { text: 'To add your own argument, vote, or ask a question, join the debate on new.vote.', sources: ['R'] }];
+  out.push({ text: st.ahead
+    ? `Taking votes and argument completeness together, ${side(st.ahead)} is currently ahead on these measures${st.close ? ', but it’s close' : ''}.`
+    : 'Taking votes and argument completeness together, the two sides are level on these measures.', sources: ['R'] });
+  if (snap.resolution.status === 'open') out.push({ text: 'That’s not a verdict, and it can change while the debate is open.', sources: ['R'] });
+  else if (snap.resolution.decision) out.push({ text: `The decision recorded when the debate closed was ${snap.resolution.decision === 'draw' ? 'a draw' : `${snap.resolution.decision} the resolution`}.`, sources: ['R'] });
+  return out;
+}
+
+function outroLines(snap: Snapshot): Omit<Line, 'id'>[] {
+  return [
+    snap.resolution.status === 'open'
+      ? { text: 'The debate is still open. To read every argument, add your own, or vote, follow the link on screen.', sources: ['R'] }
+      : { text: 'To read every argument in full, follow the link on screen.', sources: ['R'] },
+    { text: 'To find out more about new.vote, visit new.vote.', sources: [] },
+  ];
 }
 
 // ── Template lines (no AI): the debate's own words ───────────────────────────
@@ -154,7 +193,7 @@ export async function writeScript(snap: Snapshot, sel: Selection, opts: {
   const get = (ref: string) => snap.statements.find(s => s.ref === ref);
   const scenes = plan(snap, sel);
   const notes: string[] = [];
-  const fixed: Record<string, Omit<Line, 'id'>[]> = { opening: openingLines(snap), voting: votingLines(snap), close: closeLines(snap) };
+  const fixed: Record<string, Omit<Line, 'id'>[]> = { intro: introLines(snap, sel), opening: openingLines(snap), voting: votingLines(snap), standing: standingLines(snap), outro: outroLines(snap) };
 
   // Word budgets for the AI scenes: what's left after the fixed lines, shared out
   const fixedWords = Object.values(fixed).flat().reduce((n, l) => n + wordCount(l.text), 0);

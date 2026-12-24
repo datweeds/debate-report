@@ -8,7 +8,7 @@
 
 export const MANIFEST_VERSION = 1;
 
-export const TEMPLATES = ['opening', 'context', 'argument', 'clash', 'voting', 'close', 'app'] as const;
+export const TEMPLATES = ['intro', 'opening', 'context', 'argument', 'clash', 'voting', 'standing', 'close', 'outro', 'app'] as const;
 export type Template = typeof TEMPLATES[number];
 export type Side = 'for' | 'against';
 
@@ -17,12 +17,15 @@ export type Line = { id: string; text: string; sources: string[] };
 
 // What a scene shows, by reference into the snapshot (never free text from the AI)
 export type OnScreen =
+  | { template: 'intro'; points: string[] }                     // new.vote, contact details, and what the video covers
   | { template: 'opening' }
   | { template: 'context'; framework?: string }                 // a framework ref, if any
   | { template: 'argument'; side: Side; claim: string; parts: string[] }   // warrant / evidence / impact refs
   | { template: 'clash'; pairs: { claim: string; answer: string }[] }      // rebuttal or turn answering a claim
   | { template: 'voting' }
+  | { template: 'standing' }                                      // where the debate stands, by code
   | { template: 'close' }
+  | { template: 'outro'; link: 'debate' | 'site' }                  // the finishing sequence and its link
   | { template: 'app'; view: 'map' };                              // an approved app view
 
 // A tutorial action, named from a reviewed list; it runs when its cue line starts
@@ -65,6 +68,8 @@ export function validateManifest(m: unknown): Manifest {
     const refs = o.template === 'argument' ? [o.claim, ...o.parts] : o.template === 'clash' ? o.pairs.flatMap(p => [p.claim, p.answer])
       : o.template === 'context' && o.framework ? [o.framework] : [];
     for (const r of refs) if (!isStr(r) || !REF.test(r)) fail(`Scene ${s.id}: bad statement reference ${String(r)}`);
+    if (o.template === 'intro' && (!Array.isArray(o.points) || o.points.length > 4 || o.points.some(p => !isStr(p) || !p.trim() || p.length > 90 || /[<>{}`]/.test(p)))) fail(`Scene ${s.id}: up to 4 plain points of 90 characters`);
+    if (o.template === 'outro' && o.link !== 'debate' && o.link !== 'site') fail(`Scene ${s.id}: outro link must be debate or site`);
     if (!Array.isArray(s.lines) || s.lines.length > 20) fail(`Scene ${s.id}: up to 20 lines`);
     for (const l of s.lines) {
       if (!isStr(l.id) || !ID.test(l.id) || lineIds.has(l.id)) fail(`Scene ${s.id}: bad or repeated line id ${String(l.id)}`);

@@ -4,6 +4,7 @@ import { aiComplete } from '@/lib/ai/gateway';
 import { wordCount, WORDS_PER_SECOND, type Manifest } from './manifest';
 import { featurable, type Snapshot } from './snapshot';
 import type { Selection } from './select';
+import { standing } from './standing';
 
 export type ReviewItem = {
   severity: 'blocking' | 'advisory';
@@ -36,7 +37,8 @@ export function checkScript(m: Manifest, snap: Snapshot, sel?: Selection): Revie
   const voteNumbers = new Set<number>([snap.votes.resolution.agree, snap.votes.resolution.disagree, snap.votes.resolution.voters,
     snap.votes.rolledUp.agree, snap.votes.rolledUp.disagree, snap.votes.debateVoters,
     ...(() => { const a = snap.votes.rolledUp.agree, d = snap.votes.rolledUp.disagree; if (!a && !d) return []; const p = Math.round(a / (a + d) * 100); return [p, 100 - p]; })(),
-    date.getUTCFullYear(), date.getUTCDate(), date.getUTCHours(), date.getUTCMinutes(), date.getHours(), date.getMinutes(), 0, 100]);
+    date.getUTCFullYear(), date.getUTCDate(), date.getUTCHours(), date.getUTCMinutes(), date.getHours(), date.getMinutes(), 0, 100,
+    ...(() => { const st = standing(snap); return [st.votes, st.completeness, st.overall].flatMap(x => x ? [x.for, x.against] : []); })()]);
 
   for (const s of m.scenes.filter(x => !x.hidden)) {
     const o = s.onScreen;
@@ -50,7 +52,9 @@ export function checkScript(m: Manifest, snap: Snapshot, sel?: Selection): Revie
       else if (st.type === 'evidence' && !st.hasSource) items.push({ severity: 'advisory', code: 'evidence-unsourced', scene: s.id, source: r, reason: `Evidence ${r} has no source link.`, fix: 'Accept with a reason, or feature sourced evidence.' });
     }
     for (const l of s.lines) {
-      // Source tracing: every line cites a statement shown in this scene (or the resolution)
+      // Source tracing: every line cites a statement shown in this scene (or the resolution); the
+      // fixed welcome and sign-off lines are about new.vote, not the debate
+      if (!l.sources.length && (o.template === 'intro' || o.template === 'outro')) continue;
       if (!l.sources.length) items.push({ severity: 'blocking', code: 'no-source', scene: s.id, line: l.id, reason: 'This line has no supporting statement.', fix: 'Cite the statement it draws on, or remove the line.' });
       for (const r of l.sources) if (!sceneRefs.has(r)) items.push({ severity: 'blocking', code: 'source-not-in-scene', scene: s.id, line: l.id, source: r, reason: `Cites ${r}, which isn’t featured in this scene.`, fix: 'Cite a statement the scene shows, or change what it features.' });
       // Numbers must come from the cited statements (or, in code-written lines, the totals and date)
