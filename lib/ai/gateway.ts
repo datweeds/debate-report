@@ -48,6 +48,9 @@ export async function loadSocietyAi(societyId: number): Promise<SocietyAi | null
   return r;
 }
 
+/** The platform's prices for a tier, US$ per million tokens in and out. */
+export const platformPrices = (tier: Tier) => ({ i: PLATFORM[tier].inPrice, o: PLATFORM[tier].outPrice });
+
 const cost = (tokensIn: number, tokensOut: number, inPrice: number, outPrice: number) =>
   (tokensIn * inPrice + tokensOut * outPrice) / 1_000_000;
 

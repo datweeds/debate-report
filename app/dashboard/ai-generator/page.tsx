@@ -2,7 +2,7 @@
 
 import UpgradeInvite, { isPlanBlock, type PlanBlock } from '@/components/UpgradeInvite';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo, type ReactNode } from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -18,12 +18,29 @@ type ArgItem = {
   rebuts?: string;
   strength?: number; strength_label?: string;
   source?: string;   // which source material it draws on: S1, S2… or AI
+  family?: string;   // shared by versions of the same argument across sets
 };
 
 type SourceInfo = { label: string; name: string; truncated?: boolean };
-type ArgResults = { for: ArgItem[]; against: ArgItem[]; rebuttals: ArgItem[]; sources?: SourceInfo[]; only_sources?: boolean; partial?: boolean };
+type ArgResults = { for: ArgItem[]; against: ArgItem[]; rebuttals: ArgItem[]; sources?: SourceInfo[]; only_sources?: boolean; partial?: boolean;
+  compared?: boolean | 'failed' };   // compared with the earlier sets (true), or that failed
 type QuotaInfo = { quota: number; used: number; remaining: number };
-type Session = { id: string; results: ArgResults };
+type Session = { id: string; created_at: string; results: ArgResults };
+type AiInfo = { mode: 'platform' | 'own' | 'off'; estimate: number; compare: number; sourcesMax: number; left: number | null; limit: number | null; shared: number; exempt: boolean };
+
+type GroupKey = 'for' | 'against' | 'rebuttal';
+type ResKey = 'for' | 'against' | 'rebuttals';
+const RES: Record<GroupKey, ResKey> = { for: 'for', against: 'against', rebuttal: 'rebuttals' };
+const GROUP_KEYS: GroupKey[] = ['for', 'against', 'rebuttal'];
+// One argument in one set
+type Version = { sid: string; at: string; g: GroupKey; i: number; item: ArgItem };
+// Must match lib/argueHistory familyOf: sets from before families existed have one per argument
+const familyOf = (sid: string, g: GroupKey, i: number, item: ArgItem) => item.family ?? `${sid}:${RES[g]}:${i}`;
+// Selection keys name the set too: "<set id>|for-0-claim"
+const PARTS = ['claim', 'evidence', 'warrant'] as const;
+const keysOf = (v: Version) => PARTS.filter(p => v.item[p]).map(p => `${v.sid}|${v.g}-${v.i}-${p}`);
+const when = (at: string) => new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const usd = (n: number) => n < 0.01 ? 'under $0.01' : `$${n.toFixed(2)}`;
 
 function StrengthBar({ strength }: { strength?: number }) {
   if (!strength) return null;
@@ -40,19 +57,23 @@ function StrengthBar({ strength }: { strength?: number }) {
 }
 
 function ArgCard({
-  item, groupKey, index, selected, onToggle, alreadyAdded, sources,
+  sid, item, groupKey, index, selected, onToggle, alreadyAdded, sources, title, badges, footer,
 }: {
+  sid: string;
   sources?: SourceInfo[];
   item: ArgItem;
-  groupKey: 'for' | 'against' | 'rebuttal';
+  groupKey: GroupKey;
   index: number;
   selected: Set<string>;
   onToggle: (key: string) => void;
   alreadyAdded: (key: string) => boolean;
+  title?: string;
+  badges?: ReactNode;
+  footer?: ReactNode;
 }) {
-  const claimKey   = `${groupKey}-${index}-claim`;
-  const evidenceKey = `${groupKey}-${index}-evidence`;
-  const warrantKey  = `${groupKey}-${index}-warrant`;
+  const claimKey   = `${sid}|${groupKey}-${index}-claim`;
+  const evidenceKey = `${sid}|${groupKey}-${index}-evidence`;
+  const warrantKey  = `${sid}|${groupKey}-${index}-warrant`;
 
   const accent = groupKey === 'for' ? 'border-emerald-800/40 bg-emerald-500/5' :
                  groupKey === 'against' ? 'border-rose-800/40 bg-rose-500/5' :
@@ -86,13 +107,14 @@ function ArgCard({
   return (
     <div className={`rounded-xl border ${accent} overflow-hidden`}>
       <div className="px-4 py-3 border-b border-slate-800/60">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className={`h-2 w-2 rounded-full flex-shrink-0 ${dot}`} />
           <span className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
-            {groupKey === 'for' ? `For · Argument ${index + 1}` :
+            {title ?? (groupKey === 'for' ? `For · Argument ${index + 1}` :
              groupKey === 'against' ? `Against · Argument ${index + 1}` :
-             `Rebuttal ${index + 1}${item.rebuts ? ` (rebuts ${item.rebuts})` : ''}`}
+             `Rebuttal ${index + 1}${item.rebuts ? ` (rebuts ${item.rebuts})` : ''}`)}
           </span>
+          {badges}
           {item.strength !== undefined && <StrengthBar strength={item.strength} />}
           {item.source && sources?.length ? (
             <span className="ml-auto flex-shrink-0 rounded-full border border-slate-700 px-2 py-0.5 text-[10px] text-slate-400"
@@ -107,6 +129,34 @@ function ArgCard({
         <Row label="Evidence" text={item.evidence} desc={item.evidence_desc} k={evidenceKey} />
         <Row label="Warrant"  text={item.warrant}  desc={item.warrant_desc}  k={warrantKey} />
       </div>
+      {footer}
+    </div>
+  );
+}
+
+// What a generation costs, and the AI credit left to pay for it
+function CostLine({ ai, regenerate, hasSources }: { ai: AiInfo; regenerate: boolean; hasSources: boolean }) {
+  if (ai.mode === 'off') return <p className="text-xs text-amber-400 mt-3">AI is switched off for this Society.</p>;
+  const each = ai.estimate + (regenerate ? ai.compare : 0);
+  const short = ai.left != null && ai.left < each;
+  return (
+    <div className="mt-3 rounded-lg border border-slate-800 bg-slate-900/40 px-3 py-2 text-xs text-slate-400 space-y-1">
+      <p>
+        <span className="text-slate-300">Cost:</span> about {usd(each)} of AI {regenerate ? 'to regenerate' : 'to generate'} a set
+        {regenerate && ai.compare >= 0.005 ? ` (including ${usd(ai.compare)} to compare it with earlier sets)` : regenerate ? ' (including comparing it with earlier sets)' : ''}
+        {hasSources ? `, plus up to ${usd(ai.sourcesMax)} for your source material` : ''}.
+        {ai.mode === 'own' && ' Charged to this Society’s own AI account.'}
+      </p>
+      <p>
+        <span className="text-slate-300">AI credit:</span>{' '}
+        {ai.left == null
+          ? (ai.exempt ? 'not limited for you (Sys Admin).' : ai.mode === 'own' ? 'no monthly budget is set for this Society’s own AI account.' : 'this Society’s plan sets no monthly AI limit.')
+          : <>
+              {usd(ai.left)} of {usd(ai.limit ?? 0)} left this month{ai.mode === 'own' ? ' in this Society’s AI budget' : ai.shared > 1 ? `, shared by ${ai.shared} Societies` : ' for this Society'}
+              {each > 0 && !short ? `: enough for about ${Math.floor(ai.left / each)} more` : ''}.
+            </>}
+      </p>
+      {short && <p className="text-amber-400">There may not be enough AI credit left for another set this month.</p>}
     </div>
   );
 }
@@ -126,7 +176,13 @@ export default function AiGeneratorPage() {
   const [stmtId,      setStmtId]      = useState('');
 
   const [quota,       setQuota]       = useState<QuotaInfo | null>(null);
-  const [session,     setSession]     = useState<Session | null>(null);
+  // Every set generated for this statement, newest first, and the one on screen
+  const [history,     setHistory]     = useState<Session[]>([]);
+  const [viewId,      setViewId]      = useState<string | null>(null);
+  const session = history.find(h => h.id === viewId) ?? history[0] ?? null;
+  const [ai,          setAi]          = useState<AiInfo | null>(null);
+  const [openFamilies, setOpenFamilies] = useState<Set<string>>(new Set());   // "all versions" shown
+  const [showEarlier, setShowEarlier] = useState(false);
   const [generating,  setGenerating]  = useState(false);
   const [genError,    setGenError]    = useState('');
   const [upgrade, setUpgrade] = useState<PlanBlock | null>(null);
@@ -159,7 +215,7 @@ export default function AiGeneratorPage() {
 
   // Load statements when debate changes
   useEffect(() => {
-    if (!debateId) { setStatements([]); setStmtId(''); setSession(null); setQuota(null); return; }
+    if (!debateId) { setStatements([]); setStmtId(''); setHistory([]); setQuota(null); return; }
     fetch(`/api/chamber/${debateId}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => {
@@ -186,15 +242,21 @@ export default function AiGeneratorPage() {
   const pollAgain = useRef<(id: string) => void>(() => {});
   const loadSession = useCallback(async (id: string): Promise<boolean> => {
     if (pollRef.current) { clearTimeout(pollRef.current); pollRef.current = null; }
-    if (!id) { setSession(null); setQuota(null); setRunning(null); return false; }
+    if (!id) { setHistory([]); setQuota(null); setRunning(null); return false; }
     try {
       const r = await fetch(`/api/statements/${id}/argue`);
       if (!r.ok || stmtRef.current !== id) return false;
       const d = await r.json();
       setQuota({ quota: d.quota, used: d.used, remaining: d.remaining });
+      setAi(d.ai ?? null);
       if (d.session) {
-        if (shownRef.current !== d.session.id) { shownRef.current = d.session.id; setSession(d.session); setSelected(new Set()); }
-      } else { shownRef.current = null; setSession(null); }
+        // A new set: show it (the earlier ones stay in the history)
+        if (shownRef.current !== d.session.id) {
+          shownRef.current = d.session.id;
+          setHistory(d.history?.length ? d.history : [d.session]); setViewId(d.session.id);
+          setSelected(new Set()); setOpenFamilies(new Set());
+        }
+      } else { shownRef.current = null; setHistory([]); }
       setRunning(d.running ? d.running.started_at : null);
       if (d.running) {
         setGenError('');
@@ -251,46 +313,69 @@ export default function AiGeneratorPage() {
     });
   }
 
+  // Every version of every argument, by family, newest first
+  const families = useMemo(() => {
+    const m = new Map<string, Version[]>();
+    for (const h of history) for (const g of GROUP_KEYS) (h.results[RES[g]] ?? []).forEach((item, i) => {
+      const f = familyOf(h.id, g, i, item);
+      m.set(f, [...(m.get(f) ?? []), { sid: h.id, at: h.created_at, g, i, item }]);
+    });
+    return m;
+  }, [history]);
+
+  // New in a set: compared with the earlier sets and matching none of them
+  const isNew = (h: Session, g: GroupKey, i: number, item: ArgItem) =>
+    h.results.compared === true && !(families.get(familyOf(h.id, g, i, item)) ?? []).some(v => v.at < h.created_at);
+  const newCount = (h: Session) => GROUP_KEYS.reduce((n, g) => n + (h.results[RES[g]] ?? []).filter((it, i) => isNew(h, g, i, it)).length, 0);
+
   function alreadyAdded(k: string): boolean {
-    if (!session) return false;
-    const parts = k.split('-');
-    const group = parts[0] as 'for' | 'against' | 'rebuttal';
-    const idx = parseInt(parts[1]);
-    const part = parts[2] as 'claim' | 'evidence' | 'warrant';
-    const arr = group === 'for' ? session.results.for :
-                group === 'against' ? session.results.against :
-                session.results.rebuttals;
-    return !!(arr[idx] as Record<string, unknown>)?.[`${part}_id`];
+    const [sid, rest] = k.split('|');
+    const h = history.find(x => x.id === sid);
+    if (!h || !rest) return false;
+    const [group, idx, part] = rest.split('-') as [GroupKey, string, string];
+    return !!(h.results[RES[group]]?.[parseInt(idx)] as Record<string, unknown> | undefined)?.[`${part}_id`];
+  }
+
+  // Pick one version of an argument: select its parts, and none of the other versions'
+  function chooseVersion(family: string, v: Version) {
+    const others = (families.get(family) ?? []).flatMap(keysOf);
+    setSelected(prev => {
+      const next = new Set([...prev].filter(k => !others.includes(k)));
+      for (const k of keysOf(v)) if (!alreadyAdded(k)) next.add(k);
+      return next;
+    });
   }
 
   function selectAll() {
     if (!session) return;
     const keys: string[] = [];
-    (['for', 'against', 'rebuttal'] as const).forEach(g => {
-      const arr = g === 'for' ? session.results.for : g === 'against' ? session.results.against : session.results.rebuttals;
-      arr.forEach((item, i) => {
-        if (item.claim    && !alreadyAdded(`${g}-${i}-claim`))    keys.push(`${g}-${i}-claim`);
-        if (item.evidence && !alreadyAdded(`${g}-${i}-evidence`)) keys.push(`${g}-${i}-evidence`);
-        if (item.warrant  && !alreadyAdded(`${g}-${i}-warrant`))  keys.push(`${g}-${i}-warrant`);
-      });
-    });
+    GROUP_KEYS.forEach(g => (session.results[RES[g]] ?? []).forEach((item, i) => {
+      for (const k of keysOf({ sid: session.id, at: session.created_at, g, i, item })) if (!alreadyAdded(k)) keys.push(k);
+    }));
     setSelected(new Set(keys));
   }
 
   async function addSelected() {
-    if (!stmtId || !session || selected.size === 0) return;
+    if (!stmtId || selected.size === 0) return;
     setAdding(true); setAddError(''); setAddSuccess('');
+    // Grouped by the set each part came from
+    const bySet = new Map<string, string[]>();
+    for (const k of selected) { const [sid, rest] = k.split('|'); if (rest) bySet.set(sid, [...(bySet.get(sid) ?? []), rest]); }
+    let added = 0;
     try {
-      const r = await fetch(`/api/statements/${stmtId}/argue/create`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId: session.id, items: Array.from(selected) }),
-      });
-      const d = await r.json();
-      if (!r.ok) { setAddError(d.error ?? 'Failed to add'); return; }
-      setSession({ ...session, results: d.results });
-      setSelected(new Set());
-      setAddSuccess(`Added ${selected.size} item${selected.size !== 1 ? 's' : ''} to the debate.`);
+      for (const [sid, items] of bySet) {
+        const r = await fetch(`/api/statements/${stmtId}/argue/create`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId: sid, items }),
+        });
+        const d = await r.json();
+        if (!r.ok) { setAddError(d.error ?? 'Failed to add'); break; }
+        setHistory(hs => hs.map(h => h.id === sid ? { ...h, results: { ...h.results, ...d.results } } : h));
+        setSelected(prev => new Set([...prev].filter(k => !k.startsWith(`${sid}|`))));
+        added += items.length;
+      }
+      if (added) setAddSuccess(`Added ${added} item${added !== 1 ? 's' : ''} to the debate.`);
     } catch {
       setAddError('Network error. Please try again.');
     } finally {
@@ -308,6 +393,63 @@ export default function AiGeneratorPage() {
   ] : [];
 
   const anySelected = selected.size > 0;
+
+  // Arguments in other sets with no version in this one: the latest version of each
+  const earlier: Version[] = !session ? [] : [...families.values()]
+    .filter(vs => !vs.some(v => v.sid === session.id))
+    .map(vs => vs[0]);
+
+  // A card for one argument in a set, with whether it's new and its other versions
+  function card(h: Session, g: GroupKey, i: number, item: ArgItem, fromEarlier = false) {
+    const fam = familyOf(h.id, g, i, item);
+    const versions = families.get(fam) ?? [];
+    const others = versions.filter(v => !(v.sid === h.id && v.g === g && v.i === i));
+    const seenBefore = versions.some(v => v.at < h.created_at);
+    const inDebate = others.some(v => v.item.claim_id);
+    const open = openFamilies.has(fam);
+    const me: Version = { sid: h.id, at: h.created_at, g, i, item };
+    const label = g === 'for' ? 'For' : g === 'against' ? 'Against' : 'Rebuttal';
+    const pill = 'flex-shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold';
+    return (
+      <ArgCard key={`${h.id}|${g}-${i}`} sid={h.id} item={item} groupKey={g} index={i}
+        selected={selected} onToggle={toggleKey} alreadyAdded={alreadyAdded} sources={h.results.sources}
+        title={fromEarlier ? `${label} · from ${when(h.created_at)}` : undefined}
+        badges={<>
+          {!fromEarlier && isNew(h, g, i, item) && <span className={`${pill} bg-emerald-500/15 text-emerald-300`}>New</span>}
+          {!fromEarlier && seenBefore && <span className={`${pill} bg-slate-700/60 text-slate-300`}>Seen before</span>}
+          {inDebate && <span className={`${pill} bg-blue-500/15 text-blue-300`} title="Another version of this argument has been added to the debate">A version is in the debate</span>}
+        </>}
+        footer={others.length > 0 ? (
+          <div className="border-t border-slate-800/60 px-4 py-2">
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="button" aria-expanded={open}
+                onClick={() => setOpenFamilies(prev => { const n = new Set(prev); if (n.has(fam)) n.delete(fam); else n.add(fam); return n; })}
+                className="text-xs text-blue-400 hover:text-blue-300">
+                {open ? 'Hide other versions' : `All versions (${versions.length})`}
+              </button>
+              {open && <button type="button" onClick={() => chooseVersion(fam, me)} className="text-xs text-slate-400 hover:text-slate-200">Choose this version</button>}
+            </div>
+            {open && (
+              <div className="mt-2 space-y-2 pb-1">
+                {others.map(v => {
+                  const vh = history.find(x => x.id === v.sid)!;
+                  return (
+                    <ArgCard key={`${v.sid}|${v.g}-${v.i}`} sid={v.sid} item={v.item} groupKey={v.g} index={v.i}
+                      selected={selected} onToggle={toggleKey} alreadyAdded={alreadyAdded} sources={vh.results.sources}
+                      title={`Version from ${when(v.at)}${v.sid === history[0].id ? ' (latest set)' : ''}`}
+                      footer={
+                        <div className="border-t border-slate-800/60 px-4 py-2">
+                          <button type="button" onClick={() => chooseVersion(fam, v)} className="text-xs text-blue-400 hover:text-blue-300">Choose this version</button>
+                        </div>
+                      } />
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : undefined} />
+    );
+  }
   const currentStmt = statements.find(s => s.id === stmtId);
 
   return (
@@ -333,7 +475,7 @@ export default function AiGeneratorPage() {
             <label className="block text-xs text-slate-400 mb-1.5">Debate</label>
             <select
               value={debateId}
-              onChange={e => { setDebateId(e.target.value); setSession(null); setSelected(new Set()); setGenError(''); setAddError(''); setAddSuccess(''); }}
+              onChange={e => { setDebateId(e.target.value); setHistory([]); setSelected(new Set()); setGenError(''); setAddError(''); setAddSuccess(''); }}
               className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-slate-200 focus:border-blue-500 focus:outline-none"
             >
               <option value="">— choose a debate —</option>
@@ -350,7 +492,7 @@ export default function AiGeneratorPage() {
             <label className="block text-xs text-slate-400 mb-1.5">Statement to analyse</label>
             <select
               value={stmtId}
-              onChange={e => { setStmtId(e.target.value); setSession(null); setSelected(new Set()); setGenError(''); setAddError(''); setAddSuccess(''); }}
+              onChange={e => { setStmtId(e.target.value); setHistory([]); setSelected(new Set()); setGenError(''); setAddError(''); setAddSuccess(''); }}
               disabled={!debateId || statements.length === 0}
               className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-slate-200 focus:border-blue-500 focus:outline-none disabled:opacity-50"
             >
@@ -458,8 +600,8 @@ export default function AiGeneratorPage() {
               )}
             </div>
             <div className="flex items-center gap-2">
-              {session && (
-                <span className="text-xs text-slate-500">Previous results loaded</span>
+              {history.length > 0 && (
+                <span className="text-xs text-slate-500">{history.length === 1 ? '1 set kept' : `${history.length} sets kept`}</span>
               )}
               <button
                 onClick={generate}
@@ -486,6 +628,8 @@ export default function AiGeneratorPage() {
             </div>
           </div>
 
+          {ai && <CostLine ai={ai} regenerate={history.length > 0} hasSources={hasSources} />}
+
           {running && (
             <p role="status" aria-live="polite" className="text-xs text-fuchsia-300 mt-3">
               Generating arguments… This can take a minute or two. You can leave this page: the results are saved, and they’ll be here when you come back to this statement.
@@ -504,6 +648,35 @@ export default function AiGeneratorPage() {
         <div className="space-y-5">
           <div className="flex items-center justify-between">
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">3 · Select items to add</p>
+          </div>
+
+          {history.length > 1 && session && (
+            <div className="rounded-xl border border-slate-800 bg-slate-900/40 px-4 py-3 space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <label htmlFor="arg-set" className="text-xs text-slate-400">Showing the set from</label>
+                <select id="arg-set" value={session.id} onChange={e => { setViewId(e.target.value); setOpenFamilies(new Set()); }}
+                  className="rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 text-xs text-slate-200 focus:border-blue-500 focus:outline-none">
+                  {history.map((h, n) => {
+                    const c = newCount(h);
+                    return <option key={h.id} value={h.id}>{when(h.created_at)}{n === 0 ? ' (latest)' : ''} · {h.results.for.length} for, {h.results.against.length} against, {h.results.rebuttals.length} rebuttals{h.results.compared === true ? ` · ${c} new` : ''}</option>;
+                  })}
+                </select>
+                {session.id !== history[0].id && (
+                  <button type="button" onClick={() => setViewId(history[0].id)} className="text-xs text-blue-400 hover:text-blue-300">Back to the latest</button>
+                )}
+              </div>
+              <p className="text-xs text-slate-500">
+                {session.results.compared === true
+                  ? <>Each argument was compared with the earlier sets. <span className="text-emerald-400">New</span> ones make a point (or use evidence) not seen before; the rest are new versions of earlier arguments: open <em>All versions</em> to compare them and pick the best.</>
+                  : session.results.compared === 'failed'
+                    ? 'This set couldn’t be compared with the earlier ones, so its arguments aren’t linked to earlier versions.'
+                    : 'This set was made before sets were compared, so its arguments aren’t linked to other versions.'}
+                {' '}You can add arguments from any set.
+              </p>
+            </div>
+          )}
+
+          <div className="flex items-center justify-end -mt-2">
             <button onClick={selectAll} className="text-xs text-blue-400 hover:text-blue-300 transition-colors">
               Select all available
             </button>
@@ -529,21 +702,25 @@ export default function AiGeneratorPage() {
                 key === 'for' ? 'text-emerald-400' : key === 'against' ? 'text-rose-400' : 'text-blue-400'
               }`}>{label}</p>
               <div className="space-y-3">
-                {items.map((item, i) => (
-                  <ArgCard
-                    key={i}
-                    item={item}
-                    groupKey={key}
-                    index={i}
-                    selected={selected}
-                    onToggle={toggleKey}
-                    alreadyAdded={alreadyAdded}
-                    sources={results.sources}
-                  />
-                ))}
+                {items.map((item, i) => card(session!, key, i, item))}
               </div>
             </div>
           ))}
+
+          {earlier.length > 0 && (
+            <div className="rounded-xl border border-slate-800">
+              <button type="button" onClick={() => setShowEarlier(v => !v)} aria-expanded={showEarlier}
+                className="flex w-full items-center justify-between px-4 py-3 text-left text-sm text-slate-300 hover:bg-slate-800/40">
+                <span>Earlier arguments not in this set <span className="text-slate-500">({earlier.length})</span></span>
+                <span className="text-slate-500">{showEarlier ? '▾' : '▸'}</span>
+              </button>
+              {showEarlier && (
+                <div className="space-y-3 border-t border-slate-800 p-3">
+                  {earlier.map(v => <div key={`${v.sid}|${v.g}-${v.i}`}>{card(history.find(h => h.id === v.sid)!, v.g, v.i, v.item, true)}</div>)}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Add to debate */}
           <div className="sticky bottom-4 rounded-2xl border border-blue-800/30 bg-[#080d1a]/95 backdrop-blur-sm p-4 flex items-center justify-between gap-4">

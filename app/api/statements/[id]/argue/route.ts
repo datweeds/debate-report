@@ -9,6 +9,7 @@ import { openDeep } from '@/lib/societyCrypto';
 import { societyContentAccess } from '@/lib/societies';
 import { gatherSources, sourcesPrompt, SourceError, MAX_DOCS, MAX_FILES, MAX_URLS, type ArgueSource } from '@/lib/argueSources';
 import { AI_OFF, debateE2E, openDebateJson, sealDebateJson } from '@/lib/debateCrypto';
+import { argueAi, linkToHistory, loadHistory } from '@/lib/argueHistory';
 
 export const maxDuration = 60;
 
@@ -27,7 +28,7 @@ async function clearStopped(userId: string) {
     [userId, JSON.stringify({ error: STOPPED })]);
 }
 
-// ── GET — latest session for this statement ───────────────────────────────────
+// ── GET — this statement's sets (newest first), and what a generation costs ───
 
 export async function GET(_req: NextRequest, { params }: Params) {
   const { id } = await params;
@@ -37,13 +38,12 @@ export async function GET(_req: NextRequest, { params }: Params) {
   if (!access?.viewable) return NextResponse.json({ error: 'Statement not found' }, { status: 404 });
   if (await debateE2E(access.resolutionId)) return NextResponse.json({ error: AI_OFF }, { status: 409 });
 
-  const { rows: [row] } = await pool.query(
-    `SELECT id, results, created_at
-     FROM ai_arg_sessions
-     WHERE user_id = $1 AND statement_id = $2
-     ORDER BY created_at DESC LIMIT 1`,
-    [session.sub, id],
-  );
+  const history = await loadHistory(session.sub, id);
+  const row = history[0];
+  const { rows: [deb] } = await pool.query('SELECT customer_id FROM statements WHERE id = $1', [access.resolutionId ?? id]);
+  const societyId: number | null = deb?.customer_id ?? null;
+  const ai = await argueAi(societyId, !!session.isSysAdmin && await isSocietyModerator(session, societyId))
+    .catch(err => { console.error('Argue cost error:', err); return null; });
 
   const { rows: [usage] } = await pool.query(
     `SELECT COUNT(*)::int AS used
@@ -51,8 +51,6 @@ export async function GET(_req: NextRequest, { params }: Params) {
      WHERE user_id = $1 AND created_at >= date_trunc('month', NOW())`,
     [session.sub],
   );
-
-  if (row) row.results = await openDebateJson(row.results);
 
   // A generation still running for this statement, or the last one failing (within the hour)
   await clearStopped(session.sub);
@@ -69,6 +67,8 @@ export async function GET(_req: NextRequest, { params }: Params) {
 
   return NextResponse.json({
     session: row ?? null,
+    history,
+    ai,
     running,
     failure,
     quota,
@@ -215,6 +215,8 @@ type JobInput = {
 
 async function runJob({ jobId, session, id, stmt, material, onlySources }: JobInput) {
   const resolutionId = stmt.resolution_id ?? id;
+  // On Team and Network plans; a Sys Admin may use it in any Society they run
+  const planExempt = !!session.isSysAdmin && await isSocietyModerator(session, stmt.customer_id ?? null);
   const fail = async (failure: Record<string, unknown>) => {
     await pool.query(`UPDATE ai_arg_jobs SET status = 'failed', finished_at = NOW(), failure = $2::jsonb WHERE id = $1`,
       [jobId, await sealDebateJson(resolutionId, failure)]).catch(e => console.error('Argue job update error:', e));
@@ -293,9 +295,7 @@ ${src ? src.rules + '\n' : ''}- Return ONLY valid JSON`;
     try {
       // The Society's chosen AI (new.vote's, its own, or none)
       const { text, tokensOut } = await aiComplete({
-        task: 'debate.argue', tier: 'standard', societyId: stmt.customer_id ?? null,
-        // On Team and Network plans; a Sys Admin may use it in any Society they run
-        planExempt: !!session.isSysAdmin && await isSocietyModerator(session, stmt.customer_id ?? null),
+        task: 'debate.argue', tier: 'standard', societyId: stmt.customer_id ?? null, planExempt,
         system: 'You are an expert debate analyst. Reply with JSON only.', user: prompt, maxTokens: MAX_OUT,
       });
       const parsed = parseArgs(text);
@@ -314,6 +314,10 @@ ${src ? src.rules + '\n' : ''}- Return ONLY valid JSON`;
       console.error('AI argue error:', err);
       return await fail({ error: 'AI generation failed: please try again' });
     }
+
+    // Compare with the earlier sets, linking arguments that are essentially the same (never fatal)
+    results = await linkToHistory(results as Parameters<typeof linkToHistory>[0], await loadHistory(session.sub, id),
+      { societyId: stmt.customer_id ?? null, planExempt });
 
     // Save session, log usage and finish the job together
     const client2 = await pool.connect();
