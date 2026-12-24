@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { lockSafe } from '@/lib/lockSafe';
-import { featurableClaims } from '@/lib/video/select';
+import { featurableClaims, rankedClaims, focusCount } from '@/lib/video/select';
 import {
   videoAccess, projectDetail, projectRow, acceptItem, approve, requestChanges, publish, unpublish, reopenUnpublished,
   retry, cancelStep, cancelProject, refreshProject, deleteProject, videoCost, planExemptFor,
@@ -22,7 +22,10 @@ export async function GET(req: NextRequest, { params }: Params) {
     against: featurableClaims(d.snapshot, 'against').map(s => ({ ref: s.ref, title: s.title })),
   } : { for: [], against: [] };
   const cost = await planExemptFor(a.userId, a.societyId).then(ex => videoCost(a.societyId, ex)).catch(() => null);
-  return NextResponse.json({ ...d, swaps, cost, me: a.userId });
+  // Every claim that could be in focus, most active first, with what its activity is made of
+  const activity = d.snapshot ? rankedClaims(d.snapshot).map(r => ({ ref: r.c.ref, side: r.c.side, title: r.c.title, ...r.a })) : [];
+  const suggested = focusCount(Number((d.project.settings as { targetSeconds?: number })?.targetSeconds) || 210);
+  return NextResponse.json({ ...d, swaps, cost, me: a.userId, activity, suggested });
 }
 
 // PATCH { action, … } — the workflow's steps. Every one is a person's action; nothing here is automatic.

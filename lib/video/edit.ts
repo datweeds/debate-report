@@ -11,21 +11,16 @@
 //   - voice, pace and pronunciation fixes
 //   - narration: the generated voice or the presenter's own recordings, and the presenter's name
 // Anything shown on screen still comes from the snapshot by reference.
-import { validateManifest, VOICE_IDS, PRESENTER_MAX, type Line, type Manifest, type OnScreen, type Pronounce, type Scene } from './manifest';
+import { validateManifest, sceneRefs, VOICE_IDS, PRESENTER_MAX, type Line, type Manifest, type OnScreen, type Pronounce, type Scene } from './manifest';
 import { featurable, type Snapshot } from './snapshot';
-import { partsFor } from './select';
+import { partsFor, isDeep } from './select';
 import { templateScene } from './script';
 
 export { VOICES, VOICE_IDS } from './manifest';
 
 export class EditError extends Error {}
 
-/** The statements a scene shows, by ref (the resolution, R, is always allowed as a source). */
-export function sceneRefs(o: OnScreen): string[] {
-  return ['R', ...(o.template === 'argument' ? [o.claim, ...o.parts]
-    : o.template === 'clash' ? o.pairs.flatMap(p => [p.claim, p.answer])
-    : o.template === 'context' && o.framework ? [o.framework] : [])];
-}
+export { sceneRefs };
 
 const clean = (t: unknown) => String(t ?? '').replace(/[<>{}`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 600);
 
@@ -62,7 +57,7 @@ export function applyEdits(base: Manifest, proposed: unknown, snap: Snapshot): {
     if (b.onScreen.template === 'argument' && eo?.template === 'argument' && eo.claim !== b.onScreen.claim) {
       const c = get(eo.claim);
       if (!c || c.type !== 'claim' || c.side !== b.onScreen.side || !featurable(c)) throw new EditError(`Scene ${id}: ${String(eo.claim)} can’t be featured here`);
-      onScreen = { ...b.onScreen, claim: c.ref, parts: partsFor(snap, c.ref) };
+      onScreen = { ...b.onScreen, claim: c.ref, parts: partsFor(snap, c.ref, isDeep(base.settings.targetSeconds)) };
       swapped = true; changed.push(`${id}: featured ${c.ref} instead of ${b.onScreen.claim}`);
     }
     if (b.onScreen.template === 'clash' && eo?.template === 'clash' && Array.isArray(eo.pairs)) {

@@ -20,5 +20,5 @@ export async function GET(_req: NextRequest, { params }: Params) {
   return page(`<video controls preload="metadata" poster="${src}/poster" title="${esc(v.title)}">
 <source src="${src}/video" type="video/mp4"><track kind="captions" src="${src}/captions" srclang="en" label="English" default></video>
 <noscript><div class="msg"><a href="/v/${esc(token)}" target="_blank" rel="noopener">Watch on new.vote</a></div></noscript>
-<span class="note" aria-hidden="true">AI-narrated · as of ${esc(day(v.capturedAt))}</span>`);
+<span class="note" aria-hidden="true">${v.narrator.startsWith('Narrated by an AI') ? 'AI-narrated' : esc(v.narrator)} · as of ${esc(day(v.capturedAt))}</span>`);
 }

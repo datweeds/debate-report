@@ -100,7 +100,7 @@ async function runScript(job: Job) {
 
   const snap = r.data as Snapshot;
   const s = r.settings as { voice: string; targetSeconds: number; firstSide: 'for' | 'against' };
-  await progress(job.id, 10, 'Choosing the arguments');
+  await progress(job.id, 10, 'Choosing the most debated arguments');
   const sel = selectStatements(snap, { targetSeconds: s.targetSeconds, firstSide: s.firstSide });
   const planExempt = await planExemptFor(r.created_by, r.customer_id);
   await progress(job.id, 25, 'Writing the narration');

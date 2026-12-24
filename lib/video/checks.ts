@@ -1,7 +1,7 @@
 // Video Studio: checks on a script before it is voiced (design §4.4, §11). Exact checks are
 // ordinary code; the optional meaning review asks the AI and is only ever advice to a person.
 import { aiComplete } from '@/lib/ai/gateway';
-import { wordCount, WORDS_PER_SECOND, type Manifest } from './manifest';
+import { wordCount, WORDS_PER_SECOND, sceneRefs as refsOf, type Manifest } from './manifest';
 import { featurable, type Snapshot } from './snapshot';
 import type { Selection } from './select';
 import { standing } from './standing';
@@ -38,11 +38,14 @@ export function checkScript(m: Manifest, snap: Snapshot, sel?: Selection): Revie
     snap.votes.rolledUp.agree, snap.votes.rolledUp.disagree, snap.votes.debateVoters,
     ...(() => { const a = snap.votes.rolledUp.agree, d = snap.votes.rolledUp.disagree; if (!a && !d) return []; const p = Math.round(a / (a + d) * 100); return [p, 100 - p]; })(),
     date.getUTCFullYear(), date.getUTCDate(), date.getUTCHours(), date.getUTCMinutes(), date.getHours(), date.getMinutes(), 0, 100,
-    ...(() => { const st = standing(snap); return [st.votes, st.completeness, st.overall].flatMap(x => x ? [x.for, x.against] : []); })()]);
+    ...(() => { const st = standing(snap); return [st.votes, st.completeness, st.overall].flatMap(x => x ? [x.for, x.against] : []); })(),
+    // The overview's counts: claims on each side, in all, and how many the video focuses on
+    ...(() => { const c = snap.statements.filter(s => s.type === 'claim' && featurable(s)); const f = c.filter(s => s.side === 'for').length, a = c.filter(s => s.side === 'against').length;
+      return [f, a, f + a, m.scenes.filter(s => !s.hidden && s.onScreen.template === 'argument').length]; })()]);
 
   for (const s of m.scenes.filter(x => !x.hidden)) {
     const o = s.onScreen;
-    const sceneRefs = new Set(['R', ...(o.template === 'argument' ? [o.claim, ...o.parts] : o.template === 'clash' ? o.pairs.flatMap(p => [p.claim, p.answer]) : o.template === 'context' && o.framework ? [o.framework] : [])]);
+    const sceneRefs = new Set(refsOf(o));
     // Featured statements must still be featurable
     for (const r of sceneRefs) {
       if (r === 'R') continue;
@@ -87,7 +90,13 @@ export function checkScript(m: Manifest, snap: Snapshot, sel?: Selection): Revie
   if (tot) {
     const share = Math.round(words.for / tot * 100);
     if (sel?.oneSided) items.push({ severity: 'advisory', code: 'one-sided', scene: 'all', reason: `Only the ${sel.oneSided} side has claims that can be featured, so the video can’t be balanced. Say so rather than invent balance.` });
-    else if (share < 45 || share > 55) items.push({ severity: 'advisory', code: 'balance', scene: 'all', reason: `Argument time is ${share}% for and ${100 - share}% against (aim for 45–55%).`, fix: 'Shorten the longer side or lengthen the shorter one, or record why.' });
+    else if (share < 45 || share > 55) {
+      const shown = m.scenes.filter(x => !x.hidden && x.onScreen.template === 'argument').map(x => x.onScreen.template === 'argument' ? x.onScreen.side : null);
+      const f = shown.filter(x => x === 'for').length, a = shown.filter(x => x === 'against').length;
+      items.push(f !== a
+        ? { severity: 'advisory', code: 'balance', scene: 'all', reason: `The focus has ${f} argument${f === 1 ? '' : 's'} for and ${a} against (chosen by activity), so argument time is ${share}% for and ${100 - share}% against.`, fix: 'Accept it if that reflects where the debate is, or change the arguments in focus.' }
+        : { severity: 'advisory', code: 'balance', scene: 'all', reason: `Argument time is ${share}% for and ${100 - share}% against (aim for 45–55%).`, fix: 'Shorten the longer side or lengthen the shorter one, or record why.' });
+    }
   }
   // Length
   const allWords = m.scenes.filter(x => !x.hidden).flatMap(s => s.lines).reduce((n, l) => n + wordCount(l.text), 0);

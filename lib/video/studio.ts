@@ -34,6 +34,7 @@ export const LENGTHS = [
   { seconds: 120, label: 'About 2 minutes', claims: 1 },
   { seconds: 210, label: 'About 3½ minutes', claims: 2 },
   { seconds: 300, label: 'About 5 minutes', claims: 3 },
+  { seconds: 540, label: 'About 9 minutes (in depth)', claims: 4 },
 ] as const;
 const LENGTH_SECONDS: number[] = LENGTHS.map(l => l.seconds);
 

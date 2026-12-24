@@ -4,8 +4,9 @@
 // the read-through and "Needs attention" on the right. Nothing is voiced until the script is
 // approved; every save is a new version, and the checks run again on it.
 import { useMemo, useState } from 'react';
-import { VOICES, PRESENTER_MAX, type Line } from '@/lib/video/manifest';
+import { VOICES, PRESENTER_MAX, sceneRefs, type Line } from '@/lib/video/manifest';
 import Recordings from './Recordings';
+import FocusPanel, { type ClaimActivity } from './FocusPanel';
 import {
   send, btn, btnGhost, card, inputCls, sceneLabel, sceneSeconds, mmss, words, WPS, plural, KIND_LABEL, Notice, CostLine,
   type Manifest, type Scene, type Snapshot, type Item, type Cost,
@@ -16,14 +17,11 @@ type Approval = { stage: string; by: string | null; by_id: string; revoked_at: s
 
 const AI_SCENES = ['context', 'argument', 'clash'];
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
-const sceneRefsOf = (s: Scene): string[] => {
-  const o = s.onScreen;
-  return ['R', ...(o.template === 'argument' ? [o.claim, ...o.parts] : o.template === 'clash' ? o.pairs.flatMap(p => [p.claim, p.answer]) : o.template === 'context' && o.framework ? [o.framework] : [])];
-};
+const sceneRefsOf = (s: Scene): string[] => sceneRefs(s.onScreen);
 
-export default function ScriptEditor({ base, version, latest, manifest, hash, snapshot, items, approvals, approversNeeded, me, swaps, cost, readOnly, onSaved, onViewVersion }: {
+export default function ScriptEditor({ base, version, latest, manifest, hash, snapshot, items, approvals, approversNeeded, me, swaps, cost, readOnly, onSaved, onViewVersion, activity, suggested }: {
   base: string; version: number; latest: number; manifest: Manifest; hash: string; snapshot: Snapshot; items: Item[]; approvals: Approval[];
-  approversNeeded: number; me: string; swaps: Swaps; cost: Cost; readOnly?: boolean;
+  approversNeeded: number; me: string; swaps: Swaps; cost: Cost; readOnly?: boolean; activity: ClaimActivity[]; suggested: number;
   onSaved: () => void; onViewVersion: (n: number | null) => void;
 }) {
   const [draft, setDraft] = useState<Manifest>(() => clone(manifest));
@@ -70,6 +68,8 @@ export default function ScriptEditor({ base, version, latest, manifest, hash, sn
   }
   const save = () => act('save', `${base}/script`, { base: version, manifest: draft });
   const rewrite = (id: string) => act('rewrite', `${base}/script`, { base: version, rewrite: id });
+  const refocus = (refs: string[]) => act('focus', `${base}/script`, { base: version, focus: refs });
+  const focus = manifest.scenes.filter(s => s.onScreen.template === 'argument').map(s => s.onScreen.template === 'argument' ? s.onScreen.claim : '');
   const restore = () => act('restore', `${base}/script`, { base: latest, restore: version }).then(ok => ok && onViewVersion(null));
   const approve = () => act('approve', base, { action: 'approve_script', version, hash }, 'PATCH');
   const review = () => act('review', `${base}/review`, { version });
@@ -155,6 +155,8 @@ export default function ScriptEditor({ base, version, latest, manifest, hash, sn
           </div>
         </div>
       )}
+
+      {activity.length > 0 && <FocusPanel key={hash} activity={activity} current={focus} suggested={suggested} locked={locked} busy={busy === 'focus'} dirty={dirty} cost={cost} onSave={refocus} />}
 
       {recorded && <Recordings base={base} manifest={manifest} hash={hash} locked={locked} onStatus={setTakesWhy} />}
 
@@ -329,6 +331,15 @@ function OnScreen({ scene, snapshot, swaps, locked, get, editScene }: {
           </>
         )}
         {o.template === 'opening' && <><p className="text-slate-400">The Society’s name and the question:</p><p className="text-slate-200">{snapshot.resolution.title}</p></>}
+        {o.template === 'overview' && (
+          <>
+            <p className="text-slate-400">Every argument at a glance, two columns, with the ones in focus highlighted (change them under Arguments in focus):</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div><p className="text-[11px] font-semibold uppercase text-blue-300">For</p>{o.for.map(stmt)}</div>
+              <div><p className="text-[11px] font-semibold uppercase text-rose-300">Against</p>{o.against.map(stmt)}</div>
+            </div>
+          </>
+        )}
         {o.template === 'context' && (o.framework ? stmt(o.framework) : <><p className="text-slate-400">The argument map, with the debate’s description:</p><p className="text-slate-300">{snapshot.resolution.description || '(none)'}</p></>)}
         {o.template === 'argument' && (
           <>

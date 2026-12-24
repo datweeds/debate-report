@@ -1,13 +1,13 @@
 // Video Studio: write a debate video's script (design §5, §8.3).
 //
-// The opening, voting and closing lines are written by code: they carry the Society's name, the
-// exact totals and whether the debate is open, which must never drift. The context, argument and
+// The opening, overview, voting, standing and closing lines are written by code: they carry the
+// Society's name, the exact counts and totals and whether the debate is open, which must never drift. The context, argument and
 // clash scenes are written by the AI the Society has chosen, through the AI gateway, from the
 // selected statements only; or, with no AI, from a template using the debate's own words.
 import { aiComplete, AiUnavailable } from '@/lib/ai/gateway';
 import { MANIFEST_VERSION, WORDS_PER_SECOND, wordCount, type Line, type Manifest, type Scene, type Side } from './manifest';
-import type { Selection } from './select';
-import type { Snapshot, SnapStatement } from './snapshot';
+import { argumentOrder, clashFor, overviewLists, rankedClaims, isDeep, FOCUS_MAX, type Selection } from './select';
+import { featurable, type Snapshot, type SnapStatement } from './snapshot';
 import { standing } from './standing';
 
 export type ScriptResult = { manifest: Manifest; notes: string[]; ai: { used: boolean; model?: string; tokensIn?: number; tokensOut?: number } };
@@ -20,20 +20,26 @@ export const asOfText = (iso: string) => new Date(iso).toLocaleString('en-GB', {
 const dayText = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/London' });
 
 /** The scenes, in order, before any narration is written. */
-function plan(snap: Snapshot, sel: Selection): Scene[] {
-  const sides = { for: sel.arguments.filter(a => a.side === 'for').length, against: sel.arguments.filter(a => a.side === 'against').length };
-  const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`;
-  const points = [
+const claimCount = (snap: Snapshot) => { const c = snap.statements.filter(s => s.type === 'claim' && featurable(s)); return { for: c.filter(s => s.side === 'for').length, against: c.filter(s => s.side === 'against').length }; };
+
+/** "In this video": what the video covers. */
+export function introPoints(snap: Snapshot, focus: number, clash: boolean): string[] {
+  const c = claimCount(snap), all = c.for + c.against;
+  return [
     'The question being debated',
-    `${n(sides.for, 'argument')} for and ${sides.against} against, with their evidence`,
-    ...(sel.clash.length ? ['The key exchanges between the sides'] : []),
-    'How members have voted, and which side is ahead',
+    `A quick look at all ${all} argument${all === 1 ? '' : 's'}`,
+    `A closer look at the ${focus === 1 ? 'most debated one' : `${focus} most debated`}${clash ? ', and how the sides answer each other' : ''}`,
+    standing(snap).quiet ? 'Why it’s too early to tell, and how to join in' : 'Who is winning, on votes and argument strength',
   ].map(p => p.slice(0, 90));
+}
+
+function plan(snap: Snapshot, sel: Selection): Scene[] {
   const scenes: Scene[] = [
-    { id: 'intro', onScreen: { template: 'intro', points }, lines: [] },
+    { id: 'intro', onScreen: { template: 'intro', points: introPoints(snap, sel.arguments.length, sel.clash.length > 0) }, lines: [] },
     { id: 'opening', onScreen: { template: 'opening' }, lines: [] },
   ];
   scenes.push({ id: 'context', onScreen: { template: 'context', ...(sel.framework ? { framework: sel.framework } : {}) }, lines: [] });
+  scenes.push({ id: 'overview', onScreen: { template: 'overview', for: sel.overview.for, against: sel.overview.against }, lines: [] });
   const count: Record<Side, number> = { for: 0, against: 0 };
   for (const a of sel.arguments) scenes.push({ id: `arg_${a.side}_${++count[a.side]}`, onScreen: { template: 'argument', side: a.side, claim: a.claim, parts: a.parts }, lines: [] });
   if (sel.clash.length) scenes.push({ id: 'clash', onScreen: { template: 'clash', pairs: sel.clash }, lines: [] });
@@ -66,18 +72,37 @@ function votingLines(snap: Snapshot): Omit<Line, 'id'>[] {
 }
 
 // The same welcome in every video (voiced once, then always from the cache), then what this one covers
-function introLines(snap: Snapshot, sel: Selection): Omit<Line, 'id'>[] {
+function introLines(snap: Snapshot): Omit<Line, 'id'>[] {
   const from = snap.society ? ` from ${snap.society.name}` : '';
   return [
     { text: 'Welcome to new.vote, where groups and organisations debate, vote and decide things together.', sources: [] },
-    { text: `In this video, you'll hear the main arguments on each side of a debate${from}${sel.clash.length ? ', and how each side answers the other' : ''}. Then you'll see how members have voted, and which side is currently ahead.`, sources: ['R'] },
+    { text: `In this video, you'll get a quick look at every argument in a debate${from}, then a closer look at the ones members have debated most. Finally, you'll see where the debate stands.`, sources: ['R'] },
   ];
+}
+
+/** The sweep through every argument, written by code: the counts must be exact. */
+export function overviewLines(snap: Snapshot, focus: number): Omit<Line, 'id'>[] {
+  const c = claimCount(snap), arg = (n: number) => `${n} argument${n === 1 ? '' : 's'}`;
+  const out: Omit<Line, 'id'>[] = [{ text: !c.against ? `So far, members have made ${arg(c.for)} for the resolution, and none against.`
+    : !c.for ? `So far, members have made ${arg(c.against)} against the resolution, and none for it.`
+    : `So far, members have made ${arg(c.for)} for the resolution, and ${c.against} against.`, sources: ['R'] }];
+  const all = c.for + c.against;
+  if (focus < all) out.push({ text: standing(snap).quiet
+    ? `This video looks more closely at ${focus === 1 ? 'one of them' : `${focus} of them`}.`
+    : `This video looks more closely at the ${focus === 1 ? 'one' : focus} that ${focus === 1 ? 'has' : 'have'} drawn the most activity: votes, discussion and replies.`, sources: ['R'] });
+  return out;
 }
 
 function standingLines(snap: Snapshot): Omit<Line, 'id'>[] {
   const st = standing(snap), side = (s: 'for' | 'against') => s === 'for' ? 'the case for' : 'the case against';
-  if (!st.overall) return [{ text: 'There isn’t enough in the debate yet to say which side is ahead.', sources: ['R'] }];
-  const out: Omit<Line, 'id'>[] = [{ text: 'So where does the debate stand?', sources: ['R'] }];
+  if (st.quiet || !st.overall) {
+    const v = st.activity.voters;
+    return [
+      { text: 'So who’s winning? It’s too early to tell.', sources: ['R'] },
+      { text: `${v === 0 ? 'Nobody has voted yet' : `Only ${v} ${v === 1 ? 'member has' : 'members have'} voted so far`}, and there have been ${st.activity.replies ? 'few' : 'no'} replies between the sides.`, sources: ['R'] },
+    ];
+  }
+  const out: Omit<Line, 'id'>[] = [{ text: 'So who’s winning?', sources: ['R'] }];
   if (st.completeness) {
     const stronger = st.completeness.for === st.completeness.against ? null : st.completeness.for > st.completeness.against ? 'for' : 'against';
     out.push({ text: stronger
@@ -93,6 +118,11 @@ function standingLines(snap: Snapshot): Omit<Line, 'id'>[] {
 }
 
 function outroLines(snap: Snapshot): Omit<Line, 'id'>[] {
+  if (snap.resolution.status === 'open' && standing(snap).quiet) return [
+    { text: 'This debate needs more voices. Click the link below to join in: add an argument, answer one, or vote.', sources: ['R'] },
+    { text: 'You can also scan the code on screen.', sources: [] },
+    { text: 'To find out more about new.vote, visit new.vote.', sources: [] },
+  ];
   return [
     snap.resolution.status === 'open'
       ? { text: 'The debate is still open. To read every argument, add your own, or vote, follow the link on screen.', sources: ['R'] }
@@ -193,7 +223,8 @@ export async function writeScript(snap: Snapshot, sel: Selection, opts: {
   const get = (ref: string) => snap.statements.find(s => s.ref === ref);
   const scenes = plan(snap, sel);
   const notes: string[] = [];
-  const fixed: Record<string, Omit<Line, 'id'>[]> = { intro: introLines(snap, sel), opening: openingLines(snap), voting: votingLines(snap), standing: standingLines(snap), outro: outroLines(snap) };
+  const fixed: Record<string, Omit<Line, 'id'>[]> = { intro: introLines(snap), opening: openingLines(snap), overview: overviewLines(snap, sel.arguments.length),
+    voting: votingLines(snap), standing: standingLines(snap), outro: outroLines(snap) };
 
   // Word budgets for the AI scenes: what's left after the fixed lines, shared out
   const fixedWords = Object.values(fixed).flat().reduce((n, l) => n + wordCount(l.text), 0);
@@ -210,7 +241,7 @@ export async function writeScript(snap: Snapshot, sel: Selection, opts: {
       const r = await aiComplete({
         task: 'video.script', tier: 'standard', societyId: snap.society?.id ?? null, planExempt: !!opts.planExempt,
         system: 'You write neutral narration for debate videos. Reply with JSON only.',
-        user: aiPrompt(snap, scenes, budgets, get), maxTokens: 4000,
+        user: aiPrompt(snap, scenes, budgets, get), maxTokens: Math.min(8000, 2500 + opts.targetSeconds * 10),
       });
       aiLines = parseAi(r.text, scenes);
       Object.assign(ai, { used: true, model: r.model, tokensIn: r.tokensIn, tokensOut: r.tokensOut });
@@ -254,4 +285,90 @@ export async function rewriteScene(snap: Snapshot, scene: Scene, words: number, 
   const lines = parseAi(r.text, [scene]).get(scene.id);
   if (!lines?.length) throw new Error('The AI didn’t write that scene: try again, or edit it by hand.');
   return { lines: lineIds(scene.id, lines), ai: { model: r.model, tokensIn: r.tokensIn, tokensOut: r.tokensOut } };
+}
+
+// ── Changing the focus (the script editor's "Arguments in focus") ────────────
+
+export class FocusError extends Error {}
+
+/**
+ * Focus the video on other claims. Scenes for claims still in focus keep their narration; new
+ * ones are written by the AI (or from the debate's own words without it); the exchanges, the
+ * overview and "In this video" follow the new focus.
+ */
+export async function refocus(snap: Snapshot, base: Manifest, focus: unknown, opts: { useAi: boolean; planExempt?: boolean }) {
+  if (!Array.isArray(focus)) throw new FocusError('Choose the arguments to focus on');
+  const ok = new Set(rankedClaims(snap).map(r => r.c.ref));
+  const refs = [...new Set(focus.filter((r): r is string => typeof r === 'string'))];
+  if (!refs.length) throw new FocusError('Focus on at least one argument');
+  if (refs.length > FOCUS_MAX) throw new FocusError(`Focus on ${FOCUS_MAX} arguments at most`);
+  const bad = refs.find(r => !ok.has(r));
+  if (bad) throw new FocusError(`${bad} can’t be featured (it isn’t a claim that can be shown)`);
+
+  const get = (ref: string) => snap.statements.find(s => s.ref === ref);
+  const old = base.scenes.filter(s => s.onScreen.template === 'argument');
+  const byClaim = new Map(old.map(s => [s.onScreen.template === 'argument' ? s.onScreen.claim : '', s]));
+  const ids = new Set(base.scenes.map(s => s.id));
+  const fresh: Scene[] = [];
+  const args = argumentOrder(snap, refs, base.settings.firstSide, isDeep(base.settings.targetSeconds)).map(a => {
+    const keep = byClaim.get(a.claim);
+    if (keep) return keep;
+    let id = `arg_${a.claim.toLowerCase()}`; for (let i = 2; ids.has(id); i++) id = `arg_${a.claim.toLowerCase()}_${i}`;
+    ids.add(id);
+    const s: Scene = { id, onScreen: { template: 'argument', side: a.side, claim: a.claim, parts: a.parts }, lines: [] };
+    fresh.push(s);
+    return s;
+  });
+
+  // Exchanges: as many as before, chosen again for the new focus
+  const oldClash = base.scenes.find(s => s.onScreen.template === 'clash');
+  const pairs = clashFor(snap, refs, oldClash?.onScreen.template === 'clash' ? oldClash.onScreen.pairs.length : 2);
+  let clash: Scene | null = null;
+  if (pairs.length) {
+    const same = oldClash?.onScreen.template === 'clash' && JSON.stringify(oldClash.onScreen.pairs) === JSON.stringify(pairs);
+    clash = same ? oldClash! : { id: 'clash', hidden: oldClash?.hidden, onScreen: { template: 'clash', pairs }, lines: [] };
+    if (!same) fresh.push(clash);
+  }
+
+  // New scenes' narration: the AI, sized like the scenes already there, or the debate's own words
+  const words = (s: Scene) => s.lines.reduce((n, l) => n + wordCount(l.text), 0);
+  const avg = old.length ? Math.round(old.reduce((n, s) => n + words(s), 0) / old.length) : 60;
+  const ai: ScriptResult['ai'] = { used: false };
+  const notes: string[] = [];
+  if (fresh.length) {
+    let got = new Map<string, Omit<Line, 'id'>[]>();
+    if (opts.useAi) {
+      try {
+        const budgets = Object.fromEntries(fresh.map(s => [s.id, s.onScreen.template === 'clash' ? Math.max(40, (oldClash ? words(oldClash) : 30 * pairs.length)) : Math.max(30, avg)]));
+        const r = await aiComplete({
+          task: 'video.script', tier: 'standard', societyId: snap.society?.id ?? null, planExempt: !!opts.planExempt,
+          system: 'You write neutral narration for debate videos. Reply with JSON only.',
+          user: aiPrompt(snap, fresh, budgets, get), maxTokens: Math.min(6000, 1200 + fresh.length * 700),
+        });
+        got = parseAi(r.text, fresh);
+        Object.assign(ai, { used: true, model: r.model, tokensIn: r.tokensIn, tokensOut: r.tokensOut });
+      } catch (err) {
+        notes.push(err instanceof AiUnavailable ? `AI not available (${err.message}): the new scenes use the debate’s own words.` : `The AI couldn’t write the new scenes (${(err as Error).message}): they use the debate’s own words.`);
+      }
+    }
+    for (const s of fresh) s.lines = lineIds(s.id, got.get(s.id) ?? templateLines(s, get, snap));
+  }
+
+  // Put it back together: the argument scenes (and the exchanges) where the old ones were
+  const lists = overviewLists(snap, refs);
+  const scenes: Scene[] = [];
+  let placed = false;
+  for (const s of base.scenes) {
+    const t = s.onScreen.template;
+    if (t === 'argument' || t === 'clash') {
+      if (!placed) { scenes.push(...args, ...(clash ? [clash] : [])); placed = true; }
+      continue;
+    }
+    if (t === 'overview') scenes.push({ ...s, onScreen: { template: 'overview', for: lists.for, against: lists.against }, lines: lineIds(s.id, overviewLines(snap, args.length)) });
+    else if (t === 'intro') scenes.push({ ...s, onScreen: { template: 'intro', points: introPoints(snap, args.length, !!clash) } });
+    else scenes.push(s);
+  }
+  if (!placed) { const at = scenes.findIndex(s => ['voting', 'standing', 'close', 'outro'].includes(s.onScreen.template)); scenes.splice(at < 0 ? scenes.length : at, 0, ...args, ...(clash ? [clash] : [])); }
+  const was = old.map(s => s.onScreen.template === 'argument' ? s.onScreen.claim : '').join(', ');
+  return { manifest: { ...base, scenes }, ai, notes, detail: `Focus: ${args.map(a => a.onScreen.template === 'argument' ? a.onScreen.claim : '').join(', ')} (was ${was || 'none'})` };
 }

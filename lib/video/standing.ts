@@ -7,6 +7,9 @@
 //                 share is its points over both sides' points.
 //   Overall:      half votes, half completeness (completeness alone if there are no votes yet).
 //   Ahead:        a side with 55% or more overall; otherwise the sides are level.
+//   Too early:    fewer than 3 members have voted and fewer than 2 replies (rebuttals or turns)
+//                 have been made: too little activity to say who is ahead, so the video asks
+//                 viewers to join in instead (owner decision, 24 Dec 2026).
 // Always described as "on these measures", never as a result, and for an open debate as of the
 // snapshot time.
 import { featurable, type SnapStatement, type Snapshot } from './snapshot';
@@ -19,9 +22,12 @@ export type Standing = {
   sides: { for: SideCase; against: SideCase };
   ahead: 'for' | 'against' | null;                          // null: level, or nothing to compare
   close: boolean;                                           // ahead, but by less than 60%
+  quiet: boolean;                                           // too little activity to tell
+  activity: { voters: number; replies: number; chat: number };
 };
 
 export const AHEAD_AT = 55;
+export const QUIET = { voters: 3, replies: 2 };
 
 export function standing(snap: Snapshot): Standing {
   const kids = new Map<string, SnapStatement[]>();
@@ -55,6 +61,9 @@ export function standing(snap: Snapshot): Standing {
   const overall = votes && completeness
     ? (() => { const f = Math.round((votes.for + completeness.for) / 2); return { for: f, against: 100 - f }; })()
     : completeness ?? votes;
-  const ahead = !overall ? null : overall.for >= AHEAD_AT ? 'for' : overall.against >= AHEAD_AT ? 'against' : null;
-  return { votes, completeness, overall, sides, ahead, close: !!ahead && Math.max(overall!.for, overall!.against) < 60 };
+  const live = snap.statements.filter(featurable);
+  const activity = { voters: snap.votes.debateVoters, replies: live.filter(s => s.type === 'rebuttal' || s.type === 'turn').length, chat: live.reduce((n, s) => n + (s.chat ?? 0), 0) };
+  const quiet = activity.voters < QUIET.voters && activity.replies < QUIET.replies;
+  const ahead = quiet || !overall ? null : overall.for >= AHEAD_AT ? 'for' : overall.against >= AHEAD_AT ? 'against' : null;
+  return { votes, completeness, overall, sides, ahead, close: !!ahead && Math.max(overall!.for, overall!.against) < 60, quiet, activity };
 }

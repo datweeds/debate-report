@@ -5,7 +5,8 @@
 // can't read them).
 //
 // Voting privacy (§5.3): only the totals stored on each statement and counts of distinct voters
-// are read. Individual votes, rationales and usernames are never loaded into the pipeline.
+// are read. Individual votes, rationales and usernames are never loaded into the pipeline. Chat
+// is read only as a count of messages on each statement (never their text or authors).
 import { createHash, randomUUID } from 'crypto';
 import pool from '@/lib/db';
 import { debateSealing } from '@/lib/debateCrypto';
@@ -21,6 +22,7 @@ export type SnapStatement = {
   description: string;         // clipped to 600 characters
   parent: string | null;       // the statement it supports or answers, by ref
   votes: { agree: number; disagree: number; agreeTotal: number; disagreeTotal: number };
+  chat?: number;               // messages in its chat (a count only; missing in older snapshots)
   impact: number | null;       // average impact rating, if any
   hasSource: boolean;          // has at least one link
   flagged: boolean;            // an unresolved flag
@@ -65,6 +67,7 @@ export async function takeSnapshot(debateId: string): Promise<Snapshot> {
             COALESCE(array_length(s.external_links, 1), 0) > 0 AS has_source,
             s.retracted_at IS NOT NULL AS retracted, COALESCE(s.stat_hidden, false) AS hidden,
             EXISTS (SELECT 1 FROM stat_flags f WHERE f.stat_id = s.id AND f.resolved_at IS NULL) AS flagged,
+            (SELECT count(*)::int FROM comments m WHERE m.statement_id = s.id AND COALESCE(m.is_deleted, false) = false) AS chat,
             (SELECT r.stat_id_supported FROM stat_relationships r WHERE r.stat_id_supported_by = s.id ORDER BY r.created_at LIMIT 1) AS parent_id
      FROM statements s WHERE s.resolution_id = $1 ORDER BY s.created_at`, [debateId]);
   await openDeep(res); await openDeep(rows);
@@ -87,6 +90,7 @@ export async function takeSnapshot(debateId: string): Promise<Snapshot> {
     description: clip(r.stat_description, 600),
     parent: r.parent_id ? refOf.get(r.parent_id) ?? null : null,
     votes: { agree: num(r.vote_for), disagree: num(r.vote_against), agreeTotal: num(r.vote_total_for), disagreeTotal: num(r.vote_total_against) },
+    chat: num(r.chat),
     impact: r.metric_impact == null ? null : Math.round(Number(r.metric_impact) * 10) / 10,
     hasSource: !!r.has_source, flagged: !!r.flagged, retracted: !!r.retracted, hidden: !!r.hidden,
   }));

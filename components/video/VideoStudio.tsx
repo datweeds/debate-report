@@ -145,7 +145,7 @@ function NewVideo({ sid, data, preDebate, onCreated }: { sid: number; data: Data
             </label>
           ))}
         </div>
-        <p className="mt-1 text-xs text-slate-500">Longer videos feature more arguments on each side (1, 2 or 3).</p>
+        <p className="mt-1 text-xs text-slate-500">Every video opens with a quick look at all the arguments, then focuses on the most debated (by votes, chat and replies): 2, 4, 6 or 8 of them, by length. You can change which at script review.</p>
       </fieldset>
       <fieldset>
         <legend className="text-sm text-slate-300">Who narrates it</legend>

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import ScriptEditor from './ScriptEditor';
 import EmbedCode from './EmbedCode';
+import type { ClaimActivity } from './FocusPanel';
 import {
   send, btn, btnGhost, btnDanger, card, inputCls, when, mmss, plural, Notice, Progress, StatusChip, BUSY, NEXT_STEP,
   type Status, type Manifest, type Snapshot, type Item, type Cost,
@@ -21,6 +22,7 @@ type Detail = {
   jobs: { id: string; kind: string; status: string; progress: { pct?: number; step?: string }; error: string | null; created_at: string; version: number | null }[];
   history: { action: string; detail: string | null; version_number: number | null; at: string; by: string | null }[];
   approversNeeded: number; swaps: { for: { ref: string; title: string }[]; against: { ref: string; title: string }[] }; cost: Cost; me: string;
+  activity: ClaimActivity[]; suggested: number;
   report: { seconds: number; steps: Record<string, number>; voice: { engine?: string; voiced?: number; cached?: number; takes?: number; withPicture?: number } } | null;
 };
 
@@ -121,7 +123,7 @@ export default function ProjectView({ sid, pid, onBack, onChanged }: { sid: numb
             {p.status === 'rendering' ? (v?.manifest.settings.narration === 'recorded'
                 ? 'Fitting your recordings to the scenes, drawing them and putting them together: usually 10 to 15 minutes, longer if another video is being made.'
                 : 'Voicing every line, drawing the scenes and putting them together: usually 5 to 10 minutes, longer if another video is being made. Lines voiced before come from the cache.')
-              : 'Choosing the arguments by the selection rule, writing the narration and checking it: usually under a minute.'} You can leave this page.
+              : 'Choosing the most debated arguments (by votes, chat and replies), writing the narration and checking it: usually under a minute.'} You can leave this page.
           </p>
           <button type="button" className={btnGhost} disabled={!!busy} onClick={() => act('stop', { action: 'stop' }, p.status === 'rendering' ? 'Stop making the video? It goes back to script review.' : 'Stop writing the script?')}>Stop</button>
         </div>
@@ -137,7 +139,7 @@ export default function ProjectView({ sid, pid, onBack, onChanged }: { sid: numb
       {/* Script review (or editing after) */}
       {showEditor && (
         <ScriptEditor key={`${v!.number}-${v!.hash}`} base={base} version={v!.number} latest={d.latest} manifest={v!.manifest} hash={v!.hash} snapshot={d.snapshot!}
-          items={d.items} approvals={d.approvals} approversNeeded={d.approversNeeded} me={d.me} swaps={d.swaps} cost={d.cost}
+          items={d.items} approvals={d.approvals} approversNeeded={d.approversNeeded} me={d.me} swaps={d.swaps} cost={d.cost} activity={d.activity ?? []} suggested={d.suggested ?? 4}
           readOnly={!(p.status === 'script_review' || editing)}
           onSaved={() => { setEditing(false); reload(); onChanged(); }} onViewVersion={n => setViewVersion(n)} />
       )}

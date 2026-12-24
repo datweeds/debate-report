@@ -17,7 +17,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!v || v.visibility !== 'public') return { title: 'Video', robots: { index: false, follow: false } };
   const url = `${BASE}/v/${(await params).token}`;
   return {
-    title: v.title, description: `A narrated summary of a debate in ${v.societyName}, as of ${day(v.capturedAt)}. Narrated by an AI voice.`,
+    title: v.title, description: `A narrated summary of a debate in ${v.societyName}, as of ${day(v.capturedAt)}. ${v.narrator}.`,
     robots: { index: false, follow: true },
     openGraph: { type: 'video.other', title: v.title, url, images: [{ url: `${url.replace('/v/', '/api/v/')}/poster`, width: 1280, height: 720 }],
       videos: [{ url: `${url.replace('/v/', '/api/v/')}/video`, type: 'video/mp4', width: 1920, height: 1080 }] },
@@ -62,9 +62,12 @@ export default async function VideoPage({ params }: Props) {
         <source src={`${src}/video`} type="video/mp4" />
         <track kind="captions" src={`${src}/captions`} srcLang="en" label="English" default />
       </video>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <Link href={`/chamber?resolution=${v.debateId}`} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500">Join the debate →</Link>
+        <span className="text-sm text-slate-400">Read every argument, add your own, or vote.</span>
+      </div>
       <p className="mt-3 text-sm text-slate-400">
-        Narrated by an AI voice. Based on the debate as of {day(v.capturedAt)}; it may have moved on since.{' '}
-        <Link href={`/chamber?resolution=${v.debateId}`} className="text-blue-400 hover:underline">Open the debate</Link>
+        {v.narrator}. Based on the debate as of {day(v.capturedAt)}; it may have moved on since.
       </p>
       {transcript && (
         <details className="mt-6 rounded-lg border border-slate-800 bg-slate-900/40 p-4">

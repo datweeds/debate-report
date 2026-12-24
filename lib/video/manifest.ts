@@ -8,7 +8,7 @@
 
 export const MANIFEST_VERSION = 1;
 
-export const TEMPLATES = ['intro', 'opening', 'context', 'argument', 'clash', 'voting', 'standing', 'close', 'outro', 'app'] as const;
+export const TEMPLATES = ['intro', 'opening', 'context', 'overview', 'argument', 'clash', 'voting', 'standing', 'close', 'outro', 'app'] as const;
 export type Template = typeof TEMPLATES[number];
 export type Side = 'for' | 'against';
 
@@ -20,6 +20,7 @@ export type OnScreen =
   | { template: 'intro'; points: string[] }                     // new.vote, contact details, and what the video covers
   | { template: 'opening' }
   | { template: 'context'; framework?: string }                 // a framework ref, if any
+  | { template: 'overview'; for: string[]; against: string[] }  // the sweep through every argument: claims shown for each side
   | { template: 'argument'; side: Side; claim: string; parts: string[] }   // warrant / evidence / impact refs
   | { template: 'clash'; pairs: { claim: string; answer: string }[] }      // rebuttal or turn answering a claim
   | { template: 'voting' }
@@ -62,6 +63,14 @@ export const VOICE_IDS: readonly string[] = VOICES.map(v => v.id);
 
 export class ManifestError extends Error {}
 
+/** The statements a scene shows, by ref (the resolution, R, is always allowed as a source). */
+export function sceneRefs(o: OnScreen): string[] {
+  return ['R', ...(o.template === 'argument' ? [o.claim, ...o.parts]
+    : o.template === 'clash' ? o.pairs.flatMap(p => [p.claim, p.answer])
+    : o.template === 'overview' ? [...o.for, ...o.against]
+    : o.template === 'context' && o.framework ? [o.framework] : [])];
+}
+
 const isStr = (v: unknown): v is string => typeof v === 'string';
 const REF = /^[A-Z]{1,3}\d{0,3}$/;          // CF1, CA2, E27, RB1, FW1, R
 const ID = /^[a-z][a-z0-9_-]{0,40}$/;
@@ -88,8 +97,8 @@ export function validateManifest(m: unknown): Manifest {
     ids.add(s.id);
     if (!s.onScreen || !(TEMPLATES as readonly string[]).includes(s.onScreen.template)) fail(`Scene ${s.id}: unknown template`);
     const o = s.onScreen;
-    const refs = o.template === 'argument' ? [o.claim, ...o.parts] : o.template === 'clash' ? o.pairs.flatMap(p => [p.claim, p.answer])
-      : o.template === 'context' && o.framework ? [o.framework] : [];
+    if (o.template === 'overview' && (!Array.isArray(o.for) || !Array.isArray(o.against) || o.for.length > 8 || o.against.length > 8)) fail(`Scene ${s.id}: up to 8 claims a side in the overview`);
+    const refs = sceneRefs(o).slice(1);
     for (const r of refs) if (!isStr(r) || !REF.test(r)) fail(`Scene ${s.id}: bad statement reference ${String(r)}`);
     if (o.template === 'intro' && (!Array.isArray(o.points) || o.points.length > 4 || o.points.some(p => !isStr(p) || !p.trim() || p.length > 90 || /[<>{}`]/.test(p)))) fail(`Scene ${s.id}: up to 4 plain points of 90 characters`);
     if (o.template === 'outro' && o.link !== 'debate' && o.link !== 'site') fail(`Scene ${s.id}: outro link must be debate or site`);

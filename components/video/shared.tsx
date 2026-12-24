@@ -55,6 +55,7 @@ export function sceneLabel(s: Scene) {
     case 'intro': return 'Introduction';
     case 'opening': return 'The question';
     case 'context': return 'Why it matters';
+    case 'overview': return 'All the arguments';
     case 'argument': return `${o.side === 'for' ? 'For' : 'Against'}: ${o.claim}`;
     case 'clash': return 'Exchanges';
     case 'voting': return 'Votes';

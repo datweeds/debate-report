@@ -5,7 +5,7 @@ import { AiUnavailable } from '@/lib/ai/gateway';
 import { wordCount, type Manifest } from '@/lib/video/manifest';
 import type { Snapshot } from '@/lib/video/snapshot';
 import { applyEdits, EditError } from '@/lib/video/edit';
-import { rewriteScene } from '@/lib/video/script';
+import { rewriteScene, refocus, FocusError } from '@/lib/video/script';
 import { videoAccess, latestForEdit, saveVersion, versionRow, log, planExemptFor } from '@/lib/video/studio';
 
 type Params = { params: Promise<{ id: string; pid: string }> };
@@ -15,6 +15,7 @@ export const maxDuration = 60;
 //   { base, manifest }            save the editor's changes
 //   { base, rewrite: sceneId }    ask the AI to write one scene again (the others are untouched)
 //   { base, restore: n }          make an older version the latest again
+//   { base, focus: [refs] }       focus on other claims (new scenes are written by AI, or from the debate's own words)
 async function handlePOST(req: NextRequest, { params }: Params) {
   const { id, pid } = await params;
   const a = await videoAccess(req, id);
@@ -37,6 +38,9 @@ async function handlePOST(req: NextRequest, { params }: Params) {
       manifest = { ...base, scenes: base.scenes.map(s => s.id === scene.id ? { ...s, lines: r.lines } : s) };
       manifest = applyEdits(base, manifest, snap).manifest;
       reason = `Scene ${scene.id} rewritten by AI`; detail = reason; ai = r.ai;
+    } else if (Array.isArray(b.focus)) {
+      const r = await refocus(snap, v.manifest as Manifest, b.focus, { useAi: true, planExempt: await planExemptFor(a.userId, a.societyId) });
+      manifest = r.manifest; reason = 'Focus changed'; detail = [r.detail, ...r.notes].join('. ').slice(0, 500); ai = r.ai.used ? r.ai : null;
     } else if (b.restore !== undefined) {
       const old = await versionRow(pid, Number(b.restore));
       if (!old || old.snapshot_id !== v.snapshot_id) return NextResponse.json({ error: 'Only versions from the same snapshot can be restored' }, { status: 400 });
@@ -48,7 +52,7 @@ async function handlePOST(req: NextRequest, { params }: Params) {
       manifest = r.manifest; reason = 'Edited'; detail = r.changed.join('; ').slice(0, 500);
     }
   } catch (e) {
-    if (e instanceof EditError) return NextResponse.json({ error: e.message }, { status: 400 });
+    if (e instanceof EditError || e instanceof FocusError) return NextResponse.json({ error: e.message }, { status: 400 });
     if (e instanceof AiUnavailable) return NextResponse.json({ error: `AI isn’t available: ${e.message}` }, { status: 409 });
     if (e instanceof Error && /AI didn’t|Only the context/.test(e.message)) return NextResponse.json({ error: e.message }, { status: 409 });
     throw e;
