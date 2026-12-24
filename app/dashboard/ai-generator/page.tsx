@@ -7,6 +7,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import DocumentPicker, { type PickedDoc } from '@/components/ai/DocumentPicker';
+import StatementGraphPicker, { type GraphData } from '@/components/ai/StatementGraphPicker';
 
 type Debate = { id: string; stat_title: string; stat_status: string };
 type Statement = { id: string; stat_type: string; stat_title: string; stat_direction: string | null };
@@ -174,6 +175,8 @@ export default function AiGeneratorPage() {
   const [debateId,    setDebateId]    = useState('');
   const [statements,  setStatements]  = useState<Statement[]>([]);
   const [stmtId,      setStmtId]      = useState('');
+  const [graph,       setGraph]       = useState<GraphData | null>(null);   // the debate's map, for choosing on it
+  const [mapOpen,     setMapOpen]     = useState(false);
 
   const [quota,       setQuota]       = useState<QuotaInfo | null>(null);
   // Every set generated for this statement, newest first, and the one on screen
@@ -215,7 +218,7 @@ export default function AiGeneratorPage() {
 
   // Load statements when debate changes
   useEffect(() => {
-    if (!debateId) { setStatements([]); setStmtId(''); setHistory([]); setQuota(null); return; }
+    if (!debateId) { setStatements([]); setStmtId(''); setHistory([]); setQuota(null); setGraph(null); return; }
     fetch(`/api/chamber/${debateId}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => {
@@ -225,6 +228,7 @@ export default function AiGeneratorPage() {
           ...d.statements.filter((s: Statement) => !s.stat_title?.startsWith('[')),
         ];
         setStatements(all);
+        setGraph({ resolution: d.resolution, statements: d.statements ?? [], relationships: d.relationships ?? [] });
         setDebateSociety(d.resolution.customer_id ?? null);
         setSrcDocs([]);
         setStmtId(d.resolution.id); // default to resolution
@@ -362,6 +366,7 @@ export default function AiGeneratorPage() {
     const bySet = new Map<string, string[]>();
     for (const k of selected) { const [sid, rest] = k.split('|'); if (rest) bySet.set(sid, [...(bySet.get(sid) ?? []), rest]); }
     let added = 0;
+    const notices: string[] = [];
     try {
       for (const [sid, items] of bySet) {
         const r = await fetch(`/api/statements/${stmtId}/argue/create`, {
@@ -374,8 +379,9 @@ export default function AiGeneratorPage() {
         setHistory(hs => hs.map(h => h.id === sid ? { ...h, results: { ...h.results, ...d.results } } : h));
         setSelected(prev => new Set([...prev].filter(k => !k.startsWith(`${sid}|`))));
         added += items.length;
+        if (d.notice) notices.push(String(d.notice));
       }
-      if (added) setAddSuccess(`Added ${added} item${added !== 1 ? 's' : ''} to the debate.`);
+      if (added) setAddSuccess(`Added ${added} item${added !== 1 ? 's' : ''} to the debate.${notices.length ? ` ${notices.join(' ')}` : ''}`);
     } catch {
       setAddError('Network error. Please try again.');
     } finally {
@@ -489,8 +495,13 @@ export default function AiGeneratorPage() {
           </div>
 
           <div>
-            <label className="block text-xs text-slate-400 mb-1.5">Statement to analyse</label>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label htmlFor="arg-stmt" className="block text-xs text-slate-400">Statement to analyse</label>
+              <button type="button" onClick={() => setMapOpen(true)} disabled={!graph}
+                className="text-xs font-semibold text-blue-400 hover:text-blue-300 disabled:opacity-40">Choose on the map</button>
+            </div>
             <select
+              id="arg-stmt"
               value={stmtId}
               onChange={e => { setStmtId(e.target.value); setHistory([]); setSelected(new Set()); setGenError(''); setAddError(''); setAddSuccess(''); }}
               disabled={!debateId || statements.length === 0}
@@ -505,6 +516,11 @@ export default function AiGeneratorPage() {
             </select>
           </div>
         </div>
+
+        {mapOpen && graph && (
+          <StatementGraphPicker data={graph} value={stmtId} onClose={() => setMapOpen(false)}
+            onPick={id => { if (id !== stmtId) { setStmtId(id); setHistory([]); setSelected(new Set()); setGenError(''); setAddError(''); setAddSuccess(''); } }} />
+        )}
 
         {currentStmt && (
           <p className="text-xs text-slate-500 leading-relaxed">

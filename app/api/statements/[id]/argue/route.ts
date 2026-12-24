@@ -286,7 +286,7 @@ Rules:
 - Provide up to 4 arguments in "for" (supporting the statement) — these are claims 1 through 4
 - Provide up to 4 arguments in "against" (opposing the statement) — these are claims 5 through 8
 - Provide up to 2 "rebuttals" — powerful counter-arguments that each undermine one specific Against claim
-- For each rebuttal, set "rebuts" to the claim it targets, e.g. "Claim 5" or "Claim 7"
+- Every rebuttal MUST set "rebuts" to the one Against claim it answers, by number: "Claim 5" to "Claim 8". Never leave it out
 - Rate strength 1-10: 1-3 = Weak, 4-6 = Moderate, 7-8 = Strong, 9-10 = Very Strong
 - Rank arguments from strongest to weakest within each group
 ${src ? src.rules + '\n' : ''}- Return ONLY valid JSON`;
