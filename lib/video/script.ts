@@ -6,7 +6,7 @@
 // selected statements only; or, with no AI, from a template using the debate's own words.
 import { aiComplete, AiUnavailable } from '@/lib/ai/gateway';
 import { MANIFEST_VERSION, WORDS_PER_SECOND, wordCount, type Line, type Manifest, type Scene, type Side } from './manifest';
-import { argumentOrder, clashFor, overviewLists, rankedClaims, isDeep, FOCUS_MAX, type Selection } from './select';
+import { argumentOrder, chooseFocus, clashFor, overviewLists, rankedClaims, isDeep, FOCUS_MAX, type Selection } from './select';
 import { featurable, type Snapshot, type SnapStatement } from './snapshot';
 import { standing } from './standing';
 
@@ -23,12 +23,12 @@ const dayText = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day
 const claimCount = (snap: Snapshot) => { const c = snap.statements.filter(s => s.type === 'claim' && featurable(s)); return { for: c.filter(s => s.side === 'for').length, against: c.filter(s => s.side === 'against').length }; };
 
 /** "In this video": what the video covers. */
-export function introPoints(snap: Snapshot, focus: number, clash: boolean): string[] {
+export function introPoints(snap: Snapshot, focus: number, clash: boolean, byActivity = true): string[] {
   const c = claimCount(snap), all = c.for + c.against;
   return [
     'The question being debated',
     `A quick look at all ${all} argument${all === 1 ? '' : 's'}`,
-    `A closer look at the ${focus === 1 ? 'most debated one' : `${focus} most debated`}${clash ? ', and how the sides answer each other' : ''}`,
+    `A closer look at ${byActivity ? `the ${focus === 1 ? 'most debated one' : `${focus} most debated`}` : `${focus === 1 ? 'one' : focus} of them`}${clash ? ', and how the sides answer each other' : ''}`,
     standing(snap).quiet ? 'Why it’s too early to tell, and how to join in' : 'Who is winning, on votes and argument strength',
   ].map(p => p.slice(0, 90));
 }
@@ -81,13 +81,13 @@ function introLines(snap: Snapshot): Omit<Line, 'id'>[] {
 }
 
 /** The sweep through every argument, written by code: the counts must be exact. */
-export function overviewLines(snap: Snapshot, focus: number): Omit<Line, 'id'>[] {
+export function overviewLines(snap: Snapshot, focus: number, byActivity = true): Omit<Line, 'id'>[] {
   const c = claimCount(snap), arg = (n: number) => `${n} argument${n === 1 ? '' : 's'}`;
   const out: Omit<Line, 'id'>[] = [{ text: !c.against ? `So far, members have made ${arg(c.for)} for the resolution, and none against.`
     : !c.for ? `So far, members have made ${arg(c.against)} against the resolution, and none for it.`
     : `So far, members have made ${arg(c.for)} for the resolution, and ${c.against} against.`, sources: ['R'] }];
   const all = c.for + c.against;
-  if (focus < all) out.push({ text: standing(snap).quiet
+  if (focus < all) out.push({ text: standing(snap).quiet || !byActivity
     ? `This video looks more closely at ${focus === 1 ? 'one of them' : `${focus} of them`}.`
     : `This video looks more closely at the ${focus === 1 ? 'one' : focus} that ${focus === 1 ? 'has' : 'have'} drawn the most activity: votes, discussion and replies.`, sources: ['R'] });
   return out;
@@ -356,6 +356,8 @@ export async function refocus(snap: Snapshot, base: Manifest, focus: unknown, op
 
   // Put it back together: the argument scenes (and the exchanges) where the old ones were
   const lists = overviewLists(snap, refs);
+  // Chosen by a person rather than by activity: the narration mustn't say they're the most debated
+  const byActivity = chooseFocus(snap, refs.length).slice().sort().join() === refs.slice().sort().join();
   const scenes: Scene[] = [];
   let placed = false;
   for (const s of base.scenes) {
@@ -364,8 +366,8 @@ export async function refocus(snap: Snapshot, base: Manifest, focus: unknown, op
       if (!placed) { scenes.push(...args, ...(clash ? [clash] : [])); placed = true; }
       continue;
     }
-    if (t === 'overview') scenes.push({ ...s, onScreen: { template: 'overview', for: lists.for, against: lists.against }, lines: lineIds(s.id, overviewLines(snap, args.length)) });
-    else if (t === 'intro') scenes.push({ ...s, onScreen: { template: 'intro', points: introPoints(snap, args.length, !!clash) } });
+    if (t === 'overview') scenes.push({ ...s, onScreen: { template: 'overview', for: lists.for, against: lists.against }, lines: lineIds(s.id, overviewLines(snap, args.length, byActivity)) });
+    else if (t === 'intro') scenes.push({ ...s, onScreen: { template: 'intro', points: introPoints(snap, args.length, !!clash, byActivity) } });
     else scenes.push(s);
   }
   if (!placed) { const at = scenes.findIndex(s => ['voting', 'standing', 'close', 'outro'].includes(s.onScreen.template)); scenes.splice(at < 0 ? scenes.length : at, 0, ...args, ...(clash ? [clash] : [])); }
