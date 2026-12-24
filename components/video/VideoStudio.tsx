@@ -66,7 +66,8 @@ export default function VideoStudio({ sid }: { sid: number }) {
           <button key={k} type="button" onClick={() => go({ tab: k })} aria-current={tab === k ? 'page' : undefined}
             className={`flex-shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${tab === k ? 'bg-slate-800 text-slate-100' : 'text-slate-400 hover:text-slate-200'}`}>{l}</button>
         ))}
-        <span className="ml-auto hidden flex-shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-200 sm:inline">Beta</span>
+        <Link href="/guides/videos" className="ml-auto flex-shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm text-blue-300 hover:text-blue-200">Guide</Link>
+        <span className="hidden flex-shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-200 sm:inline">Beta</span>
       </div>
       {tab === 'videos' && <VideoList rows={data.videos} onOpen={id => go({ p: id })} onNew={() => go({ tab: 'new' })} />}
       {tab === 'new' && <NewVideo sid={sid} data={data} preDebate={preDebate} onCreated={id => { reload(); go({ tab: 'videos', p: id }); }} />}
@@ -127,7 +128,7 @@ function NewVideo({ sid, data, preDebate, onCreated }: { sid: number; data: Data
     <div className={`${card} max-w-2xl space-y-5 p-5`}>
       <div>
         <h2 className="text-lg font-semibold text-slate-100">New video</h2>
-        <p className="text-sm text-slate-400">new.vote takes a snapshot of the debate, chooses the arguments by a published rule that weighs both sides fairly, and writes a script for you to review. Nothing is voiced or shown to anyone until you approve it.</p>
+        <p className="text-sm text-slate-400">new.vote takes a snapshot of the debate, proposes the most debated arguments to focus on, and writes a script for you to review. Nothing is voiced or shown to anyone until you approve it. <Link href="/guides/videos" className="text-blue-300 hover:underline">Read the guide</Link></p>
       </div>
       <label className="block text-sm text-slate-300">Debate
         <select className={`${inputCls} mt-1`} value={debate} onChange={e => setDebate(e.target.value)}>
