@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { societyRef } from '@/components/societies/SocietyTabs';
 import { SUBJECT_LABELS, SUBJECT_COLOURS } from './constants';
 import type { ChamberData } from './types';
+import ShareDebate from './ShareDebate';
 
 const DECISION_LABEL: Record<string, string> = {
   for:     'For wins',
@@ -36,6 +37,7 @@ type Props = {
   onOpenMetricsSheet?: () => void;
   canAnalyse?: boolean;
   onSetVisibility?: (visibility: string) => void;
+  signedIn?: boolean;
 };
 
 export default function ControlBar({
@@ -43,7 +45,7 @@ export default function ControlBar({
   scaleFor, scaleAgainst, selectedFlagCount,
   onToggleRetracted, onToggleFavourite, onOpenSwitchboard, onPrint, onOpenAnalysis, onFlag,
   onOpenListSheet, onOpenMetricsSheet, canAnalyse, canPurgeRetracted, onPurgeRetracted,
-  onSetVisibility,
+  onSetVisibility, signedIn = true,
 }: Props) {
   const res = data?.resolution;
   const retractedCount = data?.statements.filter(s => s.retracted_at).length ?? 0;
@@ -128,6 +130,12 @@ export default function ControlBar({
             </button>
           )}
 
+          {/* Share — anyone, signed in or not */}
+          {res && (
+            <ShareDebate resolutionId={res.id} title={res.stat_title} sealed={!!data?.sealed}
+              audience={res.debate_visibility !== 'public' ? 'members' : res.visitor_visible || res.society_is_demo ? 'everyone' : 'signed_in'} />
+          )}
+
           {/* Favourite — icon always */}
           {data && (
             <button onClick={onToggleFavourite} title={isFavourite ? 'Remove from favourites' : 'Add to favourites'}
@@ -200,6 +208,17 @@ export default function ControlBar({
           </button>
         </div>
       </div>
+
+      {/* Not signed in: how to take part (the add-statement buttons need an account) */}
+      {res && !signedIn && (
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 border-b border-slate-800/50 bg-blue-500/5 px-3 sm:px-5 py-1.5 text-xs text-slate-300">
+          <Link href={`/login?next=${encodeURIComponent(`/chamber?resolution=${res.id}`)}`} className="font-semibold text-blue-400 hover:text-blue-300 hover:underline">Log in</Link>
+          <span>to join the debate: add your own argument, vote on or ask questions about any argument.</span>
+          <span className="text-slate-500">New here?{' '}
+            <Link href={`/register?next=${encodeURIComponent(`/chamber?resolution=${res.id}`)}`} className="text-blue-400 hover:text-blue-300 hover:underline">Create an account</Link>
+          </span>
+        </div>
+      )}
 
       {/* Row 2: meta — desktop only */}
       {res && (

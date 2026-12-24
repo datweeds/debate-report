@@ -17,7 +17,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
             s.stat_status, s.resolution_decision, s.closing_statement,
             s.vote_total_for, s.vote_total_against,
             u.user_handle AS creator_handle,
-            c.is_public AS society_is_public, c.name AS society_name, c.subdomain AS society_slug
+            c.is_public AS society_is_public, c.is_demo AS society_is_demo, c.name AS society_name, c.subdomain AS society_slug
      FROM   statements s
      LEFT   JOIN users u ON u.id = s.created_by
      LEFT   JOIN customers c ON c.id = s.customer_id

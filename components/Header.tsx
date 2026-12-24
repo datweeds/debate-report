@@ -448,7 +448,7 @@ export default function Header() {
   return (
     <>
       {/* ── Fixed top bar ─────────────────────────────────────────────────────── */}
-      <header className="fixed top-0 left-0 right-0 z-40 border-b border-blue-900/20 bg-[#080d1a]/90 backdrop-blur-md">
+      <header className="fixed top-0 left-0 right-0 z-[45] border-b border-blue-900/20 bg-[#080d1a]/90 backdrop-blur-md">
         <div className="relative flex h-16 w-full items-center justify-between px-4 sm:px-8">
 
           {/* Left: hamburger + logo */}

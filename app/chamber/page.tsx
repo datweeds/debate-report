@@ -665,6 +665,7 @@ function ChamberInner() {
           onOpenListSheet={() => { setListSheetMetrics(false); setListSheetOpen(true); }}
           onOpenMetricsSheet={() => { setListSheetMetrics(true); setListSheetOpen(true); }}
           canAnalyse={canAnalyse}
+          signedIn={!!user}
         />
 
         {accessDialog && <SecureAccessDialog mode={accessDialog} onDone={() => { setAccessDialog(null); setReloadV(v => v + 1); }} onClose={() => setAccessDialog(null)} />}

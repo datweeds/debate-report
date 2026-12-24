@@ -12,6 +12,7 @@ export type Resolution = {
   debate_visibility: string; // 'public' | 'apply' | 'invite'
   visitor_visible?: boolean;  // a Public debate visitors who aren't signed in may read too
   society_is_public: boolean | null;
+  society_is_demo?: boolean | null;   // the demo Society: its Public debates are open to visitors
   society_name: string | null;
   society_slug: string | null;
   can_set_visibility: boolean;
