@@ -112,12 +112,13 @@ function NewVideo({ sid, data, preDebate, onCreated }: { sid: number; data: Data
   const [voice, setVoice] = useState(s.voice);
   const [vis, setVis] = useState<'public' | 'members'>(s.visibility);
   const [first, setFirst] = useState<'auto' | 'for' | 'against'>('auto');
+  const [narration, setNarration] = useState<'voice' | 'recorded'>('voice');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const d = debates.find(x => x.id === debate);
   async function start() {
     setBusy(true); setError(null);
-    const r = await send(`/api/societies/${sid}/videos`, 'POST', { debateId: debate, targetSeconds: length, voice, visibility: d && !d.open_to_all ? 'members' : vis, ...(first !== 'auto' ? { firstSide: first } : {}) });
+    const r = await send(`/api/societies/${sid}/videos`, 'POST', { debateId: debate, targetSeconds: length, voice, visibility: d && !d.open_to_all ? 'members' : vis, narration, ...(first !== 'auto' ? { firstSide: first } : {}) });
     setBusy(false);
     if (!r.ok) { setError(String(r.data.error ?? 'That didn’t work')); return; }
     onCreated(String(r.data.id));
@@ -146,12 +147,25 @@ function NewVideo({ sid, data, preDebate, onCreated }: { sid: number; data: Data
         </div>
         <p className="mt-1 text-xs text-slate-500">Longer videos feature more arguments on each side (1, 2 or 3).</p>
       </fieldset>
+      <fieldset>
+        <legend className="text-sm text-slate-300">Who narrates it</legend>
+        <div className="mt-1 flex flex-wrap gap-2">
+          {([['voice', 'The generated voice'], ['recorded', 'My own recording']] as const).map(([k, label]) => (
+            <label key={k} className={`cursor-pointer rounded-lg border px-3 py-1.5 text-sm ${narration === k ? 'border-blue-500 bg-blue-500/10 text-blue-100' : 'border-slate-700 text-slate-300'}`}>
+              <input type="radio" className="sr-only" checked={narration === k} onChange={() => setNarration(k)} />{label}
+            </label>
+          ))}
+        </div>
+        <p className="mt-1 text-xs text-slate-500">{narration === 'recorded'
+          ? 'After the script is written, you record each scene (on camera or voice only, here or by uploading files) before approving it. On camera, you open the video full screen, then appear in a corner circle.'
+          : 'Made on new.vote’s own server from the script. You can switch to your own recording at script review.'}</p>
+      </fieldset>
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className="block text-sm text-slate-300">Voice
+        {narration === 'voice' && <label className="block text-sm text-slate-300">Voice
           <select className={`${inputCls} mt-1`} value={voice} onChange={e => setVoice(e.target.value)}>
             {(data.voices ?? []).map(v => <option key={v.id} value={v.id}>{v.label}</option>)}
           </select>
-        </label>
+        </label>}
         <label className="block text-sm text-slate-300">Which side speaks first
           <select className={`${inputCls} mt-1`} value={first} onChange={e => setFirst(e.target.value as 'auto' | 'for' | 'against')}>
             <option value="auto">Take turns, video by video</option><option value="for">For</option><option value="against">Against</option>
@@ -168,7 +182,7 @@ function NewVideo({ sid, data, preDebate, onCreated }: { sid: number; data: Data
       <ul className="space-y-1 text-xs text-slate-400">
         <li>✓ Captions and a full transcript are always included.</li>
         <li>✓ Members’ names are never shown or spoken, and nobody’s individual vote is used: only totals.</li>
-        <li>✓ The video says it’s narrated by an AI voice, and gives the date of the snapshot.</li>
+        <li>✓ The video says who narrates it (an AI voice, or you), and gives the date of the snapshot.</li>
       </ul>
       <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-3">
         <p className="text-sm text-slate-200">Cost</p>

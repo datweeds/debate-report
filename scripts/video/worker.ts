@@ -3,7 +3,7 @@
 //
 //   script jobs   choose the statements, write the script (AI, or the template without it),
 //                 run the checks and save version 1 for script review
-//   render jobs   voice, pictures and assembly, by the engine in VIDEO_ENGINE_DIR (~/video-lab):
+//   render jobs   voice (or the presenter's recorded takes), pictures and assembly, by the engine in VIDEO_ENGINE_DIR (~/video-lab):
 //                 at low priority, one render at a time across staging and live (a shared lock)
 //   lifecycle     every 10 minutes: mark videos whose debate has changed, and alert (and for a
 //                 statement removed or hidden by moderation, unpublish) when a featured
@@ -20,7 +20,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { spawn, execFile, type ChildProcess } from 'child_process';
 import { createReadStream } from 'fs';
-import { mkdir, readFile, readdir, rm, stat, writeFile } from 'fs/promises';
+import { copyFile, mkdir, readFile, readdir, rm, stat, writeFile } from 'fs/promises';
 import pool from '@/lib/db';
 import { selectStatements } from '@/lib/video/select';
 import { writeScript } from '@/lib/video/script';
@@ -29,6 +29,7 @@ import { standing } from '@/lib/video/standing';
 import { takeSnapshot, NotEligible, materialHash, type Snapshot } from '@/lib/video/snapshot';
 import type { Manifest } from '@/lib/video/manifest';
 import { sceneRefs } from '@/lib/video/edit';
+import type { RenderInputs } from '@/lib/video/takes';
 import { VIDEO_DIR, saveVersion, videoSettings, planExemptFor, log, unpublish, afterCancel } from '@/lib/video/studio';
 import { notifyNew } from '@/lib/notify';
 
@@ -41,7 +42,8 @@ const RENDER_LIMIT_MS = 60 * 60_000;
 const MAX_ATTEMPTS = 2;               // a render that fails is tried once more by itself, then waits for Retry
 // How far through a render each engine step starts (for the progress bar)
 const STEP_PCT: Record<string, [number, string]> = {
-  voice: [3, 'Voicing the narration'], appView: [40, 'Capturing the argument map'], compose: [45, 'Laying out the scenes'],
+  voice: [3, 'Voicing the narration'], takes: [3, 'Preparing your recordings'], appView: [38, 'Capturing the argument map'],
+  presenter: [41, 'Fitting your recordings to the scenes'], compose: [45, 'Laying out the scenes'],
   check: [48, 'Checking the layout'], render: [50, 'Drawing the pictures'], assemble: [92, 'Adding the voice and captions'],
 };
 
@@ -50,13 +52,13 @@ let current: { jobId: string; child: ChildProcess | null } | null = null;
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const say = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
 
-type Job = { id: string; project_id: string; version_id: string | null; kind: 'script' | 'render'; idempotency_key: string; attempts: number };
+type Job = { id: string; project_id: string; version_id: string | null; kind: 'script' | 'render'; idempotency_key: string; attempts: number; inputs: RenderInputs | null };
 
 async function claim(kind: Job['kind']): Promise<Job | null> {
   const { rows: [j] } = await pool.query(
     `UPDATE video_jobs SET status = 'running', attempts = attempts + 1, started_at = now(), heartbeat_at = now(), worker = $2, error = NULL
      WHERE id = (SELECT id FROM video_jobs WHERE status = 'queued' AND kind = $1 ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1)
-     RETURNING id, project_id, version_id, kind, idempotency_key, attempts`, [kind, WORKER]);
+     RETURNING id, project_id, version_id, kind, idempotency_key, attempts, inputs`, [kind, WORKER]);
   return j ?? null;
 }
 
@@ -105,6 +107,10 @@ async function runScript(job: Job) {
   const { manifest, notes, ai } = await writeScript(snap, sel, { voice: s.voice, targetSeconds: s.targetSeconds, useAi: true, planExempt });
   const pronounce = (await videoSettings(r.customer_id)).pronounce;
   if (pronounce.length) manifest.settings.pronounce = pronounce;
+  // Narration carries over from the video's last version (a new snapshot), or from how it was started
+  const { rows: [prev] } = await pool.query(`SELECT manifest->'settings' AS s FROM video_versions WHERE project_id = $1 ORDER BY number DESC LIMIT 1`, [job.project_id]);
+  const narration = prev ? prev.s?.narration : (r.settings as { narration?: string }).narration;
+  if (narration === 'recorded') { manifest.settings.narration = 'recorded'; if (prev?.s?.presenter) manifest.settings.presenter = prev.s.presenter; }
   if (await cancelled(job.id)) return finishCancelled(job);
 
   let extra: ReviewItem[] = [];
@@ -154,6 +160,20 @@ async function runRender(job: Job) {
   await writeFile(path.join(dir, 'manifest.json'), JSON.stringify(r.manifest, null, 2));
   await writeFile(path.join(dir, 'snapshot.json'), JSON.stringify(snap, null, 2));
   await writeFile(path.join(dir, 'standing.json'), JSON.stringify(standing(snap), null, 2));
+  // Recorded narration: the exact takes approved with the script, checked by checksum
+  if ((r.manifest as Manifest).settings.narration === 'recorded') {
+    if (!job.inputs?.takes?.length) return fail({ ...job, attempts: 99 }, 'The recordings for this video weren’t found. Approve the script again.');
+    await mkdir(path.join(dir, 'takes'), { recursive: true });
+    const scenes: Record<string, { file: string; format: string; hasVideo: boolean }> = {};
+    for (const t of job.inputs.takes) {
+      const src = path.join(VIDEO_DIR, t.storage_key), name = `${t.scene}${path.extname(t.storage_key)}`;
+      if (!src.startsWith(VIDEO_DIR + path.sep) || await sha256(src).catch(() => null) !== t.checksum)
+        return fail({ ...job, attempts: 99 }, 'A recording has changed or gone since the script was approved. Check the recordings, then approve the script again.');
+      await copyFile(src, path.join(dir, 'takes', name));
+      scenes[t.scene] = { file: name, format: t.format, hasVideo: t.has_video };
+    }
+    await writeFile(path.join(dir, 'takes.json'), JSON.stringify({ presenter: job.inputs.presenter, scenes }, null, 2));
+  }
   await progress(job.id, 1, 'Waiting for another video to finish');
 
   // Only what the engine needs: no database, AI or other credentials
@@ -197,7 +217,7 @@ async function runRender(job: Job) {
   try { const tl = JSON.parse(await readFile(path.join(dir, 'timeline.json'), 'utf8')); const o = tl.scenes.find((s: { id: string }) => s.id === 'opening'); if (o) posterAt = o.start + 2.5; } catch {}
   await run(path.join(ENGINE, 'bin', 'ffmpeg'), ['-y', '-loglevel', 'error', '-ss', String(posterAt), '-i', path.join(dir, 'video.mp4'), '-frames:v', '1', '-vf', 'scale=1280:-2', '-q:v', '3', path.join(dir, 'poster.jpg')]);
   // Intermediate files aren't kept
-  for (const f of ['render.mp4', 'frames', 'voice-todo.json']) await rm(path.join(dir, f), { recursive: true, force: true });
+  for (const f of ['render.mp4', 'frames', 'voice-todo.json', 'takes', 'hf']) await rm(path.join(dir, f), { recursive: true, force: true });
 
   const files: [string, string, number | null][] = [
     ['video', 'video.mp4', report.seconds], ['captions', 'video.vtt', null], ['transcript', 'video-transcript.txt', null], ['poster', 'poster.jpg', null], ['report', 'render-report.json', null]];

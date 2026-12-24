@@ -36,13 +36,18 @@ export type Scene = { id: string; onScreen: OnScreen; lines: Line[]; actions?: A
 // A pronunciation fix: the voice says `say` wherever `word` appears (captions keep `word`)
 export type Pronounce = { word: string; say: string };
 
+// Who narrates: the generated voice, or a person's own recordings (one take per scene)
+export type Narration = 'voice' | 'recorded';
+export const PRESENTER_MAX = 60;
+
 export type Manifest = {
   schemaVersion: typeof MANIFEST_VERSION;
   videoType: 'debate' | 'tutorial';
   locale: 'en-GB';
   snapshotId: string | null;
   snapshotHash: string | null;
-  settings: { voice: string; speed: number; firstSide: Side; targetSeconds: number; scriptBy: 'ai' | 'template'; pronounce?: Pronounce[] };
+  settings: { voice: string; speed: number; firstSide: Side; targetSeconds: number; scriptBy: 'ai' | 'template'; pronounce?: Pronounce[];
+    narration?: Narration; presenter?: string };   // narration: 'voice' when left out; presenter: the name shown with a recording
   scenes: Scene[];
 };
 
@@ -73,6 +78,9 @@ export function validateManifest(m: unknown): Manifest {
   const pr = x.settings.pronounce;
   if (pr !== undefined && (!Array.isArray(pr) || pr.length > 40 || pr.some(f => !f || !isStr(f.word) || !isStr(f.say) || !f.word.trim() || !f.say.trim()
     || f.word.length > 40 || f.say.length > 60 || /[<>{}`]/.test(f.word + f.say)))) fail('Up to 40 pronunciation fixes: a word of up to 40 characters, said as up to 60');
+  if (x.settings.narration !== undefined && x.settings.narration !== 'voice' && x.settings.narration !== 'recorded') fail('Narration must be voice or recorded');
+  const pn = x.settings.presenter;
+  if (pn !== undefined && (!isStr(pn) || pn.length > PRESENTER_MAX || /[<>{}`]/.test(pn))) fail(`The presenter’s name: up to ${PRESENTER_MAX} characters, no markup`);
   if (!Array.isArray(x.scenes) || !x.scenes.length || x.scenes.length > 40) fail('1–40 scenes');
   const ids = new Set<string>(), lineIds = new Set<string>();
   for (const s of x.scenes) {

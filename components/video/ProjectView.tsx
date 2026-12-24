@@ -21,7 +21,7 @@ type Detail = {
   jobs: { id: string; kind: string; status: string; progress: { pct?: number; step?: string }; error: string | null; created_at: string; version: number | null }[];
   history: { action: string; detail: string | null; version_number: number | null; at: string; by: string | null }[];
   approversNeeded: number; swaps: { for: { ref: string; title: string }[]; against: { ref: string; title: string }[] }; cost: Cost; me: string;
-  report: { seconds: number; steps: Record<string, number>; voice: { voiced: number; cached: number } } | null;
+  report: { seconds: number; steps: Record<string, number>; voice: { engine?: string; voiced?: number; cached?: number; takes?: number; withPicture?: number } } | null;
 };
 
 const WHAT: Record<string, string> = { deleted: 'was deleted', retracted: 'was retracted', hidden: 'was hidden by moderation', flagged: 'was flagged and is awaiting moderation' };
@@ -118,7 +118,9 @@ export default function ProjectView({ sid, pid, onBack, onChanged }: { sid: numb
         <div className={`${card} space-y-3 p-4`}>
           <Progress pct={job?.progress?.pct ?? 0} step={job?.progress?.step ?? (job?.status === 'queued' ? 'Waiting to start' : 'Starting')} />
           <p className="text-xs text-slate-500">
-            {p.status === 'rendering' ? 'Voicing every line, drawing the scenes and putting them together: usually 5 to 10 minutes, longer if another video is being made. Lines voiced before come from the cache.'
+            {p.status === 'rendering' ? (v?.manifest.settings.narration === 'recorded'
+                ? 'Fitting your recordings to the scenes, drawing them and putting them together: usually 10 to 15 minutes, longer if another video is being made.'
+                : 'Voicing every line, drawing the scenes and putting them together: usually 5 to 10 minutes, longer if another video is being made. Lines voiced before come from the cache.')
               : 'Choosing the arguments by the selection rule, writing the narration and checking it: usually under a minute.'} You can leave this page.
           </p>
           <button type="button" className={btnGhost} disabled={!!busy} onClick={() => act('stop', { action: 'stop' }, p.status === 'rendering' ? 'Stop making the video? It goes back to script review.' : 'Stop writing the script?')}>Stop</button>
@@ -161,7 +163,9 @@ export default function ProjectView({ sid, pid, onBack, onChanged }: { sid: numb
               {!renderItems.length ? <p className="text-xs text-emerald-300">Length, audio, captions and pauses all passed.</p> : (
                 <ul className="space-y-1.5 text-xs">{renderItems.map(i => <li key={i.id} className={i.severity === 'blocking' ? 'text-rose-200' : 'text-amber-200'}>{i.severity === 'blocking' ? '⛔' : '⚠'} {i.reason}</li>)}</ul>
               )}
-              {d.report && <p className="text-xs text-slate-500">{plural(d.report.voice.voiced, 'line')} voiced, {d.report.voice.cached} from the cache.</p>}
+              {d.report && (d.report.voice.engine === 'recorded'
+                ? <p className="text-xs text-slate-500">Narrated from {plural(d.report.voice.takes ?? 0, 'recording')}{d.report.voice.withPicture ? `, ${d.report.voice.withPicture} on camera` : ''}.</p>
+                : <p className="text-xs text-slate-500">{plural(d.report.voice.voiced ?? 0, 'line')} voiced, {d.report.voice.cached ?? 0} from the cache.</p>)}
               {d.items.filter(i => i.origin !== 'render' && i.accepted_at).length > 0 && (
                 <p className="text-xs text-slate-400">{plural(d.items.filter(i => i.origin !== 'render' && i.accepted_at).length, 'advisory item')} accepted at script review.</p>
               )}
@@ -262,7 +266,7 @@ function FinalActions({ busy, need, count, mine, blocked, onApprove, onChanges }
         <div className="space-y-1.5">
           <textarea className={inputCls} rows={2} placeholder="What needs changing (optional)" value={reason} onChange={e => setReason(e.target.value)} />
           <button type="button" className={btnGhost} disabled={!!busy} onClick={() => onChanges(reason)}>Back to script review</button>
-          <p className="text-xs text-slate-500">Only the lines you change are voiced again.</p>
+          <p className="text-xs text-slate-500">Only the lines you change are voiced again. With your own recording, record the scenes again at script review.</p>
         </div>
       )}
     </div>

@@ -25,6 +25,7 @@ import { validateManifest, VOICE_IDS, type Manifest } from './manifest';
 import { takeSnapshot, NotEligible, materialHash, type Snapshot } from './snapshot';
 import { checkScript, type ReviewItem } from './checks';
 import { cleanPronounce } from './edit';
+import { takesFor, takeStatus, renderInputs } from './takes';
 
 import { VIDEO_DIR } from './paths';
 export { VIDEO_DIR };
@@ -148,7 +149,7 @@ export async function debatesFor(sid: number) {
 
 // ── Making a video ───────────────────────────────────────────────────────────
 
-export type NewVideo = { debateId: string; targetSeconds: number; voice: string; visibility: 'public' | 'members'; firstSide?: 'for' | 'against' };
+export type NewVideo = { debateId: string; targetSeconds: number; voice: string; visibility: 'public' | 'members'; firstSide?: 'for' | 'against'; narration?: 'voice' | 'recorded' };
 
 /** Take the snapshot and queue the script. Refuses debates that aren't eligible. */
 export async function createProject(a: VideoAccess, v: NewVideo): Promise<{ id: string } | { error: string; status: number }> {
@@ -161,7 +162,7 @@ export async function createProject(a: VideoAccess, v: NewVideo): Promise<{ id: 
   // Alternate which side speaks first, video by video, unless chosen
   const { rows: [{ n }] } = await pool.query('SELECT count(*)::int AS n FROM video_projects WHERE customer_id = $1', [a.societyId]);
   const firstSide = v.firstSide ?? (n % 2 ? 'against' : 'for');
-  const settings = { voice: v.voice, targetSeconds: v.targetSeconds, visibility: v.visibility, firstSide };
+  const settings = { voice: v.voice, targetSeconds: v.targetSeconds, visibility: v.visibility, firstSide, ...(v.narration === 'recorded' ? { narration: 'recorded' } : {}) };
 
   const client = await pool.connect();
   try {
@@ -352,6 +353,12 @@ export async function approve(a: VideoAccess, pid: string, stage: 'script' | 'fi
       if (hash !== v.manifest_hash) throw new Refusal('The script has changed since you opened it: reload and review it again');
       const why = await scriptBlockers(v.id);
       if (why) throw new Refusal(why);
+      const m = v.manifest as Manifest;
+      if (m.settings.narration === 'recorded') {
+        const t = takeStatus(m, await takesFor(client, pid));
+        if (t.missing.length) throw new Refusal(`Record ${t.missing.length === 1 ? 'one more scene' : `${t.missing.length} more scenes`} first (${t.needed - t.missing.length} of ${t.needed} recorded)`);
+        if (t.stale.length) throw new Refusal(`${t.stale.length === 1 ? 'One recording was' : `${t.stale.length} recordings were`} made before the words changed: record ${t.stale.length === 1 ? 'it' : 'them'} again, or keep ${t.stale.length === 1 ? 'it' : 'them'}`);
+      }
     } else {
       if (locked.status !== 'final_review') throw new Refusal('The video isn’t waiting for final review');
       const { rows: [file] } = await client.query(`SELECT checksum FROM video_assets WHERE version_id = $1 AND kind = 'video'`, [v.id]);
@@ -365,18 +372,30 @@ export async function approve(a: VideoAccess, pid: string, stage: 'script' | 'fi
     const { rows: [{ n }] } = await client.query(
       `SELECT count(DISTINCT approved_by)::int AS n FROM video_approvals WHERE version_id = $1 AND stage = $2 AND revoked_at IS NULL AND content_hash = $3`, [v.id, stage, hash]);
     let status: Status = locked.status;
+    let made = false;
     if (n >= need) {
       if (stage === 'script') {
-        status = 'rendering';
-        await client.query(
-          `INSERT INTO video_jobs (project_id, version_id, kind, idempotency_key) VALUES ($1, $2, 'render', $3)
-           ON CONFLICT (idempotency_key) DO UPDATE SET status = 'queued', cancel_requested = false, error = NULL, progress = '{}', finished_at = NULL
-           WHERE video_jobs.status IN ('failed', 'cancelled')`, [pid, v.id, `render:${v.id}`]);
+        // With recorded narration, the render is made from these exact takes
+        const m = v.manifest as Manifest;
+        const inputs = m.settings.narration === 'recorded' ? renderInputs(m, await takesFor(client, pid)) : null;
+        const key = inputs ? `render:${v.id}:${crypto.createHash('sha256').update(stable(inputs)).digest('hex').slice(0, 24)}` : `render:${v.id}`;
+        // The same script (and takes) already made into this version's video: nothing to make again
+        const { rows: [last] } = await client.query(
+          `SELECT idempotency_key, status FROM video_jobs WHERE version_id = $1 AND kind = 'render' ORDER BY COALESCE(finished_at, created_at) DESC LIMIT 1`, [v.id]);
+        const { rows: [file] } = await client.query(`SELECT 1 FROM video_assets WHERE version_id = $1 AND kind = 'video'`, [v.id]);
+        if (last?.idempotency_key === key && last.status === 'done' && file) { status = 'final_review'; made = true; }
+        else {
+          status = 'rendering';
+          await client.query(
+            `INSERT INTO video_jobs (project_id, version_id, kind, idempotency_key, inputs) VALUES ($1, $2, 'render', $3, $4::jsonb)
+             ON CONFLICT (idempotency_key) DO UPDATE SET status = 'queued', cancel_requested = false, error = NULL, progress = '{}', finished_at = NULL, attempts = 0
+             WHERE video_jobs.status NOT IN ('queued', 'running')`, [pid, v.id, key, inputs ? JSON.stringify(inputs) : null]);
+        }
       } else status = 'approved';
       await client.query('UPDATE video_projects SET status = $2, updated_at = now() WHERE id = $1', [pid, status]);
     }
     await log(client, pid, stage === 'script' ? 'Script approved' : 'Video approved', { by: a.userId, version: v.number,
-      detail: n >= need ? (stage === 'script' ? 'The voice and pictures are being made' : 'Ready to publish') : `Approval ${n} of ${need}` });
+      detail: n >= need ? (stage === 'script' ? (made ? 'Nothing has changed since this video was made, so it’s back for final review' : 'The voice and pictures are being made') : 'Ready to publish') : `Approval ${n} of ${need}` });
     await client.query('COMMIT');
     return { ok: true, status };
   } catch (e) {

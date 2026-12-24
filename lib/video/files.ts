@@ -23,10 +23,16 @@ export async function assetFor(versionId: string, kind: FileKind) {
 export async function sendAsset(req: NextRequest, versionId: string, kind: FileKind, opts: { download?: string; cache?: 'private' | 'public' } = {}) {
   const a = await assetFor(versionId, kind);
   if (!a) return new Response('Not found', { status: 404 });
+  return sendFile(req, a.file, KINDS[kind], a.checksum, opts);
+}
+
+/** Send a file, with byte ranges. */
+export async function sendFile(req: NextRequest, file: string, type: string, checksum: string, opts: { download?: string; cache?: 'private' | 'public' } = {}) {
+  const a = { file, checksum };
   const size = (await stat(a.file).catch(() => null))?.size;
   if (size == null) return new Response('Not found', { status: 404 });
   const headers: Record<string, string> = {
-    'Content-Type': KINDS[kind], 'Accept-Ranges': 'bytes', ETag: `"${a.checksum.slice(0, 32)}"`,
+    'Content-Type': type, 'Accept-Ranges': 'bytes', ETag: `"${a.checksum.slice(0, 32)}"`,
     'Cache-Control': `${opts.cache ?? 'private'}, max-age=300`, 'X-Content-Type-Options': 'nosniff',
     ...(opts.download ? { 'Content-Disposition': `attachment; filename="${opts.download.replace(/[^\w.\- ]+/g, '').slice(0, 100) || 'video'}"` } : {}),
   };

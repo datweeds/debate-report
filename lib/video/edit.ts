@@ -9,8 +9,9 @@
 //   - clash scenes: drop an exchange
 //   - the intro's "In this video" points
 //   - voice, pace and pronunciation fixes
+//   - narration: the generated voice or the presenter's own recordings, and the presenter's name
 // Anything shown on screen still comes from the snapshot by reference.
-import { validateManifest, VOICE_IDS, type Line, type Manifest, type OnScreen, type Pronounce, type Scene } from './manifest';
+import { validateManifest, VOICE_IDS, PRESENTER_MAX, type Line, type Manifest, type OnScreen, type Pronounce, type Scene } from './manifest';
 import { featurable, type Snapshot } from './snapshot';
 import { partsFor } from './select';
 import { templateScene } from './script';
@@ -100,7 +101,12 @@ export function applyEdits(base: Manifest, proposed: unknown, snap: Snapshot): {
   if (voice !== base.settings.voice) changed.push('voice');
   if (speed !== base.settings.speed) changed.push('pace');
   if (JSON.stringify(pronounce) !== JSON.stringify(base.settings.pronounce ?? [])) changed.push('pronunciation');
+  const narration = ps.narration === 'recorded' || ps.narration === 'voice' ? ps.narration : base.settings.narration ?? 'voice';
+  const presenter = ps.presenter !== undefined ? clean(ps.presenter).slice(0, PRESENTER_MAX) : base.settings.presenter ?? '';
+  if (narration !== (base.settings.narration ?? 'voice')) changed.push(narration === 'recorded' ? 'narration: recorded' : 'narration: generated voice');
+  if (presenter !== (base.settings.presenter ?? '')) changed.push('presenter’s name');
 
-  const manifest = validateManifest(JSON.parse(JSON.stringify({ ...base, settings: { ...base.settings, voice, speed, pronounce }, scenes })));
+  const settings = { ...base.settings, voice, speed, pronounce, narration: narration === 'recorded' ? narration : undefined, presenter: presenter || undefined };
+  const manifest = validateManifest(JSON.parse(JSON.stringify({ ...base, settings, scenes })));
   return { manifest, changed };
 }

@@ -20,7 +20,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   return NextResponse.json({ admin: true, videos, debates, settings, cost, voices: VOICES, lengths: LENGTHS, statusLabels: STATUS_LABEL });
 }
 
-// POST { debateId, targetSeconds, voice, visibility, firstSide? } — start a video: snapshot now, script in the background.
+// POST { debateId, targetSeconds, voice, visibility, firstSide?, narration? } — start a video: snapshot now, script in the background.
 async function handlePOST(req: NextRequest, { params }: Params) {
   const a = await videoAccess(req, (await params).id);
   if (!a) return NextResponse.json({ error: 'Not found' }, { status: 404 });
@@ -32,7 +32,8 @@ async function handlePOST(req: NextRequest, { params }: Params) {
   if (typeof b.voice !== 'string' || !VOICE_IDS.includes(b.voice)) return NextResponse.json({ error: 'Choose a voice' }, { status: 400 });
   if (b.visibility !== 'public' && b.visibility !== 'members') return NextResponse.json({ error: 'Choose who it’s for' }, { status: 400 });
   const firstSide = b.firstSide === 'for' || b.firstSide === 'against' ? b.firstSide : undefined;
-  const r = await createProject(a, { debateId: b.debateId, targetSeconds, voice: b.voice, visibility: b.visibility, firstSide });
+  const narration = b.narration === 'recorded' ? 'recorded' : 'voice';
+  const r = await createProject(a, { debateId: b.debateId, targetSeconds, voice: b.voice, visibility: b.visibility, firstSide, narration });
   if ('error' in r) return NextResponse.json({ error: r.error }, { status: r.status });
   return NextResponse.json(r, { status: 201 });
 }

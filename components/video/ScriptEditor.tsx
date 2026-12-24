@@ -4,7 +4,8 @@
 // the read-through and "Needs attention" on the right. Nothing is voiced until the script is
 // approved; every save is a new version, and the checks run again on it.
 import { useMemo, useState } from 'react';
-import { VOICES, type Line } from '@/lib/video/manifest';
+import { VOICES, PRESENTER_MAX, type Line } from '@/lib/video/manifest';
+import Recordings from './Recordings';
 import {
   send, btn, btnGhost, card, inputCls, sceneLabel, sceneSeconds, mmss, words, WPS, plural, KIND_LABEL, Notice, CostLine,
   type Manifest, type Scene, type Snapshot, type Item, type Cost,
@@ -31,6 +32,8 @@ export default function ScriptEditor({ base, version, latest, manifest, hash, sn
   const [error, setError] = useState<string | null>(null);
   const [accepting, setAccepting] = useState<{ id: string; reason: string } | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [takesWhy, setTakesWhy] = useState<string | null>(null);
+  const recorded = manifest.settings.narration === 'recorded';
   // A new version remounts the editor (ProjectView keys it by version and hash), so the draft starts afresh
 
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(manifest), [draft, manifest]);
@@ -50,7 +53,8 @@ export default function ScriptEditor({ base, version, latest, manifest, hash, sn
   const mine = approvals.find(a => a.stage === 'script' && !a.revoked_at && a.by_id === me && a.content_hash === hash);
   const scriptApprovals = approvals.filter(a => a.stage === 'script' && !a.revoked_at && a.content_hash === hash);
   const approveWhy = dirty ? 'Save or discard your changes first' : blocking.length ? `Fix ${plural(blocking.length, 'blocking item')} first`
-    : open.length ? `Accept or fix ${plural(open.length, 'advisory item')} first` : mine ? 'You’ve approved it; waiting for another Society Admin' : null;
+    : open.length ? `Accept or fix ${plural(open.length, 'advisory item')} first` : recorded && takesWhy ? takesWhy
+    : mine ? 'You’ve approved it; waiting for another Society Admin' : null;
 
   const edit = (f: (m: Manifest) => void) => setDraft(d => { const n = clone(d); f(n); return n; });
   const editScene = (f: (s: Scene) => void) => edit(m => { const s = m.scenes.find(x => x.id === scene.id)!; f(s); });
@@ -84,7 +88,8 @@ export default function ScriptEditor({ base, version, latest, manifest, hash, sn
           </select>
         </label>
         <span className="text-xs text-slate-400">About {mmss(total)} · aiming for {mmss(draft.settings.targetSeconds)}</span>
-        {!locked && <button type="button" className="text-xs text-blue-300 hover:underline" onClick={() => setShowSettings(v => !v)}>Voice and pronunciation</button>}
+        {!locked && <button type="button" className="text-xs text-blue-300 hover:underline" onClick={() => setShowSettings(v => !v)}>Voice and narration</button>}
+        {recorded && <span className="rounded-full bg-blue-500/15 px-2 py-0.5 text-[11px] font-semibold text-blue-200">Your own recording</span>}
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {isOld && !readOnly && <button type="button" className={btnGhost} disabled={!!busy} onClick={restore}>Make this the latest version</button>}
           {dirty && <button type="button" className={btnGhost} disabled={!!busy} onClick={() => setDraft(clone(manifest))}>Discard changes</button>}
@@ -104,7 +109,24 @@ export default function ScriptEditor({ base, version, latest, manifest, hash, sn
 
       {showSettings && !locked && (
         <div className={`${card} grid gap-4 p-4 sm:grid-cols-2`}>
+          <fieldset className="space-y-2 sm:col-span-2">
+            <legend className="text-sm text-slate-300">Who narrates it</legend>
+            <label className="flex items-start gap-2 text-sm text-slate-300"><input type="radio" className="mt-1" checked={(draft.settings.narration ?? 'voice') === 'voice'}
+              onChange={() => edit(m => { m.settings.narration = undefined; })} />
+              <span>The generated voice<span className="block text-xs text-slate-500">Made on new.vote’s own server from the script, and labelled as an AI voice.</span></span></label>
+            <label className="flex items-start gap-2 text-sm text-slate-300"><input type="radio" className="mt-1" checked={draft.settings.narration === 'recorded'}
+              onChange={() => edit(m => { m.settings.narration = 'recorded'; })} />
+              <span>My own recording<span className="block text-xs text-slate-500">Record each scene yourself, on camera or voice only, here or by uploading files. On camera you open the video full screen, then appear in a circle in the corner.</span></span></label>
+            {draft.settings.narration === 'recorded' && (
+              <label className="block max-w-sm text-sm text-slate-300">Presenter’s name (optional)
+                <input className={`${inputCls} mt-1`} maxLength={PRESENTER_MAX} value={draft.settings.presenter ?? ''} placeholder="Shown with you in the introduction"
+                  onChange={e => edit(m => { m.settings.presenter = e.target.value; })} />
+                <span className="text-xs text-slate-500">Without one, the video says it’s narrated by a member of the Society.</span>
+              </label>
+            )}
+          </fieldset>
           <div className="space-y-3">
+            {draft.settings.narration === 'recorded' && <p className="text-xs text-slate-500">The voice below is used only if you go back to the generated voice.</p>}
             <label className="block text-sm text-slate-300">Voice
               <select className={`${inputCls} mt-1`} value={draft.settings.voice} onChange={e => edit(m => { m.settings.voice = e.target.value; })}>
                 {VOICES.map(v => <option key={v.id} value={v.id}>{v.label}</option>)}
@@ -133,6 +155,8 @@ export default function ScriptEditor({ base, version, latest, manifest, hash, sn
           </div>
         </div>
       )}
+
+      {recorded && <Recordings base={base} manifest={manifest} hash={hash} locked={locked} onStatus={setTakesWhy} />}
 
       <div className="grid gap-3 lg:grid-cols-[220px_minmax(0,1fr)_340px]">
         {/* Scenes */}
@@ -182,7 +206,7 @@ export default function ScriptEditor({ base, version, latest, manifest, hash, sn
 
           <div>
             <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Narration</h4>
-            <p className="text-xs text-slate-500">Each line is voiced on its own. Tick the statements a line draws on: every factual line must cite one.</p>
+            <p className="text-xs text-slate-500">{recorded ? 'You read the scene’s lines in one take; they’re also the captions.' : 'Each line is voiced on its own.'} Tick the statements a line draws on: every factual line must cite one.</p>
             <ol className="mt-2 space-y-3">
               {scene.lines.map((l, i) => {
                 const its = items.filter(x => x.scene === scene.id && x.line === l.id && !(x.severity === 'advisory' && x.accepted_at));
@@ -330,7 +354,7 @@ function OnScreen({ scene, snapshot, swaps, locked, get, editScene }: {
         ))}
         {o.template === 'voting' && <p className="text-slate-300">Vote bars: {snapshot.votes.resolution.agree} agree and {snapshot.votes.resolution.disagree} disagree on the resolution; {snapshot.votes.rolledUp.agree} for and {snapshot.votes.rolledUp.disagree} against across the arguments; {snapshot.votes.debateVoters} members in all.</p>}
         {o.template === 'standing' && <p className="text-slate-300">Three bars (votes, argument completeness, overall), worked out by new.vote from the snapshot, with how it’s calculated.</p>}
-        {o.template === 'outro' && <p className="text-slate-300">{o.link === 'debate' ? '“Join the debate”, with its address and a QR code' : '“Find out more” and new.vote'}, the contact details and the AI-voice note.</p>}
+        {o.template === 'outro' && <p className="text-slate-300">{o.link === 'debate' ? '“Join the debate”, with its address and a QR code' : '“Find out more” and new.vote'}, the contact details and who narrates it.</p>}
       </div>
     </div>
   );
