@@ -119,3 +119,16 @@ export async function takeSnapshot(debateId: string): Promise<Snapshot> {
 
 /** Statements that may be featured: not retracted, hidden or awaiting moderation. */
 export const featurable = (s: SnapStatement) => !s.retracted && !s.hidden && !s.flagged;
+
+/**
+ * A hash of what a video says, without the vote counts: it changes when an argument is added,
+ * edited, retracted, hidden or flagged, or the debate closes, but not with every new vote
+ * (a video's figures are always given "as of" its snapshot). Used for the "out of date" marker.
+ */
+export function materialHash(snap: Snapshot): string {
+  const body = {
+    resolution: { title: snap.resolution.title, description: snap.resolution.description, status: snap.resolution.status, decision: snap.resolution.decision },
+    statements: snap.statements.map(s => [s.ref, s.type, s.side, s.title, s.description, s.parent, s.hasSource, s.flagged, s.retracted, s.hidden]),
+  };
+  return createHash('sha256').update(JSON.stringify(body)).digest('hex');
+}

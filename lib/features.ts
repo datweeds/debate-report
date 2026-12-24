@@ -25,6 +25,7 @@ const API_SEGMENTS: Record<string, string> = {
   events: 'events', tasks: 'tasks', projects: 'projects', principles: 'principles',
   polls: 'polls', rtc: 'meet', news: 'news',
   library: 'library',   // an extension (lib/extensions.ts)
+  videos: 'videos',     // an extension
 };
 export function featureOfApiPath(pathname: string): string | null {
   const m = pathname.match(/^\/api\/societies\/[^/]+\/([^/]+)/);

@@ -117,7 +117,7 @@ export type ArgueAi = {
   exempt: boolean;           // a Sys Admin, not held to the plan
 };
 
-async function typical(task: string, fallback: { i: number; o: number }) {
+export async function typical(task: string, fallback: { i: number; o: number }) {
   const { rows: [t] } = await pool.query(
     `SELECT avg(tokens_in)::float AS i, avg(tokens_out)::float AS o, count(*)::int AS n FROM (
        SELECT tokens_in, tokens_out FROM ai_calls WHERE task = $1 AND status = 'ok' ORDER BY created_at DESC LIMIT 20) x`, [task]);

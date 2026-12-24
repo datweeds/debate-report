@@ -63,6 +63,14 @@ npx pm2 describe "$PM2_APP" > /dev/null 2>&1 \
   && npx pm2 restart "$PM2_APP" --update-env \
   || npx pm2 start "$PM2_ECOSYSTEM"
 
+# The Video Studio worker, where it runs: video-worker for live, video-worker-staging for staging
+# (named from PM2_APP, or set PM2_WORKER). It re-queues the video it's making (pm2 waits up to 15 s).
+PM2_WORKER="${PM2_WORKER:-${PM2_APP/debate-report/video-worker}}"
+if npx pm2 describe "$PM2_WORKER" > /dev/null 2>&1; then
+  echo "==> Restarting $PM2_WORKER..."
+  npx pm2 restart "$PM2_WORKER" --update-env
+fi
+
 npx pm2 save
 
 echo "==> Done. $PM2_APP is running on port $APP_PORT."

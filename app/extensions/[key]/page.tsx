@@ -10,7 +10,7 @@ export function generateStaticParams() { return EXTENSIONS.map(e => ({ key: e.ke
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const e = extensionByKey((await params).key);
-  return e ? { title: `${e.name} extension`, description: e.tagline } : {};
+  return e ? { title: `${e.name} extension`, description: e.tagline, ...(e.unlisted ? { robots: { index: false, follow: false } } : {}) } : {};
 }
 
 export default async function ExtensionPage({ params }: Props) {

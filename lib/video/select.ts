@@ -27,26 +27,40 @@ const SUPPORT = ['warrant', 'evidence', 'impact'] as const;
 const activity = (s: SnapStatement) => Math.log2(1 + s.votes.agree + s.votes.disagree + s.votes.agreeTotal + s.votes.disagreeTotal);
 const byRef = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true });
 
+// A claim's support: warrants, evidence and impacts under it, or under its warrants
+function supportUnder(all: SnapStatement[], ref: string) {
+  const out: SnapStatement[] = [];
+  const walk = (r: string, depth: number) => {
+    for (const k of all.filter(s => s.parent === r)) {
+      if (!(SUPPORT as readonly string[]).includes(k.type)) continue;
+      if (featurable(k)) out.push(k);
+      if (depth < 2) walk(k.ref, depth + 1);
+    }
+  };
+  walk(ref, 0);
+  return out;
+}
+
+// Each claim's best warrant, evidence and impact (sourced evidence first, then activity)
+const best = (list: SnapStatement[]) => [...list].sort((a, b) =>
+  Number(b.hasSource) - Number(a.hasSource) || activity(b) - activity(a) || byRef(a.ref, b.ref))[0];
+
+/** The support a claim's scene shows: its best warrant, evidence and impact, in that order. */
+export function partsFor(snap: Snapshot, claimRef: string): string[] {
+  const sup = supportUnder(snap.statements, claimRef);
+  return SUPPORT.map(k => best(sup.filter(s => s.type === k))).filter(Boolean).map(s => s.ref);
+}
+
+/** Claims that may be featured for a side (for swapping one in the script editor). */
+export const featurableClaims = (snap: Snapshot, side: Side) =>
+  snap.statements.filter(s => s.type === 'claim' && s.side === side && featurable(s)).sort((a, b) => byRef(a.ref, b.ref));
+
 export function claimsPerSide(targetSeconds: number) { return targetSeconds <= 150 ? 1 : targetSeconds < 300 ? 2 : 3; }
 
 export function selectStatements(snap: Snapshot, opts: { targetSeconds: number; firstSide: Side }): Selection {
   const all = snap.statements;
-  const kids = new Map<string, SnapStatement[]>();
-  for (const s of all) if (s.parent) kids.set(s.parent, [...(kids.get(s.parent) ?? []), s]);
-  // A claim's support: warrants, evidence and impacts under it, or under its warrants
-  const supportOf = (ref: string) => {
-    const out: SnapStatement[] = [];
-    const walk = (r: string, depth: number) => {
-      for (const k of kids.get(r) ?? []) {
-        if (!(SUPPORT as readonly string[]).includes(k.type)) continue;
-        if (featurable(k)) out.push(k);
-        if (depth < 2) walk(k.ref, depth + 1);
-      }
-    };
-    walk(ref, 0);
-    return out;
-  };
-  const answersTo = (ref: string) => (kids.get(ref) ?? []).filter(k => (k.type === 'rebuttal' || k.type === 'turn') && featurable(k));
+  const supportOf = (ref: string) => supportUnder(all, ref);
+  const answersTo = (ref: string) => all.filter(k => k.parent === ref).filter(k => (k.type === 'rebuttal' || k.type === 'turn') && featurable(k));
 
   const scores: Record<string, number> = {};
   const claims = all.filter(s => s.type === 'claim' && s.side && featurable(s));
@@ -61,14 +75,9 @@ export function selectStatements(snap: Snapshot, opts: { targetSeconds: number; 
   const n = claimsPerSide(opts.targetSeconds);
   const chosen: Record<Side, SnapStatement[]> = { for: rank('for').slice(0, n), against: rank('against').slice(0, n) };
 
-  // Each claim's best warrant, evidence and impact (sourced evidence first, then activity)
-  const best = (list: SnapStatement[]) => [...list].sort((a, b) =>
-    Number(b.hasSource) - Number(a.hasSource) || activity(b) - activity(a) || byRef(a.ref, b.ref))[0];
   const order: Side[] = opts.firstSide === 'for' ? ['for', 'against'] : ['against', 'for'];
   const args = order.flatMap(side => chosen[side].map(c => {
-    const sup = supportOf(c.ref);
-    const parts = SUPPORT.map(k => best(sup.filter(s => s.type === k))).filter(Boolean).map(s => s.ref);
-    return { side, claim: c.ref, parts };
+    return { side, claim: c.ref, parts: partsFor(snap, c.ref) };
   }));
 
   // Clash: answers to featured claims first, then the most active elsewhere

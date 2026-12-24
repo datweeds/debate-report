@@ -95,6 +95,8 @@ export const AI_TASKS = [
   { id: 'news.digest_writer', label: 'News editions: overview, headlines, summaries', tier: 'standard', uses: 'society', fallback: 'The outlets’ own headlines and snippets' },
   { id: 'debate.quality_review', label: 'Debate Quality Report: AI review', tier: 'standard', uses: 'society', fallback: 'The rule checks only' },
   { id: 'debate.argue', label: 'AI Arg Generator: suggested arguments for a statement', tier: 'standard', uses: 'society', fallback: 'Not available' },
+  { id: 'video.script', label: 'Video Studio: writing a debate video’s narration', tier: 'standard', uses: 'society', fallback: 'The script uses the debate’s own words' },
+  { id: 'video.review', label: 'Video Studio: checking a script’s meaning against the debate', tier: 'standard', uses: 'society', fallback: 'The exact checks only' },
   { id: 'debate.argue_match', label: 'AI Arg Generator: spotting new versions of earlier arguments', tier: 'light', uses: 'society', fallback: 'Arguments aren’t linked to earlier versions' },
   { id: 'news.extract', label: 'News: tagging stories with topics and places', tier: 'light', uses: 'platform', fallback: 'Stories still grouped and ranked, without tags' },
 ] as const;

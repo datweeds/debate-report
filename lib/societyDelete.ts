@@ -3,7 +3,7 @@
 // Closed: the Society drops out of every menu and list, and only its
 // moderators can open it (to reopen it from Manage Societies). Nothing is lost.
 // Deleted: everything is erased — debates, discussions, documents and their
-// files, events, polls, projects, tasks, members, keys — and can't be undone.
+// files, videos, events, polls, projects, tasks, members, keys — and can't be undone.
 
 import { rm, unlink } from 'fs/promises';
 import path from 'path';
@@ -11,6 +11,7 @@ import pool from './db';
 import { STORAGE_DIR } from './documents';
 import { forgetSociety } from './societyCrypto';
 import { cancelAllFor } from './billing';
+import { VIDEO_DIR } from './video/paths';
 
 // The second confirmation: typed exactly (spacing and case aside)
 export const DELETE_SENTENCE = 'I CONFIRM TO DELETE THE SOCIETY UNDERSTANDING ALL CONTENT WILL BE ERASED FOR EVER';
@@ -91,6 +92,7 @@ export async function deleteSociety(id: number, byUserId: string): Promise<{ nam
   // Files on disk: documents and share copies, the header image, debate images
   forgetSociety(id);
   await rm(path.join(STORAGE_DIR, String(id)), { recursive: true, force: true }).catch(e => console.error('[society delete] files', e));
+  await rm(path.join(VIDEO_DIR, String(id)), { recursive: true, force: true }).catch(e => console.error('[society delete] videos', e));
   if (hero?.startsWith('/uploads/societies/')) await unlink(path.join(process.cwd(), 'public', 'uploads', 'societies', path.basename(hero))).catch(() => {});
   for (const p of images) {
     if (p.startsWith('/uploads/debates/')) await unlink(path.join(process.cwd(), 'public', 'uploads', 'debates', path.basename(p))).catch(() => {});

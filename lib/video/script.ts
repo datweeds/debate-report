@@ -233,3 +233,25 @@ export async function writeScript(snap: Snapshot, sel: Selection, opts: {
 }
 
 export { dayText };
+
+// ── Editing one scene (the script editor) ────────────────────────────────────
+
+/** A scene's lines from the debate's own words (no AI): used after a featured statement is swapped. */
+export function templateScene(scene: Scene, snap: Snapshot): Line[] {
+  const get = (ref: string) => snap.statements.find(s => s.ref === ref);
+  return lineIds(scene.id, templateLines(scene, get, snap));
+}
+
+/** Ask the AI to write one scene again (context, argument or clash), about `words` long. */
+export async function rewriteScene(snap: Snapshot, scene: Scene, words: number, opts: { planExempt?: boolean } = {}) {
+  if (!['context', 'argument', 'clash'].includes(scene.onScreen.template)) throw new Error('Only the context, argument and clash scenes are written by AI; edit this one by hand.');
+  const get = (ref: string) => snap.statements.find(s => s.ref === ref);
+  const r = await aiComplete({
+    task: 'video.script', tier: 'standard', societyId: snap.society?.id ?? null, planExempt: !!opts.planExempt,
+    system: 'You write neutral narration for debate videos. Reply with JSON only.',
+    user: aiPrompt(snap, [scene], { [scene.id]: Math.max(20, Math.min(400, Math.round(words))) }, get), maxTokens: 1500,
+  });
+  const lines = parseAi(r.text, [scene]).get(scene.id);
+  if (!lines?.length) throw new Error('The AI didn’t write that scene: try again, or edit it by hand.');
+  return { lines: lineIds(scene.id, lines), ai: { model: r.model, tokensIn: r.tokensIn, tokensOut: r.tokensOut } };
+}

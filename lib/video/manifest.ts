@@ -33,15 +33,27 @@ export type Action = { cue: string; run: string; args?: Record<string, string> }
 
 export type Scene = { id: string; onScreen: OnScreen; lines: Line[]; actions?: Action[]; hidden?: boolean };
 
+// A pronunciation fix: the voice says `say` wherever `word` appears (captions keep `word`)
+export type Pronounce = { word: string; say: string };
+
 export type Manifest = {
   schemaVersion: typeof MANIFEST_VERSION;
   videoType: 'debate' | 'tutorial';
   locale: 'en-GB';
   snapshotId: string | null;
   snapshotHash: string | null;
-  settings: { voice: string; speed: number; firstSide: Side; targetSeconds: number; scriptBy: 'ai' | 'template' };
+  settings: { voice: string; speed: number; firstSide: Side; targetSeconds: number; scriptBy: 'ai' | 'template'; pronounce?: Pronounce[] };
   scenes: Scene[];
 };
+
+// The voices offered (Kokoro, run on new.vote's own server)
+export const VOICES = [
+  { id: 'bf_isabella', label: 'Isabella: British, female (the default)' },
+  { id: 'bf_emma', label: 'Emma: British, female' },
+  { id: 'bm_george', label: 'George: British, male' },
+  { id: 'bm_lewis', label: 'Lewis: British, male' },
+] as const;
+export const VOICE_IDS: readonly string[] = VOICES.map(v => v.id);
 
 export class ManifestError extends Error {}
 
@@ -58,6 +70,9 @@ export function validateManifest(m: unknown): Manifest {
   if (x.videoType !== 'debate' && x.videoType !== 'tutorial') fail('Bad videoType');
   if (!x.settings || !isStr(x.settings.voice) || typeof x.settings.speed !== 'number') fail('Bad settings');
   if (x.settings.speed < 0.8 || x.settings.speed > 1.2) fail('Speed must be 0.8–1.2 (never speed speech up to hide a mismatch)');
+  const pr = x.settings.pronounce;
+  if (pr !== undefined && (!Array.isArray(pr) || pr.length > 40 || pr.some(f => !f || !isStr(f.word) || !isStr(f.say) || !f.word.trim() || !f.say.trim()
+    || f.word.length > 40 || f.say.length > 60 || /[<>{}`]/.test(f.word + f.say)))) fail('Up to 40 pronunciation fixes: a word of up to 40 characters, said as up to 60');
   if (!Array.isArray(x.scenes) || !x.scenes.length || x.scenes.length > 40) fail('1–40 scenes');
   const ids = new Set<string>(), lineIds = new Set<string>();
   for (const s of x.scenes) {

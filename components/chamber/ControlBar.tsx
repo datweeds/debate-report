@@ -6,6 +6,7 @@ import { societyRef } from '@/components/societies/SocietyTabs';
 import { SUBJECT_LABELS, SUBJECT_COLOURS } from './constants';
 import type { ChamberData } from './types';
 import ShareDebate from './ShareDebate';
+import CreateVideoButton from '@/components/video/CreateVideoButton';
 
 const DECISION_LABEL: Record<string, string> = {
   for:     'For wins',
@@ -128,6 +129,11 @@ export default function ControlBar({
               </svg>
               <span className="hidden sm:inline">Analysis</span>
             </button>
+          )}
+
+          {/* Create video — Society Admins, where Video Studio is on (not for sealed debates) */}
+          {res?.can_set_visibility && res.customer_id != null && !data?.sealed && (
+            <CreateVideoButton societyId={res.customer_id} societyRef={societyRef(res.customer_id, res.society_slug)} debateId={res.id} />
           )}
 
           {/* Share — anyone, signed in or not */}

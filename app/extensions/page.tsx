@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import SectionIcon, { SECTION_TINT } from '@/components/SectionIcon';
-import { EXTENSIONS, PLAN_NAMES } from '@/lib/extensions';
+import { LISTED_EXTENSIONS, PLAN_NAMES } from '@/lib/extensions';
 
 export const metadata: Metadata = {
   title: 'Extensions',
@@ -27,7 +27,7 @@ export default function ExtensionsPage() {
         </p>
 
         <ul className="mt-8 grid gap-4 sm:grid-cols-2">
-          {EXTENSIONS.map(e => (
+          {LISTED_EXTENSIONS.map(e => (
             <li key={e.key}>
               <Link href={`/extensions/${e.key}`} className="block h-full rounded-2xl border border-slate-800 bg-dr-card p-5 transition-colors hover:border-slate-600">
                 <div className="flex items-center gap-3">

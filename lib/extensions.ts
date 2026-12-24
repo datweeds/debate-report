@@ -23,6 +23,8 @@ export type Extension = {
   forWhom: string[];
   highlights: { title: string; text: string }[];
   guide: string;              // its guide page
+  byInvitation?: boolean;     // only the new.vote team (Sys Admins) can switch it on, e.g. while it's tried out
+  unlisted?: boolean;         // not on the public Extensions page or in Manage Society unless it's on (or you're a Sys Admin)
 };
 
 export const EXTENSIONS: Extension[] = [
@@ -53,10 +55,40 @@ export const EXTENSIONS: Extension[] = [
     ],
     guide: '/guides/library',
   },
+  {
+    key: 'videos',
+    name: 'Video Studio',
+    tagline: 'Turn a debate into a short narrated video, reviewed and approved by you before anyone sees it.',
+    description: 'Make a short video of a debate: the question, the main arguments on each side with their evidence, the key exchanges, how members have voted and where the debate stands. new.vote chooses the arguments by a published rule that weighs both sides fairly and writes a script; you edit and approve it before anything is voiced, then watch the finished video and approve it before it is published. Every video has captions, a transcript and a clear note that the voice is AI.',
+    category: 'Communication',
+    plan: 'society_plus',
+    status: 'beta',
+    version: '0.2',
+    added: '2026-12-24',
+    stores: [
+      'A snapshot of the debate as it was when the video was made: its statements, the vote totals and how many people voted. Never who voted which way.',
+      'Each version of the script, the checks run on it, who approved it and when, with a fingerprint of exactly what they approved.',
+      'The finished video files, captions, transcript and a still picture, until the video or the Society is deleted.',
+      'A history of what happened to each video: published, unpublished, changed.',
+    ],
+    forWhom: ['Societies that want to share a debate beyond the people who took part', 'Organisations reporting a decision to members or the public'],
+    highlights: [
+      { title: 'Fair by design', text: 'Arguments are chosen by a documented rule that weighs completeness, evidence and replies on both sides, not just votes. Which side speaks first takes turns.' },
+      { title: 'You approve everything', text: 'Edit the script before anything is voiced, then watch the finished video and approve it. Nothing is published by itself.' },
+      { title: 'Every line traced', text: 'Each spoken line cites the statements it comes from, and checks flag numbers, wording or claims that don’t match the debate.' },
+      { title: 'Captions and transcript', text: 'Every video comes with captions and a full transcript, and says that it is narrated by an AI voice and when the snapshot was taken.' },
+      { title: 'Share or embed', text: 'Publish to members, or to anyone with the link for debates anyone can read, and embed it on your website. Unpublish at any time.' },
+    ],
+    guide: '/extensions/videos',
+    byInvitation: true,
+    unlisted: true,
+  },
 ];
 
 export const EXTENSION_KEYS = EXTENSIONS.map(e => e.key);
 export const extensionByKey = (key: string) => EXTENSIONS.find(e => e.key === key);
+/** Extensions shown on the public Extensions page. */
+export const LISTED_EXTENSIONS = EXTENSIONS.filter(e => !e.unlisted);
 export const PLAN_NAMES: Record<ExtensionPlan, string> = { free: 'Pod', society: 'Team', society_plus: 'Network' };
 
 /** Keep only known extension keys (for saving). */

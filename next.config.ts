@@ -45,7 +45,14 @@ const nextConfig: NextConfig = {
   // (unzipper) refers to optional libraries the site doesn't have.
   serverExternalPackages: ['exceljs'],
   async headers() {
-    return [{ source: '/:path*', headers: SECURITY_HEADERS }];
+    return [
+      { source: '/:path((?!v/[^/]+/embed$).*)', headers: SECURITY_HEADERS },
+      // A published video's player, for embedding on other websites (public links only)
+      { source: '/v/:token/embed', headers: [
+        ...SECURITY_HEADERS.filter(h => h.key !== 'X-Frame-Options' && h.key !== CSP_HEADER && h.key !== 'Cross-Origin-Opener-Policy'),
+        { key: CSP_HEADER, value: CSP.replace("frame-ancestors 'self'", 'frame-ancestors *') },
+      ] },
+    ];
   },
   experimental: {
     // Requests pass through proxy.ts, which by default buffers at most 10 MB.

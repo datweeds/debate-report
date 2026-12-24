@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 
-type Ext = { key: string; name: string; tagline: string; plan: string; planName: string; status: string; included: boolean };
+type Ext = { key: string; name: string; tagline: string; plan: string; planName: string; status: string; included: boolean; byInvitation?: boolean; canSwitchOn?: boolean };
 
 // Manage Society: switch extensions on or off. Extensions are optional add-ons, off until switched on;
 // switching one off hides it and keeps its data.
@@ -41,16 +41,18 @@ export default function ExtensionsCard({ societyId }: { societyId: number }) {
           return (
             <li key={e.key} className={`rounded-xl border px-3 py-2.5 ${isOn ? 'border-blue-500/40 bg-blue-500/5' : 'border-slate-800'}`}>
               <div className="flex items-start gap-3">
-                <button type="button" role="switch" aria-checked={isOn} aria-label={`${e.name}: ${isOn ? 'on' : 'off'}`} onClick={() => toggle(e)} disabled={!isOn && !e.included}
+                <button type="button" role="switch" aria-checked={isOn} aria-label={`${e.name}: ${isOn ? 'on' : 'off'}`} onClick={() => toggle(e)} disabled={!isOn && (!e.included || e.canSwitchOn === false)}
                   className={`mt-0.5 flex h-5 w-9 flex-shrink-0 items-center rounded-full p-0.5 transition-colors disabled:opacity-40 ${isOn ? 'bg-blue-600' : 'bg-slate-700'}`}>
                   <span className={`h-4 w-4 rounded-full bg-white transition-transform ${isOn ? 'translate-x-4' : ''}`} />
                 </button>
                 <span className="min-w-0">
                   <span className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-slate-100">{e.name}
                     <span className="rounded-full bg-slate-700/70 px-1.5 py-0.5 text-[10px] text-slate-300">{e.planName} plan</span>
-                    {e.status === 'beta' && <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-300">Beta</span>}</span>
+                    {e.status === 'beta' && <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-300">Beta</span>}
+                    {e.byInvitation && <span className="rounded-full bg-slate-700/70 px-1.5 py-0.5 text-[10px] text-slate-300">By invitation</span>}</span>
                   <span className="block text-xs text-slate-500">{e.tagline}</span>
                   <Link href={`/extensions/${e.key}`} className="text-[11px] text-blue-400 hover:underline">What it does and stores</Link>
+                  {e.canSwitchOn === false && !isOn && <span className="block text-[11px] text-slate-400">Being tried out: the new.vote team switches it on.</span>}
                   {!e.included && !isOn && <span className="block text-[11px] text-amber-300">Included in the {e.planName} plan. <Link href="/pricing" className="underline">See plans</Link></span>}
                 </span>
               </div>
