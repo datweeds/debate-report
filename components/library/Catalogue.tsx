@@ -11,7 +11,7 @@ const saveView = (v: 'list' | 'tiles') => { try { localStorage.setItem(VIEW_KEY,
 
 export type CatalogueData = {
   titles: Title[]; total: number; page: number; pages: number; tagCounts: Record<string, number>; tags: Swatch[]; catalogueSize: number;
-  facets?: { available: number; loanable: number; inHouse: number; first: number; privately: number; media: Record<string, number>; dewey: Record<string, number>; genre: Record<string, number> };
+  facets?: { available: number; loanable: number; inHouse: number; first: number; privately: number; media: Record<string, number>; dewey: Record<string, number>; genre: Record<string, number>; owners?: Record<string, number> };
   me?: { userId: string | null; isLibrarian: boolean; isAdmin: boolean; readOnly: boolean };
   settings?: { loan_days: number; max_loans: number; max_renewals: number; hold_days: number; keep_borrower_days: number; reminders: boolean };
   society?: { id: number; name: string; visibility: string };
@@ -34,6 +34,7 @@ export default function Catalogue({ base, reloadKey = 0, onOpen, onData, toolbar
   const [loanable, setLoanable] = useState(false);
   const [dewey, setDewey] = useState('');
   const [genre, setGenre] = useState('');
+  const [owner, setOwner] = useState('');   // librarians: whose copies ('-' the Society's)
   const [sortChosen, setSort] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   // Sidebar sections: Tags open to start with, the rest folded away
@@ -55,8 +56,9 @@ export default function Catalogue({ base, reloadKey = 0, onOpen, onData, toolbar
     if (loanable) p.set('loanable', '1');
     if (dewey) p.set('dewey', dewey);
     if (genre) p.set('genre', genre);
+    if (owner) p.set('owner', owner);
     return p.toString();
-  }, [q, tags, media, available, first, privately, inHouse, loanable, dewey, genre, sort, page]);
+  }, [q, tags, media, available, first, privately, inHouse, loanable, dewey, genre, owner, sort, page]);
 
   useEffect(() => {
     const timer = setTimeout(async () => {
@@ -75,8 +77,8 @@ export default function Catalogue({ base, reloadKey = 0, onOpen, onData, toolbar
   const reset = (f: () => void) => { f(); setPage(0); };
   // A new page starts at the top of the catalogue, not down by the page buttons
   const turn = (by: number) => { setPage(p => p + by); window.scrollTo({ top: 0 }); };
-  const filtered = !!(q || tags.length || media || available || first || privately || inHouse || loanable || dewey || genre);
-  const clearAll = () => reset(() => { setQ(''); setTags([]); setMedia(''); setAvailable(false); setFirst(false); setPrivately(false); setInHouse(false); setLoanable(false); setDewey(''); setGenre(''); });
+  const filtered = !!(q || tags.length || media || available || first || privately || inHouse || loanable || dewey || genre || owner);
+  const clearAll = () => reset(() => { setQ(''); setTags([]); setMedia(''); setAvailable(false); setFirst(false); setPrivately(false); setInHouse(false); setLoanable(false); setDewey(''); setGenre(''); setOwner(''); });
   const f = data?.facets;
   // A filter in the sidebar: its name and how many of the books found it would leave
   const facet = (key: string, label: string, on: boolean, n: number | undefined, toggle: () => void) => (
@@ -123,6 +125,9 @@ export default function Catalogue({ base, reloadKey = 0, onOpen, onData, toolbar
         facet('first', 'First edition', first, f?.first, () => setFirst(!first)),
         facet('priv', 'Privately printed', privately, f?.privately, () => setPrivately(!privately)),
       ], [available, loanable, inHouse, first, privately].filter(Boolean).length)}
+      {f?.owners && group('Owners', Object.keys(f.owners).concat(owner && !f.owners[owner] ? [owner] : [])
+        .sort((a, b) => a === '-' ? -1 : b === '-' ? 1 : a.localeCompare(b))
+        .map(k => facet(`o${k}`, k === '-' ? 'The Society' : k, owner === k, f.owners?.[k], () => setOwner(owner === k ? '' : k))), owner ? 1 : 0)}
       {filtered && <button type="button" className="px-2 text-xs text-blue-400 hover:underline" onClick={clearAll}>Clear all</button>}
     </aside>
   );

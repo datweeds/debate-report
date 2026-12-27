@@ -195,7 +195,11 @@ const firstAuthor = (t: TitleView) => fold(t.authors?.split(';')[0] ?? '~');
 export type SearchParams = {
   q?: string; tags?: string[]; media?: string; available?: boolean; first?: boolean; privately?: boolean; inHouse?: boolean; loanable?: boolean;
   dewey?: string; genre?: string; sort?: 'relevance' | 'title' | 'author' | 'year' | 'added'; page?: number;
+  owner?: string;   // librarians: whose copies ('-' is the Society's own); others' searches have no copy owners to match
 };
+
+/** Who a copy belongs to, as the Owners filter names it: '-' for the Society's own. */
+export const ownerKey = (owner: string | null | undefined) => (owner ?? '').trim().replace(/\s+/g, ' ') || '-';
 
 // Subject areas: the ten main classes of the Dewey Decimal Classification, from a book's Dewey number
 export const DEWEY_CLASSES: Record<string, string> = {
@@ -289,6 +293,7 @@ export function readSearch(sp: URLSearchParams): SearchParams {
     loanable: sp.get('loanable') === '1', genre: (sp.get('genre') ?? '') in GENRES ? sp.get('genre')! : undefined, dewey: /^\d$/.test(sp.get('dewey') ?? '') ? sp.get('dewey')! : undefined,
     sort: sort === 'author' || sort === 'year' || sort === 'added' || sort === 'relevance' ? sort : 'title',
     page: Math.max(0, Math.min(1000, parseInt(sp.get('page') ?? '0', 10) || 0)),
+    owner: (sp.get('owner') ?? '').trim().slice(0, 120) || undefined,
   };
 }
 
@@ -304,6 +309,7 @@ export function searchTitles(all: TitleView[], p: SearchParams) {
     if (p.dewey && deweyClass(t.dewey, t.lcc) !== p.dewey) return false;
     if (p.genre && !genresOf(t).includes(p.genre)) return false;
     if (p.tags?.length && !p.tags.every(id => t.tag_ids.includes(id))) return false;
+    if (p.owner && t.copy_list && !t.copy_list.some(c => ownerKey(c.owner) === p.owner)) return false;
     if (!words.length) return true;
     const hay = fold([t.title, t.subtitle, t.authors, t.publisher, t.series, t.subjects.join(' '), t.notes, t.description,
       t.isbn13, t.isbn10, t.year, t.dewey, t.lcc].filter(Boolean).join(' '));
@@ -327,8 +333,14 @@ export function searchTitles(all: TitleView[], p: SearchParams) {
   list = list.sort(cmp);
   // Counts for the filter sidebar, among the books found
   const tagCounts: Record<string, number> = {};
-  const facets = { available: 0, loanable: 0, inHouse: 0, first: 0, privately: 0, media: {} as Record<string, number>, dewey: {} as Record<string, number>, genre: {} as Record<string, number> };
+  const facets = { available: 0, loanable: 0, inHouse: 0, first: 0, privately: 0, media: {} as Record<string, number>, dewey: {} as Record<string, number>, genre: {} as Record<string, number>,
+    owners: undefined as Record<string, number> | undefined };
   for (const t of list) {
+    // Owners only for librarians: only their searches carry the copies
+    if (t.copy_list) {
+      facets.owners ??= {};
+      for (const k of new Set(t.copy_list.map(c => ownerKey(c.owner)))) facets.owners[k] = (facets.owners[k] ?? 0) + 1;
+    }
     for (const id of t.tag_ids) tagCounts[id] = (tagCounts[id] ?? 0) + 1;
     if (t.available) facets.available++;
     if (t.loanable) facets.loanable++;
