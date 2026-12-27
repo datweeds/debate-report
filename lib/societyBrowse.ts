@@ -4,6 +4,7 @@
 import pool from './db';
 import { extensionsOff } from './extensions';
 import { lastActivity, memberCounts } from './societyActivity';
+import { plainText } from './richText';
 
 export type SocietyCard = {
   id: number; name: string; slug: string | null; description: string | null;
@@ -21,7 +22,7 @@ const LISTED = `(c.status = 'active' OR c.status IS NULL) AND c.suspended_at IS 
 
 type Row = { id: number; name: string; slug: string | null; description: string | null; visibility: SocietyCard['visibility'];
   topics: string[] | null; disabled_sections: string[] | null; enabled_extensions?: string[] | null; is_member: boolean; area_id?: string | null; total?: string };
-const card = (r: Row): SocietyCard => ({ id: r.id, name: r.name, slug: r.slug, description: r.description, visibility: r.visibility,
+const card = (r: Row): SocietyCard => ({ id: r.id, name: r.name, slug: r.slug, description: plainText(r.description), visibility: r.visibility,
   isMember: r.is_member, topics: r.topics ?? [], disabled: [...(r.disabled_sections ?? []), ...extensionsOff(r.enabled_extensions)], members: 0, lastActivity: null,
   area: r.area_id ? { label: r.area_id, level: '' } : null });
 

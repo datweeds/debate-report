@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import type { NextRequest } from 'next/server';
 import pool from './db';
 import { getSessionFromRequest, type SessionPayload } from './auth';
+import { plainText } from './richText';
 import { isSocietyModerator } from './roles';
 import { featureOfApiPath } from './features';
 import { extensionsOff } from './extensions';
@@ -112,7 +113,7 @@ export async function lookupInvite(raw: string) {
        AND (i.expires_at IS NULL OR i.expires_at > now())`,
     [hashInviteToken(raw)],
   );
-  return inv ?? null;
+  return inv ? { ...inv, description: plainText(inv.description) } : null;
 }
 
 export function slugify(name: string): string {

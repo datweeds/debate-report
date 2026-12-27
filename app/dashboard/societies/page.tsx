@@ -4,6 +4,8 @@ import { joinedViaLabel } from '@/lib/joinedVia';
 
 import { TOPIC_OPTIONS, topicLabel, useTopicCounts } from '@/components/societies/societyFind';
 import PlaceSearch from '@/components/areas/PlaceSearch';
+import { RichField } from '@/components/tasks/shared';
+import { plainToHtml } from '@/lib/richText';
 import AgeConcernsCard from '@/components/societies/AgeConcernsCard';
 import ObligationsGate, { ObligationsBox } from '@/components/societies/ObligationsGate';
 import InvitationsCard, { ShareInvitation } from '@/components/societies/InvitationsCard';
@@ -462,8 +464,10 @@ function SocietyEditor({ id, onChanged }: { id: number; onChanged: () => void })
                 <input value={form.hero_text} onChange={e => setForm(f => ({ ...f, hero_text: e.target.value }))} maxLength={300} className={inputCls} />
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Description</label>
-                <textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} rows={6} className={inputCls} />
+                <label className="block text-xs text-slate-400 mb-1">Description <span className="text-slate-600">(shown on the About page: bold, headings, lists, links and references)</span></label>
+                {/* Rich text; mounted once the Society has loaded, as the editor takes its starting text only once */}
+                {data && <RichField key={id} society={Number(id)} label="Description" value={plainToHtml(form.description)}
+                  onChange={html => setForm(f => ({ ...f, description: html }))} />}
               </div>
               {areaIdx?.adult && (
                 <div>

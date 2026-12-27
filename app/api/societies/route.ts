@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import pool from '@/lib/db';
 import { getSession } from '@/lib/auth';
+import { plainText } from '@/lib/richText';
 
 export type Society = {
   id: number;
@@ -44,6 +45,7 @@ export async function GET() {
     .filter(r => r.visibility !== 'invite' || memberIds.has(r.id))
     .map(r => ({
       ...r,
+      description: plainText(r.description),
       is_member: memberIds.has(r.id),
     }));
 

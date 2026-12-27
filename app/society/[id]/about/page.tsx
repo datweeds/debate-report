@@ -12,6 +12,7 @@ import { societyContact } from '@/lib/adminObligations';
 import Link from 'next/link';
 import { latestNews } from '@/lib/news';
 import NewsHeadlines from '@/components/news/NewsHeadlines';
+import SocietyDescription from '@/components/societies/SocietyDescription';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,7 +57,7 @@ export default async function SocietyAboutPage({ params }: { params: Promise<{ i
         {society.hero_image && <Credit cls="lg:hidden" />}
         {society.hero_text && <p className="text-xl sm:text-2xl text-slate-200 leading-relaxed">{society.hero_text}</p>}
         {extra?.description
-          ? <div className="rounded-2xl border border-slate-800 bg-dr-card p-5"><p className="whitespace-pre-line text-sm leading-relaxed text-slate-300">{extra.description}</p></div>
+          ? <div className="rounded-2xl border border-slate-800 bg-dr-card p-5"><SocietyDescription text={extra.description} /></div>
           : <p className="text-sm text-slate-500">This Society hasn&apos;t written a description yet.</p>}
         {(extra?.topics?.length > 0 || showArea) && (
           <div className="flex flex-wrap items-center gap-1.5">
