@@ -7,7 +7,7 @@ import { addCopy } from '@/lib/library/server';
 
 type Params = { params: Promise<{ id: string; tid: string }> };
 
-// POST { owner?, loanable?, shelf?, note? } — librarians add a copy of a book.
+// POST { owner?, loanable?, shelf?, note?, location? } — librarians add a copy of a book.
 async function handlePOST(req: NextRequest, { params }: Params) {
   const { id, tid } = await params;
   const g = await guard(req, id, 'librarian');
@@ -19,7 +19,7 @@ async function handlePOST(req: NextRequest, { params }: Params) {
   if (n.n >= 50) return NextResponse.json({ error: 'That’s the most copies one book can have' }, { status: 400 });
   const b = await req.json().catch(() => ({}));
   const s = (v: unknown, max: number) => typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null;
-  const c = await addCopy(g.a.societyId, tid, { owner: s(b.owner, 120), loanable: b.loanable !== false, shelf: s(b.shelf, 80), note: s(b.note, 500) });
+  const c = await addCopy(g.a.societyId, tid, { owner: s(b.owner, 120), loanable: b.loanable !== false, shelf: s(b.shelf, 80), note: s(b.note, 500), location: s(b.location, 120)?.replace(/\s+/g, ' ') ?? null });
   return NextResponse.json({ copy: c }, { status: 201 });
 }
 

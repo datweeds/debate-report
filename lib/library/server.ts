@@ -85,10 +85,11 @@ const isoDay = (v: unknown) => v instanceof Date ? v.toISOString().slice(0, 10) 
 export const MEDIA = ['book', 'magazine', 'ebook', 'other'] as const;
 export type Media = typeof MEDIA[number];
 const TITLE_SEALED = ['title', 'subtitle', 'authors', 'publisher', 'description', 'subjects', 'notes', 'series'] as const;
-const COPY_SEALED = ['owner', 'shelf', 'note'] as const;
+const COPY_SEALED = ['owner', 'shelf', 'note', 'location'] as const;
 
 export type CopyView = {
   id: string; copy_no: number; owner: string | null; loanable: boolean; status: string; shelf: string | null; note: string | null;
+  location: string | null;
   loan: { id: string; borrower: { id: string; handle: string; name: string | null } | null; out_at: string; due_on: string; renewals: number; days_late: number } | null;
 };
 export type TitleView = {
@@ -99,13 +100,14 @@ export type TitleView = {
   copies: number; loanable: number; available: number; on_loan: number; next_due: string | null; waiting: number;
   mine?: { loan_due: string | null; hold: { id: string; status: string; ready_until: string | null; position: number } | null };
   copy_list?: CopyView[];             // librarians
+  locations?: string[];               // members and librarians: where its copies are kept
   source?: string | null; ext_ids?: Record<string, string>; document_id?: string | null;
 };
 
 type TitleRow = Record<string, unknown> & { id: string; title: string };
 
 /** Every title (or just these), opened, with copies, availability and reservations. */
-export async function loadTitles(sid: number, opts: { ids?: string[]; viewer?: string | null; librarian?: boolean } = {}): Promise<TitleView[]> {
+export async function loadTitles(sid: number, opts: { ids?: string[]; viewer?: string | null; librarian?: boolean; members?: boolean } = {}): Promise<TitleView[]> {
   const only = opts.ids ? 'AND t.id = ANY($2::uuid[])' : '';
   const args: unknown[] = opts.ids ? [sid, opts.ids] : [sid];
   const [{ rows: titles }, { rows: copies }, { rows: holds }] = await Promise.all([
@@ -125,7 +127,8 @@ export async function loadTitles(sid: number, opts: { ids?: string[]; viewer?: s
        WHERE customer_id = $1 AND status IN ('waiting', 'ready') ${only.replace('t.id', 'title_id')} ORDER BY placed_at`, args),
   ]);
   const opened = await openRows(sid, titles, [...TITLE_SEALED]);
-  const openedCopies = opts.librarian ? await openRows(sid, copies, [...COPY_SEALED]) : copies;
+  // Librarians see everything about a copy; members only where it's kept
+  const openedCopies = opts.librarian ? await openRows(sid, copies, [...COPY_SEALED]) : opts.members ? await openRows(sid, copies, ['location']) : copies;
   const today = ukDay();
   const byTitle = new Map<string, typeof copies>();
   for (const c of openedCopies) byTitle.set(c.title_id, [...(byTitle.get(c.title_id) ?? []), c]);
@@ -153,6 +156,7 @@ export async function loadTitles(sid: number, opts: { ids?: string[]; viewer?: s
       waiting: hs.filter(h => h.status === 'waiting').length,
     };
     view.genres = genresOf(view).map(g => GENRES[g]);
+    if (opts.librarian || opts.members) view.locations = [...new Set(cs.map(c => locationKey(c.location)).filter(Boolean))].sort();
     if (opts.viewer) {
       const mineLoan = onLoan.find(c => c.borrower_id === opts.viewer);
       const waitingList = hs.filter(h => h.status === 'waiting');
@@ -165,7 +169,7 @@ export async function loadTitles(sid: number, opts: { ids?: string[]; viewer?: s
     }
     if (opts.librarian) {
       view.copy_list = cs.map(c => ({
-        id: c.id, copy_no: c.copy_no, owner: c.owner ?? null, loanable: c.loanable, status: c.status, shelf: c.shelf ?? null, note: c.note ?? null,
+        id: c.id, copy_no: c.copy_no, owner: c.owner ?? null, loanable: c.loanable, status: c.status, shelf: c.shelf ?? null, note: c.note ?? null, location: c.location ?? null,
         loan: c.loan_id ? {
           id: c.loan_id, borrower: c.borrower_id ? { id: c.borrower_id, handle: c.b_handle, name: c.b_name ?? null } : null,
           out_at: new Date(c.out_at).toISOString(), due_on: isoDay(c.due_on)!, renewals: c.renewals,
@@ -195,11 +199,14 @@ const firstAuthor = (t: TitleView) => fold(t.authors?.split(';')[0] ?? '~');
 export type SearchParams = {
   q?: string; tags?: string[]; media?: string; available?: boolean; first?: boolean; privately?: boolean; inHouse?: boolean; loanable?: boolean;
   dewey?: string; genre?: string; sort?: 'relevance' | 'title' | 'author' | 'year' | 'added'; page?: number;
+  location?: string;   // members and librarians: where copies are kept
   owner?: string;   // librarians: whose copies ('-' is the Society's own); others' searches have no copy owners to match
 };
 
 /** Who a copy belongs to, as the Owners filter names it: '-' for the Society's own. */
 export const ownerKey = (owner: string | null | undefined) => (owner ?? '').trim().replace(/\s+/g, ' ') || '-';
+/** Where a copy is kept, tidied for the Location filter ('' when not set). */
+export const locationKey = (location: string | null | undefined) => (location ?? '').trim().replace(/\s+/g, ' ');
 
 // Subject areas: the ten main classes of the Dewey Decimal Classification, from a book's Dewey number
 export const DEWEY_CLASSES: Record<string, string> = {
@@ -294,6 +301,7 @@ export function readSearch(sp: URLSearchParams): SearchParams {
     sort: sort === 'author' || sort === 'year' || sort === 'added' || sort === 'relevance' ? sort : 'title',
     page: Math.max(0, Math.min(1000, parseInt(sp.get('page') ?? '0', 10) || 0)),
     owner: (sp.get('owner') ?? '').trim().slice(0, 120) || undefined,
+    location: (sp.get('location') ?? '').trim().slice(0, 120) || undefined,
   };
 }
 
@@ -310,6 +318,7 @@ export function searchTitles(all: TitleView[], p: SearchParams) {
     if (p.genre && !genresOf(t).includes(p.genre)) return false;
     if (p.tags?.length && !p.tags.every(id => t.tag_ids.includes(id))) return false;
     if (p.owner && t.copy_list && !t.copy_list.some(c => ownerKey(c.owner) === p.owner)) return false;
+    if (p.location && t.locations && !t.locations.includes(p.location)) return false;
     if (!words.length) return true;
     const hay = fold([t.title, t.subtitle, t.authors, t.publisher, t.series, t.subjects.join(' '), t.notes, t.description,
       t.isbn13, t.isbn10, t.year, t.dewey, t.lcc].filter(Boolean).join(' '));
@@ -334,12 +343,16 @@ export function searchTitles(all: TitleView[], p: SearchParams) {
   // Counts for the filter sidebar, among the books found
   const tagCounts: Record<string, number> = {};
   const facets = { available: 0, loanable: 0, inHouse: 0, first: 0, privately: 0, media: {} as Record<string, number>, dewey: {} as Record<string, number>, genre: {} as Record<string, number>,
-    owners: undefined as Record<string, number> | undefined };
+    owners: undefined as Record<string, number> | undefined, locations: undefined as Record<string, number> | undefined };
   for (const t of list) {
     // Owners only for librarians: only their searches carry the copies
     if (t.copy_list) {
       facets.owners ??= {};
       for (const k of new Set(t.copy_list.map(c => ownerKey(c.owner)))) facets.owners[k] = (facets.owners[k] ?? 0) + 1;
+    }
+    if (t.locations) {
+      facets.locations ??= {};
+      for (const k of t.locations) facets.locations[k] = (facets.locations[k] ?? 0) + 1;
     }
     for (const id of t.tag_ids) tagCounts[id] = (tagCounts[id] ?? 0) + 1;
     if (t.available) facets.available++;
@@ -439,7 +452,7 @@ async function sealedTitle(sid: number, t: TitleInput) {
 }
 
 export async function createTitle(sid: number, t: TitleInput, by: string | null, extra: { source?: string | null; ext?: Record<string, string>; copies?: number;
-  owner?: string | null; loanable?: boolean; shelf?: string | null } = {}): Promise<string> {
+  owner?: string | null; loanable?: boolean; shelf?: string | null; location?: string | null } = {}): Promise<string> {
   const sealed = await sealedTitle(sid, t);
   const { rows: [r] } = await pool.query(
     `INSERT INTO library_titles (customer_id, title, subtitle, authors, publisher, description, subjects, notes, series,
@@ -448,7 +461,7 @@ export async function createTitle(sid: number, t: TitleInput, by: string | null,
     [sid, ...sealed, t.year, t.pages, t.language, t.media, t.isbn13, t.isbn10, t.dewey, t.lcc, t.first_edition, t.privately_printed,
       extra.source ?? 'manual', JSON.stringify(extra.ext ?? {}), by]);
   const n = Math.max(0, Math.min(50, extra.copies ?? 1));
-  for (let i = 1; i <= n; i++) await addCopy(sid, r.id, { owner: extra.owner ?? null, loanable: extra.loanable ?? true, shelf: extra.shelf ?? null });
+  for (let i = 1; i <= n; i++) await addCopy(sid, r.id, { owner: extra.owner ?? null, loanable: extra.loanable ?? true, shelf: extra.shelf ?? null, location: extra.location ?? null });
   return r.id;
 }
 
@@ -471,11 +484,11 @@ export async function titleWithIsbn(sid: number, isbn13: string | null, except?:
 
 // ── Copies ───────────────────────────────────────────────────────────────────
 
-export async function addCopy(sid: number, titleId: string, c: { owner: string | null; loanable: boolean; shelf: string | null; note?: string | null }) {
+export async function addCopy(sid: number, titleId: string, c: { owner: string | null; loanable: boolean; shelf: string | null; note?: string | null; location?: string | null }) {
   const { rows: [r] } = await pool.query(
-    `INSERT INTO library_copies (customer_id, title_id, copy_no, owner, loanable, shelf, note)
-     VALUES ($1, $2, (SELECT COALESCE(MAX(copy_no), 0) + 1 FROM library_copies WHERE title_id = $2), $3, $4, $5, $6) RETURNING id, copy_no`,
-    [sid, titleId, await sealText(sid, c.owner), c.loanable, await sealText(sid, c.shelf), await sealText(sid, c.note ?? null)]);
+    `INSERT INTO library_copies (customer_id, title_id, copy_no, owner, loanable, shelf, note, location)
+     VALUES ($1, $2, (SELECT COALESCE(MAX(copy_no), 0) + 1 FROM library_copies WHERE title_id = $2), $3, $4, $5, $6, $7) RETURNING id, copy_no`,
+    [sid, titleId, await sealText(sid, c.owner), c.loanable, await sealText(sid, c.shelf), await sealText(sid, c.note ?? null), await sealText(sid, c.location ?? null)]);
   return r as { id: string; copy_no: number };
 }
 

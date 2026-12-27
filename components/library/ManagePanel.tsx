@@ -21,6 +21,7 @@ export default function ManagePanel({ sid, me, settings, tags, onChanged }: { si
     <div className="space-y-4">
       <ImportExport sid={sid} onChanged={onChanged} />
       <BulkCovers sid={sid} onChanged={onChanged} />
+      <LocationCard sid={sid} onChanged={onChanged} />
       <LinkCard sid={sid} />
       <section className={`${card} flex flex-wrap items-center justify-between gap-3 p-4`}>
         <div><h3 className="text-sm font-semibold text-slate-200">Tags</h3><p className="text-xs text-slate-400">{plural(tags.length, 'tag')}: colour-coded subjects or groups for books, which members can filter by.</p></div>
@@ -120,6 +121,36 @@ function ImportExport({ sid, onChanged }: { sid: number; onChanged: () => void }
       )}
       {filled && <p className="text-xs text-slate-400">{filled}</p>}
       {done && <p className="text-sm text-emerald-300">Imported {plural(done.titles, 'book')} ({plural(done.copies, 'copy', 'copies')}).{enrich ? ' Descriptions and covers are being filled in: see Analytics for progress.' : ''}</p>}
+    </section>
+  );
+}
+
+// Where the books are kept, set on many copies at once
+function LocationCard({ sid, onChanged }: { sid: number; onChanged: () => void }) {
+  const [location, setLocation] = useState('');
+  const [onlyEmpty, setOnlyEmpty] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  async function apply() {
+    setBusy(true); setMsg('');
+    const r = await send(`/api/societies/${sid}/library/copies/location`, 'POST', { location, onlyEmpty });
+    setBusy(false);
+    if (!r.ok) return setMsg(String(r.data.error ?? 'Couldn’t set it'));
+    setMsg(`${plural(Number(r.data.copies ?? 0), 'copy', 'copies')} now at ${location.trim()}.`); onChanged();
+  }
+  return (
+    <section className={`${card} space-y-2 p-4`}>
+      <h3 className="text-sm font-semibold text-slate-200">Location</h3>
+      <p className="text-xs text-slate-400">Where the books are kept: members see it on each book and can choose a location under Other filters. Set one copy’s location with Edit beside the copy.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <input value={location} onChange={e => setLocation(e.target.value)} placeholder="Twaddell Residence" aria-label="Location" className={`${inputCls} min-w-[14rem] flex-1`} />
+        <select value={onlyEmpty ? 'empty' : 'all'} onChange={e => setOnlyEmpty(e.target.value === 'empty')} className={smallInput} aria-label="Which copies">
+          <option value="empty">Copies with no location yet</option><option value="all">Every copy</option>
+        </select>
+        <button type="button" className={btn} disabled={busy || !location.trim()}
+          onClick={() => { if (onlyEmpty || confirm(`Set every copy’s location to “${location.trim()}”?`)) void apply(); }}>Set location</button>
+      </div>
+      {msg && <p className="text-xs text-emerald-300">{msg}</p>}
     </section>
   );
 }

@@ -7,7 +7,7 @@ import { copyOf } from '@/lib/library/server';
 
 type Params = { params: Promise<{ id: string; cid: string }> };
 
-// PATCH { owner?, loanable?, shelf?, note?, status? } — librarians.
+// PATCH { owner?, loanable?, shelf?, note?, location?, status? } — librarians.
 async function handlePATCH(req: NextRequest, { params }: Params) {
   const { id, cid } = await params;
   const g = await guard(req, id, 'librarian');
@@ -22,6 +22,7 @@ async function handlePATCH(req: NextRequest, { params }: Params) {
   if (b.owner !== undefined) set('owner', await sealText(sid, s(b.owner, 120)));
   if (b.shelf !== undefined) set('shelf', await sealText(sid, s(b.shelf, 80)));
   if (b.note !== undefined) set('note', await sealText(sid, s(b.note, 500)));
+  if (b.location !== undefined) set('location', await sealText(sid, s(b.location, 120)?.replace(/\s+/g, ' ') ?? null));
   if (b.loanable !== undefined) set('loanable', b.loanable === true);
   if (b.status !== undefined) {
     if (!['available', 'missing', 'withdrawn'].includes(b.status)) return NextResponse.json({ error: 'That status isn’t known' }, { status: 400 });

@@ -7,6 +7,7 @@ export { Chip, Modal, send, type Swatch } from '@/components/tasks/shared';
 export type Media = 'book' | 'magazine' | 'ebook' | 'other';
 export type Copy = {
   id: string; copy_no: number; owner: string | null; loanable: boolean; status: string; shelf: string | null; note: string | null;
+  location: string | null;
   loan: { id: string; borrower: { id: string; handle: string; name: string | null } | null; out_at: string; due_on: string; renewals: number; days_late: number } | null;
 };
 export type Title = {
@@ -17,6 +18,7 @@ export type Title = {
   copies: number; loanable: number; available: number; on_loan: number; next_due: string | null; waiting: number;
   mine?: { loan_due: string | null; hold: { id: string; status: string; ready_until: string | null; position: number } | null };
   copy_list?: Copy[]; source?: string | null; ext_ids?: Record<string, string>;
+  locations?: string[];   // where its copies are kept (members and librarians)
 };
 export type Settings = { loan_days: number; max_loans: number; max_renewals: number; hold_days: number; keep_borrower_days: number; reminders: boolean };
 export type Me = { userId: string | null; isLibrarian: boolean; isAdmin: boolean; readOnly: boolean };

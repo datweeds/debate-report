@@ -15,10 +15,10 @@ type Form = {
   title: string; subtitle: string; authors: string; publisher: string; year: string; pages: string; language: string; media: Media;
   isbn: string; series: string; dewey: string; lcc: string; subjects: string; description: string; notes: string;
   first_edition: boolean; privately_printed: boolean; tagIds: string[];
-  copies: number; owner: string; loanable: boolean; shelf: string;
+  copies: number; owner: string; loanable: boolean; shelf: string; location: string;
 };
 const blank: Form = { title: '', subtitle: '', authors: '', publisher: '', year: '', pages: '', language: '', media: 'book', isbn: '', series: '', dewey: '', lcc: '',
-  subjects: '', description: '', notes: '', first_edition: false, privately_printed: false, tagIds: [], copies: 1, owner: '', loanable: true, shelf: '' };
+  subjects: '', description: '', notes: '', first_edition: false, privately_printed: false, tagIds: [], copies: 1, owner: '', loanable: true, shelf: '', location: '' };
 
 const fromTitle = (t: Title): Form => ({ ...blank, title: t.title, subtitle: t.subtitle ?? '', authors: t.authors ?? '', publisher: t.publisher ?? '',
   year: t.year ? String(t.year) : '', pages: t.pages ? String(t.pages) : '', language: t.language ?? '', media: t.media, isbn: t.isbn13 ?? t.isbn10 ?? '',
@@ -234,6 +234,7 @@ export default function BookEditor({ sid, tags, existing, onClose, onSaved, onOp
                 <label className="block text-xs text-slate-400">Copies<input type="number" min={0} max={50} value={f.copies} onChange={e => set('copies', Math.max(0, Math.min(50, Number(e.target.value) || 0)))} className={smallInput + ' w-full'} /></label>
                 <label className="block text-xs text-slate-400 sm:col-span-2">Collection (empty: the Society’s)<input value={f.owner} onChange={e => set('owner', e.target.value)} className={smallInput + ' w-full'} /></label>
                 <label className="block text-xs text-slate-400">Shelf<input value={f.shelf} onChange={e => set('shelf', e.target.value)} className={smallInput + ' w-full'} /></label>
+                <label className="block text-xs text-slate-400 sm:col-span-4">Location (where it’s kept)<input value={f.location} onChange={e => set('location', e.target.value)} placeholder="Twaddell Residence" className={smallInput + ' w-full'} /></label>
                 <label className="flex items-center gap-2 text-sm text-slate-300 sm:col-span-4"><input type="checkbox" checked={f.loanable} onChange={e => set('loanable', e.target.checked)} className="accent-blue-500" />Can be borrowed (otherwise in-house reading only)</label>
               </div>
             )}

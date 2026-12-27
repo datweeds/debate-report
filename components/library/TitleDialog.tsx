@@ -117,6 +117,7 @@ export default function TitleDialog({ detailUrl, sid, me, tags, loanDays, onClos
           {facts.map(([k, v]) => <div key={k} className="contents"><dt className="text-slate-500">{k}</dt><dd className="text-slate-200">{v}</dd></div>)}
           {!!t.genres?.length && <><dt className="text-slate-500">Genre</dt><dd className="text-slate-300">{t.genres.join(' · ')}</dd></>}
           {!!t.subjects.length && <><dt className="text-slate-500">Subjects</dt><dd className="text-slate-300">{t.subjects.join(' · ')}</dd></>}
+          {!!t.locations?.length && <><dt className="text-slate-500">Location</dt><dd className="text-slate-200">{t.locations.join(' · ')}</dd></>}
           {librarian && !!t.copy_list?.length && <><dt className="text-slate-500">Collection</dt><dd className="text-slate-200">{[...new Set(t.copy_list.map(c => c.owner?.trim() || 'The Society'))].join(' · ')}</dd></>}
         </dl>
 
@@ -126,7 +127,7 @@ export default function TitleDialog({ detailUrl, sid, me, tags, loanDays, onClos
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-sm font-semibold text-slate-200">Copies</h4>
               <div className="flex flex-wrap gap-2">
-                <button type="button" className={btnGhost} disabled={busy} onClick={() => act(send(`${api}/titles/${t.id}/copies`, 'POST', { loanable: t.copy_list!.at(-1)?.loanable ?? true, owner: t.copy_list!.at(-1)?.owner ?? null }))}>+ Copy</button>
+                <button type="button" className={btnGhost} disabled={busy} onClick={() => act(send(`${api}/titles/${t.id}/copies`, 'POST', { loanable: t.copy_list!.at(-1)?.loanable ?? true, owner: t.copy_list!.at(-1)?.owner ?? null, location: t.copy_list!.at(-1)?.location ?? null }))}>+ Copy</button>
                 {onEdit && <button type="button" className={btnGhost} onClick={() => onEdit(t)}>Edit book</button>}
                 <button type="button" className="rounded-lg border border-rose-500/40 px-3 py-1.5 text-sm text-rose-300 hover:bg-rose-500/10" disabled={busy}
                   onClick={async () => { if (confirm(`Remove “${t.title}” from the catalogue?`) && await act(send(`${api}/titles/${t.id}`, 'DELETE'))) onClose(); }}>Remove</button>
@@ -139,7 +140,7 @@ export default function TitleDialog({ detailUrl, sid, me, tags, loanDays, onClos
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-slate-200">
                       Copy {c.copy_no}
-                      <span className="ml-2 text-xs text-slate-500">{[c.owner ? `Collection: ${c.owner}` : 'Collection: the Society’s', c.loanable ? 'can be borrowed' : 'in-house reading only',
+                      <span className="ml-2 text-xs text-slate-500">{[c.owner ? `Collection: ${c.owner}` : 'Collection: the Society’s', c.location, c.loanable ? 'can be borrowed' : 'in-house reading only',
                         c.shelf && `shelf ${c.shelf}`, c.status !== 'available' && c.status].filter(Boolean).join(' · ')}</span>
                     </span>
                     <span className="flex flex-wrap gap-1.5">
@@ -255,6 +256,7 @@ export function MessageDialog({ sid, loan, title, onClose, onSent }: { sid: numb
 function CopyDialog({ sid, copy, onClose, onDone }: { sid: number; copy: Copy; onClose: () => void; onDone: () => void }) {
   const [owner, setOwner] = useState(copy.owner ?? '');
   const [shelf, setShelf] = useState(copy.shelf ?? '');
+  const [location, setLocation] = useState(copy.location ?? '');
   const [note, setNote] = useState(copy.note ?? '');
   const [loanable, setLoanable] = useState(copy.loanable);
   const [status, setStatus] = useState(copy.status);
@@ -265,7 +267,8 @@ function CopyDialog({ sid, copy, onClose, onDone }: { sid: number; copy: Copy; o
       <div className="space-y-3">
         <div className="flex justify-between"><h3 className="text-base font-semibold text-slate-100">Copy {copy.copy_no}</h3><CloseButton onClick={onClose} /></div>
         <label className="block text-xs text-slate-400">Collection (leave empty if it’s the Society’s)<input value={owner} onChange={e => setOwner(e.target.value)} className={inputCls} placeholder="The Society" /></label>
-        <label className="block text-xs text-slate-400">Shelf or location<input value={shelf} onChange={e => setShelf(e.target.value)} className={inputCls} /></label>
+        <label className="block text-xs text-slate-400">Location (where it’s kept: a house, a hall)<input value={location} onChange={e => setLocation(e.target.value)} className={inputCls} /></label>
+        <label className="block text-xs text-slate-400">Shelf<input value={shelf} onChange={e => setShelf(e.target.value)} className={inputCls} /></label>
         <label className="block text-xs text-slate-400">Note for librarians (condition, missing pages…)<input value={note} onChange={e => setNote(e.target.value)} className={inputCls} /></label>
         <label className="flex items-center gap-2 text-sm text-slate-300"><input type="checkbox" checked={loanable} onChange={e => setLoanable(e.target.checked)} className="accent-blue-500" />Can be borrowed (otherwise in-house reading only)</label>
         <label className="flex items-center gap-2 text-sm text-slate-300">Status
@@ -280,7 +283,7 @@ function CopyDialog({ sid, copy, onClose, onDone }: { sid: number; copy: Copy; o
           }}>Delete copy</button>
           <span className="flex gap-2"><button type="button" className={btnGhost} onClick={onClose}>Cancel</button>
             <button type="button" className={btn} onClick={async () => {
-              const r = await send(url, 'PATCH', { owner, shelf, note, loanable, status }); if (r.ok) onDone(); else setError(String(r.data.error ?? 'Couldn’t save'));
+              const r = await send(url, 'PATCH', { owner, shelf, note, location, loanable, status }); if (r.ok) onDone(); else setError(String(r.data.error ?? 'Couldn’t save'));
             }}>Save</button></span>
         </div>
       </div>

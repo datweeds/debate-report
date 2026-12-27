@@ -13,7 +13,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   if ('res' in g) return g.res;
   const { a } = g;
   const [all, tags, settings] = await Promise.all([
-    loadTitles(a.societyId, { viewer: a.userId, librarian: a.isLibrarian }), libraryTags(a.societyId), librarySettings(a.societyId)]);
+    loadTitles(a.societyId, { viewer: a.userId, librarian: a.isLibrarian, members: !a.readOnly }), libraryTags(a.societyId), librarySettings(a.societyId)]);
   const found = searchTitles(all, readSearch(req.nextUrl.searchParams));
   return NextResponse.json({
     ...found, titles: a.isLibrarian ? found.titles : found.titles.map(t => ({ ...publicView(t), mine: t.mine })),
@@ -44,6 +44,7 @@ async function handlePOST(req: NextRequest, { params }: Params) {
     source, ext, copies, loanable: b.loanable !== false,
     owner: typeof b.owner === 'string' && b.owner.trim() ? b.owner.trim().slice(0, 120) : null,
     shelf: typeof b.shelf === 'string' && b.shelf.trim() ? b.shelf.trim().slice(0, 80) : null,
+    location: typeof b.location === 'string' && b.location.trim() ? b.location.trim().replace(/\s+/g, ' ').slice(0, 120) : null,
   });
   if (tagIds.length) await setTitleTags(a.societyId, id, tagIds);
   let coverError: string | null = null;

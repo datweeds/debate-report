@@ -13,7 +13,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   const g = await guard(req, id, 'read');
   if ('res' in g) return g.res;
   if (!UUID_RE.test(tid)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  const [t] = await loadTitles(g.a.societyId, { ids: [tid], viewer: g.a.userId, librarian: g.a.isLibrarian });
+  const [t] = await loadTitles(g.a.societyId, { ids: [tid], viewer: g.a.userId, librarian: g.a.isLibrarian, members: !g.a.readOnly });
   if (!t) return NextResponse.json({ error: 'That book isn’t in the catalogue' }, { status: 404 });
   return NextResponse.json({ title: g.a.isLibrarian ? t : { ...publicView(t), mine: t.mine } }, { headers: { 'Cache-Control': 'no-store' } });
 }

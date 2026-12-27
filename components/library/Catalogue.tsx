@@ -11,7 +11,7 @@ const saveView = (v: 'list' | 'tiles') => { try { localStorage.setItem(VIEW_KEY,
 
 export type CatalogueData = {
   titles: Title[]; total: number; page: number; pages: number; tagCounts: Record<string, number>; tags: Swatch[]; catalogueSize: number;
-  facets?: { available: number; loanable: number; inHouse: number; first: number; privately: number; media: Record<string, number>; dewey: Record<string, number>; genre: Record<string, number>; owners?: Record<string, number> };
+  facets?: { available: number; loanable: number; inHouse: number; first: number; privately: number; media: Record<string, number>; dewey: Record<string, number>; genre: Record<string, number>; owners?: Record<string, number>; locations?: Record<string, number> };
   me?: { userId: string | null; isLibrarian: boolean; isAdmin: boolean; readOnly: boolean };
   settings?: { loan_days: number; max_loans: number; max_renewals: number; hold_days: number; keep_borrower_days: number; reminders: boolean };
   society?: { id: number; name: string; visibility: string };
@@ -34,6 +34,7 @@ export default function Catalogue({ base, reloadKey = 0, onOpen, onData, toolbar
   const [loanable, setLoanable] = useState(false);
   const [dewey, setDewey] = useState('');
   const [genre, setGenre] = useState('');
+  const [location, setLocation] = useState('');   // where copies are kept
   const [owner, setOwner] = useState('');   // librarians: which collection, by copy owner ('-' the Society's)
   const [sortChosen, setSort] = useState('');
   const [showFilters, setShowFilters] = useState(false);
@@ -57,8 +58,9 @@ export default function Catalogue({ base, reloadKey = 0, onOpen, onData, toolbar
     if (dewey) p.set('dewey', dewey);
     if (genre) p.set('genre', genre);
     if (owner) p.set('owner', owner);
+    if (location) p.set('location', location);
     return p.toString();
-  }, [q, tags, media, available, first, privately, inHouse, loanable, dewey, genre, owner, sort, page]);
+  }, [q, tags, media, available, first, privately, inHouse, loanable, dewey, genre, owner, location, sort, page]);
 
   useEffect(() => {
     const timer = setTimeout(async () => {
@@ -77,8 +79,8 @@ export default function Catalogue({ base, reloadKey = 0, onOpen, onData, toolbar
   const reset = (f: () => void) => { f(); setPage(0); };
   // A new page starts at the top of the catalogue, not down by the page buttons
   const turn = (by: number) => { setPage(p => p + by); window.scrollTo({ top: 0 }); };
-  const filtered = !!(q || tags.length || media || available || first || privately || inHouse || loanable || dewey || genre || owner);
-  const clearAll = () => reset(() => { setQ(''); setTags([]); setMedia(''); setAvailable(false); setFirst(false); setPrivately(false); setInHouse(false); setLoanable(false); setDewey(''); setGenre(''); setOwner(''); });
+  const filtered = !!(q || tags.length || media || available || first || privately || inHouse || loanable || dewey || genre || owner || location);
+  const clearAll = () => reset(() => { setQ(''); setTags([]); setMedia(''); setAvailable(false); setFirst(false); setPrivately(false); setInHouse(false); setLoanable(false); setDewey(''); setGenre(''); setOwner(''); setLocation(''); });
   const f = data?.facets;
   // A filter in the sidebar: its name and how many of the books found it would leave
   const facet = (key: string, label: string, on: boolean, n: number | undefined, toggle: () => void) => (
@@ -127,7 +129,16 @@ export default function Catalogue({ base, reloadKey = 0, onOpen, onData, toolbar
         facet('inhouse', 'In-house reading only', inHouse, f?.inHouse, () => setInHouse(!inHouse)),
         facet('first', 'First edition', first, f?.first, () => setFirst(!first)),
         facet('priv', 'Privately printed', privately, f?.privately, () => setPrivately(!privately)),
-      ], [available, loanable, inHouse, first, privately].filter(Boolean).length)}
+        // Where the books are: a drop-down, as there may be many places
+        ...(f?.locations && (Object.keys(f.locations).length || location) ? [
+          <li key="loc" className="px-2 py-1"><label className="block text-xs text-slate-400">Location
+            <select value={location} onChange={e => reset(() => setLocation(e.target.value))} className={`${smallInput} mt-1 w-full`}>
+              <option value="">Anywhere</option>
+              {Object.keys(f.locations).concat(location && !f.locations[location] ? [location] : []).sort((a, b) => a.localeCompare(b))
+                .map(k => <option key={k} value={k}>{k} ({f.locations?.[k] ?? 0})</option>)}
+            </select></label></li>,
+        ] : []),
+      ], [available, loanable, inHouse, first, privately, location].filter(Boolean).length)}
       {filtered && <button type="button" className="px-2 text-xs text-blue-400 hover:underline" onClick={clearAll}>Clear all</button>}
     </aside>
   );
