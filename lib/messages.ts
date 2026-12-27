@@ -243,7 +243,8 @@ export async function threadDetail(sid: number, threadId: string, viewer: { user
     `SELECT m.id, m.from_staff, m.body, m.channels, m.created_at, m.author_id::text AS author_id, u.user_handle, u.user_full_name
      FROM society_messages m LEFT JOIN users u ON u.id = m.author_id WHERE m.thread_id = $1 ORDER BY m.created_at`, [threadId]);
   const msgs = await openRows(sid, rows, ['body']);
-  await pool.query(`UPDATE society_threads SET ${asStaff ? 'unread_staff' : 'unread_member'} = false WHERE id = $1`, [threadId]);
+  // Read on every side the viewer is on: a librarian can also be the member a library conversation is with
+  await pool.query(`UPDATE society_threads SET ${[asStaff && 'unread_staff = false', asMember && 'unread_member = false'].filter(Boolean).join(', ')} WHERE id = $1`, [threadId]);
   const [opened] = await openRows(sid, [raw], ['guest_email']);
   return {
     thread: t, asStaff,

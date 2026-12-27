@@ -255,6 +255,8 @@ export default function Header() {
   const [menuOpen,      setMenuOpen]      = useState(false);
   const [modCounts,     setModCounts]     = useState({ myPending: 0, joinsPending: 0, ownPending: 0, invitesAnswered: 0, contentNews: 0 });
   const [moderates,     setModerates]     = useState(0);   // Societies this user moderates
+  // Societies where this user answers team messages (Society Admins, librarians), with unread counts
+  const [teamInboxes,   setTeamInboxes]   = useState<{ id: number; name: string; slug: string | null; unread: number }[]>([]);
   const [unread,        setUnread]        = useState<Record<string, Record<string, number>>>({});
   const [viewedSociety, setViewedSociety] = useState<number | null>(null);
   const [societies,     setSocieties]     = useState<SocietyList | null>(null);
@@ -345,6 +347,15 @@ export default function Header() {
       .then(d => setModerates(d?.moderatedSocieties?.length ?? 0))
       .catch(() => {});
   }, [user]);
+
+  // Team messages: the menu's Messages link and its unread count, refreshed as pages change
+  useEffect(() => {
+    if (!user) return;
+    const load = () => fetch('/api/me/team-inboxes').then(r => r.ok ? r.json() : null).then(d => { if (d) setTeamInboxes(d.societies ?? []); }).catch(() => {});
+    void load();
+    window.addEventListener('dr:unread-changed', load);
+    return () => window.removeEventListener('dr:unread-changed', load);
+  }, [user, pathname]);
 
   // Alert / join-request counts for the Moderator section badges
   useEffect(() => {
@@ -750,6 +761,17 @@ export default function Header() {
                 >
                   Alerts &amp; Flags
                 </NavLink>
+                {(() => {
+                  // The Society being viewed if this user is on one of its teams, else their first
+                  const t = teamInboxes.find(x => x.id === viewedSociety) ?? teamInboxes[0];
+                  if (!t) return null;
+                  return (
+                    <NavLink href={`/society/${societyRef(t.id, t.slug)}/messages`} onClick={close} pathname={pathname} icon={icons.contact}
+                      badge={t.unread > 0 ? String(t.unread) : undefined} badgeClassName={warnBadge}>
+                      Messages
+                    </NavLink>
+                  );
+                })()}
                 {user && !isModerator && (
                   <NavLink href="/dashboard/societies" onClick={close} pathname={pathname} icon={icons.forums}>
                     Start a Society
