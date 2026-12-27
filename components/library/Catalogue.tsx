@@ -73,6 +73,8 @@ export default function Catalogue({ base, reloadKey = 0, onOpen, onData, toolbar
 
   const tagById = useMemo(() => new Map((data?.tags ?? []).map(t => [t.id, t])), [data?.tags]);
   const reset = (f: () => void) => { f(); setPage(0); };
+  // A new page starts at the top of the catalogue, not down by the page buttons
+  const turn = (by: number) => { setPage(p => p + by); window.scrollTo({ top: 0 }); };
   const filtered = !!(q || tags.length || media || available || first || privately || inHouse || loanable || dewey || genre);
   const clearAll = () => reset(() => { setQ(''); setTags([]); setMedia(''); setAvailable(false); setFirst(false); setPrivately(false); setInHouse(false); setLoanable(false); setDewey(''); setGenre(''); });
   const f = data?.facets;
@@ -210,9 +212,9 @@ export default function Catalogue({ base, reloadKey = 0, onOpen, onData, toolbar
 
       {data && data.pages > 1 && (
         <div className="flex items-center justify-center gap-3 text-xs text-slate-400">
-          <button type="button" disabled={page === 0} onClick={() => setPage(p => p - 1)} className="rounded border border-slate-700 px-2 py-1 disabled:opacity-40">← Previous</button>
+          <button type="button" disabled={page === 0} onClick={() => turn(-1)} className="rounded border border-slate-700 px-2 py-1 disabled:opacity-40">← Previous</button>
           Page {page + 1} of {data.pages}
-          <button type="button" disabled={page + 1 >= data.pages} onClick={() => setPage(p => p + 1)} className="rounded border border-slate-700 px-2 py-1 disabled:opacity-40">Next →</button>
+          <button type="button" disabled={page + 1 >= data.pages} onClick={() => turn(1)} className="rounded border border-slate-700 px-2 py-1 disabled:opacity-40">Next →</button>
         </div>
       )}
       </div>
