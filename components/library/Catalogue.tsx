@@ -34,7 +34,7 @@ export default function Catalogue({ base, reloadKey = 0, onOpen, onData, toolbar
   const [loanable, setLoanable] = useState(false);
   const [dewey, setDewey] = useState('');
   const [genre, setGenre] = useState('');
-  const [owner, setOwner] = useState('');   // librarians: whose copies ('-' the Society's)
+  const [owner, setOwner] = useState('');   // librarians: which collection, by copy owner ('-' the Society's)
   const [sortChosen, setSort] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   // Sidebar sections: Tags open to start with, the rest folded away
@@ -118,16 +118,16 @@ export default function Catalogue({ base, reloadKey = 0, onOpen, onData, toolbar
       {group('Type', Object.keys(MEDIA_NAMES).filter(k => f?.media?.[k] || media === k).map(k => facet(`m${k}`, MEDIA_NAMES[k], media === k, f?.media?.[k], () => setMedia(media === k ? '' : k))), media ? 1 : 0)}
       {group('Genre', Object.keys(GENRES).filter(k => f?.genre?.[k] || genre === k).sort((a, b) => (f?.genre?.[b] ?? 0) - (f?.genre?.[a] ?? 0))
         .map(k => facet(`g${k}`, GENRES[k], genre === k, f?.genre?.[k], () => setGenre(genre === k ? '' : k))), genre ? 1 : 0)}
-      {group('Collections', [
+      {f?.owners && group('Collections', Object.keys(f.owners).concat(owner && !f.owners[owner] ? [owner] : [])
+        .sort((a, b) => a === '-' ? -1 : b === '-' ? 1 : a.localeCompare(b))
+        .map(k => facet(`o${k}`, k === '-' ? 'The Society' : k, owner === k, f.owners?.[k], () => setOwner(owner === k ? '' : k))), owner ? 1 : 0)}
+      {group('Other filters', [
         facet('avail', 'Available now', available, f?.available, () => setAvailable(!available)),
         facet('loan', 'For borrowing', loanable, f?.loanable, () => setLoanable(!loanable)),
         facet('inhouse', 'In-house reading only', inHouse, f?.inHouse, () => setInHouse(!inHouse)),
         facet('first', 'First edition', first, f?.first, () => setFirst(!first)),
         facet('priv', 'Privately printed', privately, f?.privately, () => setPrivately(!privately)),
       ], [available, loanable, inHouse, first, privately].filter(Boolean).length)}
-      {f?.owners && group('Owners', Object.keys(f.owners).concat(owner && !f.owners[owner] ? [owner] : [])
-        .sort((a, b) => a === '-' ? -1 : b === '-' ? 1 : a.localeCompare(b))
-        .map(k => facet(`o${k}`, k === '-' ? 'The Society' : k, owner === k, f.owners?.[k], () => setOwner(owner === k ? '' : k))), owner ? 1 : 0)}
       {filtered && <button type="button" className="px-2 text-xs text-blue-400 hover:underline" onClick={clearAll}>Clear all</button>}
     </aside>
   );

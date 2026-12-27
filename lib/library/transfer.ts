@@ -5,7 +5,7 @@
 //   "For Borrowing"                    → copies that can be borrowed
 //   "In-house Reading Only" (or "Reference")  → copies to read in the library only
 //   "Owner - X"                        → who owns the copies: the Society (the owner chosen as the
-//                                         Society's, by default the commonest), else X, a lender
+//                                         Society's, by default the commonest), else X, its owner
 //   "First Edition", "Privately Printed" → those details
 //   anything else                      → a tag
 // Loans and private comments in the file are never imported (they name people): loans are

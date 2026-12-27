@@ -23,7 +23,13 @@ const blank: Form = { title: '', subtitle: '', authors: '', publisher: '', year:
 const fromTitle = (t: Title): Form => ({ ...blank, title: t.title, subtitle: t.subtitle ?? '', authors: t.authors ?? '', publisher: t.publisher ?? '',
   year: t.year ? String(t.year) : '', pages: t.pages ? String(t.pages) : '', language: t.language ?? '', media: t.media, isbn: t.isbn13 ?? t.isbn10 ?? '',
   series: t.series ?? '', dewey: t.dewey ?? '', lcc: t.lcc ?? '', subjects: t.subjects.join('\n'), description: t.description ?? '', notes: t.notes ?? '',
-  first_edition: t.first_edition, privately_printed: t.privately_printed, tagIds: t.tag_ids });
+  first_edition: t.first_edition, privately_printed: t.privately_printed, tagIds: t.tag_ids, owner: sameOwner(t) ?? '' });
+
+/** The owner all of a book's copies share ('' the Society), or null when they differ or there are none. */
+function sameOwner(t: Title): string | null {
+  const owners = [...new Set((t.copy_list ?? []).map(c => c.owner?.trim() ?? ''))];
+  return owners.length === 1 ? owners[0] : null;
+}
 
 // Add a book (by ISBN, by searching title and author, or by hand), or edit one. Librarians.
 export default function BookEditor({ sid, tags, existing, onClose, onSaved, onOpenTitle }: {
@@ -95,6 +101,10 @@ export default function BookEditor({ sid, tags, existing, onClose, onSaved, onOp
       return setError(String(r.data.error ?? 'Couldn’t save'));
     }
     const id = existing?.id ?? String(r.data.id);
+    // Edit book sets the collection (owner) of every copy, when they shared one to start with
+    if (existing && sameOwner(existing) !== null && f.owner.trim() !== sameOwner(existing)) {
+      for (const c of existing.copy_list ?? []) await send(`${api}/copies/${c.id}`, 'PATCH', { owner: f.owner });
+    }
     if (coverFile) {
       const fd = new FormData(); fd.set('file', coverFile);
       const c = await fetch(`${api}/titles/${id}/cover`, { method: 'POST', body: fd });
@@ -222,11 +232,16 @@ export default function BookEditor({ sid, tags, existing, onClose, onSaved, onOp
             {!existing && (
               <div className="grid gap-2 rounded-lg border border-slate-800 p-3 sm:grid-cols-4">
                 <label className="block text-xs text-slate-400">Copies<input type="number" min={0} max={50} value={f.copies} onChange={e => set('copies', Math.max(0, Math.min(50, Number(e.target.value) || 0)))} className={smallInput + ' w-full'} /></label>
-                <label className="block text-xs text-slate-400 sm:col-span-2">Owner (empty: the Society’s)<input value={f.owner} onChange={e => set('owner', e.target.value)} className={smallInput + ' w-full'} /></label>
+                <label className="block text-xs text-slate-400 sm:col-span-2">Collection (empty: the Society’s)<input value={f.owner} onChange={e => set('owner', e.target.value)} className={smallInput + ' w-full'} /></label>
                 <label className="block text-xs text-slate-400">Shelf<input value={f.shelf} onChange={e => set('shelf', e.target.value)} className={smallInput + ' w-full'} /></label>
                 <label className="flex items-center gap-2 text-sm text-slate-300 sm:col-span-4"><input type="checkbox" checked={f.loanable} onChange={e => set('loanable', e.target.checked)} className="accent-blue-500" />Can be borrowed (otherwise in-house reading only)</label>
               </div>
             )}
+            {existing && (sameOwner(existing) !== null
+              ? <label className="block rounded-lg border border-slate-800 p-3 text-xs text-slate-400">Collection of {existing.copy_list!.length === 1 ? 'the copy' : `all ${existing.copy_list!.length} copies`} (empty: the Society’s)<input value={f.owner} onChange={e => set('owner', e.target.value)} placeholder="The Society" className={smallInput + ' mt-1 w-full'} /></label>
+              : <p className="rounded-lg border border-slate-800 p-3 text-xs text-slate-400">{existing.copy_list?.length
+                ? 'Collection: its copies are in different collections. Change each with Edit beside the copy, on the book’s page.'
+                : 'Collection: this book has no copies yet. Add one on the book’s page, then set its collection.'}</p>)}
             {dup && <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">A book with this ISBN is already in the catalogue.{' '}
               <button type="button" className="underline" onClick={() => onOpenTitle(dup)}>Open it to add a copy</button></p>}
             {error && <p className="text-sm text-rose-300">{error}</p>}

@@ -92,7 +92,7 @@ function ImportExport({ sid, onChanged }: { sid: number; onChanged: () => void }
             {' '}{preview.summary.withIsbn} have an ISBN; {preview.summary.inHouse} are for in-house reading only.
             {' '}{Object.entries(preview.summary.media).map(([m, n]) => `${n} ${m}${n === 1 ? '' : 's'}`).join(', ')}.</p>
           {!!Object.keys(preview.owners).length && (
-            <label className="block text-xs text-slate-400">The file names these owners. Which one is the Society itself? The others will be shown as lenders.
+            <label className="block text-xs text-slate-400">The file names these owners. Which one is the Society itself? Each of the others becomes a collection of its own.
               <select value={owner} onChange={e => { setOwner(e.target.value); void post('preview', file, e.target.value); }} className={`${smallInput} mt-1 block`}>
                 {Object.entries(preview.owners).map(([o, n]) => <option key={o} value={o}>Owner – {o} ({plural(n, 'copy', 'copies')})</option>)}
                 <option value="">None of them (every copy is lent)</option>
@@ -112,7 +112,7 @@ function ImportExport({ sid, onChanged }: { sid: number; onChanged: () => void }
           {preview.summary.privateComments > 0 && <p className="text-xs text-slate-500">{plural(preview.summary.privateComments, 'private comment')} in the file won’t be imported.</p>}
           <details className="text-xs text-slate-400"><summary className="cursor-pointer">The first few books, as they’ll be added</summary>
             <ul className="mt-1 space-y-1">{preview.sample.map((s, i) => <li key={i}><span className="text-slate-200">{s.title}{s.subtitle ? `: ${s.subtitle}` : ''}</span> · {s.authors ?? 'no author'} · {s.year ?? 'no year'}
-              {s.isbn13 ? ` · ISBN ${s.isbn13}` : ''} · {plural(s.copies, 'copy', 'copies')}{s.owner && s.owner !== owner ? ` lent by ${s.owner}` : ''}{s.loanable ? '' : ' · in-house'}{s.tags.length ? ` · ${s.tags.join(', ')}` : ''}</li>)}</ul></details>
+              {s.isbn13 ? ` · ISBN ${s.isbn13}` : ''} · {plural(s.copies, 'copy', 'copies')}{s.owner && s.owner !== owner ? ` · collection: ${s.owner}` : ''}{s.loanable ? '' : ' · in-house'}{s.tags.length ? ` · ${s.tags.join(', ')}` : ''}</li>)}</ul></details>
           <Toggle on={enrich} onChange={setEnrich} label="Fill in descriptions and covers from Open Library" hint="For books with an ISBN, one at a time in the background. Only the ISBN is sent." />
           <div className="flex gap-2"><button type="button" className={btn} disabled={busy || !preview.summary.toAdd} onClick={() => post('import')}>{busy ? 'Importing…' : `Import ${plural(preview.summary.toAdd, 'book')}`}</button>
             <button type="button" className={btnGhost} onClick={() => { setPreview(null); setFile(null); }}>Cancel</button></div>

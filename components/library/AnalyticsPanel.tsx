@@ -106,7 +106,7 @@ export default function AnalyticsPanel({ sid, onOpen, reloadKey }: { sid: number
         <Tile label="Loans in all" value={l.total} sub={l.avg_days === null ? `${l.renewals} renewals` : `kept ${l.avg_days} days on average · ${l.renewals} renewals`} />
         <Tile label="Reservations" value={s.holds.waiting + s.holds.ready} sub={`${s.holds.ready} set aside · ${s.holds.waiting} waiting`} />
         <Tile label="Never borrowed" value={c.never_borrowed} sub={c.titles ? `${Math.round((c.never_borrowed / c.titles) * 100)}% of books` : undefined} />
-        <Tile label="Lent to the library" value={c.lent_to_library} sub="copies owned by members" />
+        <Tile label="In members’ collections" value={c.lent_to_library} sub="copies not the Society’s" />
         <Tile label="Missing" value={c.missing} tone={c.missing ? 'text-amber-300' : undefined} sub="copies marked missing" />
         <Tile label="Can be borrowed" value={c.loanable} sub="copies on the shelf" />
       </div>

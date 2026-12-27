@@ -117,6 +117,7 @@ export default function TitleDialog({ detailUrl, sid, me, tags, loanDays, onClos
           {facts.map(([k, v]) => <div key={k} className="contents"><dt className="text-slate-500">{k}</dt><dd className="text-slate-200">{v}</dd></div>)}
           {!!t.genres?.length && <><dt className="text-slate-500">Genre</dt><dd className="text-slate-300">{t.genres.join(' · ')}</dd></>}
           {!!t.subjects.length && <><dt className="text-slate-500">Subjects</dt><dd className="text-slate-300">{t.subjects.join(' · ')}</dd></>}
+          {librarian && !!t.copy_list?.length && <><dt className="text-slate-500">Collection</dt><dd className="text-slate-200">{[...new Set(t.copy_list.map(c => c.owner?.trim() || 'The Society'))].join(' · ')}</dd></>}
         </dl>
 
         {/* Librarians: copies, loans, editing */}
@@ -138,7 +139,7 @@ export default function TitleDialog({ detailUrl, sid, me, tags, loanDays, onClos
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-slate-200">
                       Copy {c.copy_no}
-                      <span className="ml-2 text-xs text-slate-500">{[c.owner ? `Lent to the library by ${c.owner}` : 'The Society’s', c.loanable ? 'can be borrowed' : 'in-house reading only',
+                      <span className="ml-2 text-xs text-slate-500">{[c.owner ? `Collection: ${c.owner}` : 'Collection: the Society’s', c.loanable ? 'can be borrowed' : 'in-house reading only',
                         c.shelf && `shelf ${c.shelf}`, c.status !== 'available' && c.status].filter(Boolean).join(' · ')}</span>
                     </span>
                     <span className="flex flex-wrap gap-1.5">
@@ -263,7 +264,7 @@ function CopyDialog({ sid, copy, onClose, onDone }: { sid: number; copy: Copy; o
     <Modal onClose={onClose} label="Copy" keepOpen>
       <div className="space-y-3">
         <div className="flex justify-between"><h3 className="text-base font-semibold text-slate-100">Copy {copy.copy_no}</h3><CloseButton onClick={onClose} /></div>
-        <label className="block text-xs text-slate-400">Owner (leave empty if it’s the Society’s)<input value={owner} onChange={e => setOwner(e.target.value)} className={inputCls} placeholder="The Society" /></label>
+        <label className="block text-xs text-slate-400">Collection (leave empty if it’s the Society’s)<input value={owner} onChange={e => setOwner(e.target.value)} className={inputCls} placeholder="The Society" /></label>
         <label className="block text-xs text-slate-400">Shelf or location<input value={shelf} onChange={e => setShelf(e.target.value)} className={inputCls} /></label>
         <label className="block text-xs text-slate-400">Note for librarians (condition, missing pages…)<input value={note} onChange={e => setNote(e.target.value)} className={inputCls} /></label>
         <label className="flex items-center gap-2 text-sm text-slate-300"><input type="checkbox" checked={loanable} onChange={e => setLoanable(e.target.checked)} className="accent-blue-500" />Can be borrowed (otherwise in-house reading only)</label>
