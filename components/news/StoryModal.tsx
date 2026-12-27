@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { type Source, type Story, timeAgo } from './Tiles';
 import CloseButton from '@/components/ui/CloseButton';
+import { lockScroll } from '@/lib/scrollLock';
 
 // A story in full: summary, why it matters, every outlet that carried it,
 // and what members and moderators can do with it.
@@ -19,8 +20,8 @@ export default function StoryModal({ story, societyId, canPost, canModerate, onC
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
-    document.body.style.overflow = 'hidden';
-    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = ''; };
+    const unlock = lockScroll();
+    return () => { window.removeEventListener('keydown', onKey); unlock(); };
   }, [onClose]);
 
   async function allCoverage() {

@@ -8,6 +8,7 @@ import { REF_ICON, type Ref } from '@/lib/refs';
 import { keysForSealed, resolveRef, type Resolved } from './resolve';
 import RefHtml from './RefHtml';
 import CloseButton from '@/components/ui/CloseButton';
+import { lockScroll } from '@/lib/scrollLock';
 
 // A referenced item's read-only preview. It links to the item itself (where its
 // author or a moderator can edit it). References inside it open further
@@ -151,12 +152,11 @@ export default function RefPopup({ r, onClose }: { r: Ref; onClose: () => void }
       e.stopImmediatePropagation(); e.preventDefault(); close.current();
     };
     window.addEventListener('keydown', onKey, true);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const unlock = lockScroll();
     return () => {
       window.removeEventListener('keydown', onKey, true);
       stack.splice(stack.indexOf(me), 1);
-      document.body.style.overflow = overflow;
+      unlock();
     };
   }, [me]);
 

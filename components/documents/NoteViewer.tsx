@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import RefHtml from '@/components/refs/RefHtml';
 import CloseButton from '@/components/ui/CloseButton';
+import { lockScroll } from '@/lib/scrollLock';
 
 // A note opened to read. Escape or a click outside closes it.
 export default function NoteViewer({ title, html, byline, sealed, onClose, onEdit }: {
@@ -11,9 +12,8 @@ export default function NoteViewer({ title, html, byline, sealed, onClose, onEdi
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('keydown', onKey);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = overflow; };
+    const unlock = lockScroll();
+    return () => { document.removeEventListener('keydown', onKey); unlock(); };
   }, [onClose]);
 
   return (

@@ -9,6 +9,7 @@ import { Toolbar } from '@/components/documents/NoteEditor';
 import { cleanNoteHtml, noteIsEmpty } from '@/components/documents/noteHtml';
 import RefPicker from '@/components/refs/RefPicker';
 import { REF_NAME } from '@/lib/refs';
+import { lockScroll } from '@/lib/scrollLock';
 
 export { TASK_STATUS } from '@/components/projects/shared';
 
@@ -69,9 +70,8 @@ export function Modal({ children, onClose, keepOpen, label, wide }: {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('keydown', onKey);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = overflow; };
+    const unlock = lockScroll();
+    return () => { document.removeEventListener('keydown', onKey); unlock(); };
   }, [onClose, keepOpen]);
   return (
     <div className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-black/70 p-2 backdrop-blur-sm sm:p-6"

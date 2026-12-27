@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import type { ChamberStatement, ChamberRelationship } from '@/components/chamber/ChamberGraph';
+import { lockScroll } from '@/lib/scrollLock';
 
 const ChamberGraph = dynamic(() => import('@/components/chamber/ChamberGraph'), { ssr: false });
 
@@ -24,9 +25,8 @@ export default function StatementGraphPicker({ data, value, onPick, onClose }: {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('keydown', onKey);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = overflow; };
+    const unlock = lockScroll();
+    return () => { document.removeEventListener('keydown', onKey); unlock(); };
   }, [onClose]);
 
   const statements = data.statements.filter(s => !s.retracted_at);

@@ -46,7 +46,7 @@ export default function LibraryApp({ sid }: { sid: number }) {
   const open = (id: string) => go({ book: id });
 
   return (
-    <div className="space-y-4 pt-4">
+    <div className="space-y-4">
       {/* Stays in view below the site header (4rem) while you scroll */}
       <div className="sticky top-16 z-30 -mx-1 flex h-12 items-center gap-1 overflow-x-auto border-b border-slate-800 bg-dr-base px-1 [scrollbar-width:none]">
         {tabs.map(([k, l]) => (
