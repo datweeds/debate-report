@@ -117,7 +117,6 @@ export default function Catalogue({ base, reloadKey = 0, onOpen, onData, toolbar
   const sidebar = (
     <aside className="space-y-2">
       {group('Tags', (data?.tags ?? []).map(t => facet(t.id, t.name, tags.includes(t.id), data?.tagCounts?.[t.id], () => setTags(tags.includes(t.id) ? tags.filter(x => x !== t.id) : [...tags, t.id]))), tags.length)}
-      {group('Type', Object.keys(MEDIA_NAMES).filter(k => f?.media?.[k] || media === k).map(k => facet(`m${k}`, MEDIA_NAMES[k], media === k, f?.media?.[k], () => setMedia(media === k ? '' : k))), media ? 1 : 0)}
       {group('Genre', Object.keys(GENRES).filter(k => f?.genre?.[k] || genre === k).sort((a, b) => (f?.genre?.[b] ?? 0) - (f?.genre?.[a] ?? 0))
         .map(k => facet(`g${k}`, GENRES[k], genre === k, f?.genre?.[k], () => setGenre(genre === k ? '' : k))), genre ? 1 : 0)}
       {f?.owners && group('Collections', Object.keys(f.owners).concat(owner && !f.owners[owner] ? [owner] : [])
@@ -129,6 +128,15 @@ export default function Catalogue({ base, reloadKey = 0, onOpen, onData, toolbar
         facet('inhouse', 'In-house reading only', inHouse, f?.inHouse, () => setInHouse(!inHouse)),
         facet('first', 'First edition', first, f?.first, () => setFirst(!first)),
         facet('priv', 'Privately printed', privately, f?.privately, () => setPrivately(!privately)),
+        // Books, magazines, ebooks: a drop-down of the types in the catalogue
+        ...(Object.keys(MEDIA_NAMES).some(k => f?.media?.[k] || media === k) ? [
+          <li key="type" className="px-2 py-1"><label className="block text-xs text-slate-400">Type
+            <select value={media} onChange={e => reset(() => setMedia(e.target.value))} className={`${smallInput} mt-1 w-full`}>
+              <option value="">Any type</option>
+              {Object.keys(MEDIA_NAMES).filter(k => f?.media?.[k] || media === k)
+                .map(k => <option key={k} value={k}>{MEDIA_NAMES[k]} ({f?.media?.[k] ?? 0})</option>)}
+            </select></label></li>,
+        ] : []),
         // Where the books are: a drop-down, as there may be many places
         ...(f?.locations && (Object.keys(f.locations).length || location) ? [
           <li key="loc" className="px-2 py-1"><label className="block text-xs text-slate-400">Location
@@ -138,7 +146,7 @@ export default function Catalogue({ base, reloadKey = 0, onOpen, onData, toolbar
                 .map(k => <option key={k} value={k}>{k} ({f.locations?.[k] ?? 0})</option>)}
             </select></label></li>,
         ] : []),
-      ], [available, loanable, inHouse, first, privately, location].filter(Boolean).length)}
+      ], [available, loanable, inHouse, first, privately, location, media].filter(Boolean).length)}
       {filtered && <button type="button" className="px-2 text-xs text-blue-400 hover:underline" onClick={clearAll}>Clear all</button>}
     </aside>
   );
