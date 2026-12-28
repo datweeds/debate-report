@@ -46,7 +46,7 @@ function sameTitle(want: string, got: string) {
 }
 const byAuthor = (want: string[], got: string) => !want.length || want.some(s => fold(got).split(' ').includes(s));
 
-type Got = { description: string | null; subjects: string | null };
+type Got = { description: string | null; subjects: string | null; coverUrl?: string | null };
 const none: Got = { description: null, subjects: null };
 const subjectList = (xs: unknown) => Array.isArray(xs)
   ? [...new Set(xs.filter((x): x is string => typeof x === 'string' && x.length < 120 && !/^(accessible book|protected daisy|in library|large type books?|nyt:|open_syllabus)/i.test(x)))].slice(0, 12).join('\n') || null
@@ -59,11 +59,12 @@ async function olWork(key: string): Promise<Got> {
 }
 
 async function olSearch(w: Want, names: string[]): Promise<Got> {
-  const q = new URLSearchParams({ title: mainTitle(w.title), limit: '8', fields: 'key,title,author_name' });
+  const q = new URLSearchParams({ title: mainTitle(w.title), limit: '8', fields: 'key,title,author_name,cover_i' });
   if (names[0]) q.set('author', names[0]);
-  const j = await getJson(`https://openlibrary.org/search.json?${q}`) as { docs?: { key: string; title?: string; author_name?: string[] }[] } | null;
-  const got = { ...none };
+  const j = await getJson(`https://openlibrary.org/search.json?${q}`) as { docs?: { key: string; title?: string; author_name?: string[]; cover_i?: number }[] } | null;
+  const got: Got = { ...none };
   for (const d of (j?.docs ?? []).filter(d => d.title && sameTitle(w.title, d.title) && byAuthor(names, (d.author_name ?? []).join(' '))).slice(0, 3)) {
+    if (!got.coverUrl && typeof d.cover_i === 'number') got.coverUrl = `https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg`;
     const g = await olWork(d.key.split('/').pop() ?? '');
     got.description ??= g.description; got.subjects ??= g.subjects;
     if (got.description && got.subjects) break;
@@ -75,12 +76,13 @@ async function google(w: Want, names: string[]): Promise<Got> {
   const q = `intitle:"${mainTitle(w.title)}"${names[0] ? ` inauthor:${names[0]}` : ''}`;
   const key = process.env.GOOGLE_BOOKS_API_KEY ? `&key=${encodeURIComponent(process.env.GOOGLE_BOOKS_API_KEY)}` : '';
   const j = await getJson(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&maxResults=10&printType=books${key}`) as
-    { items?: { volumeInfo?: { title?: string; authors?: string[]; description?: string; categories?: string[] } }[] } | null;
-  const got = { ...none };
+    { items?: { volumeInfo?: { title?: string; authors?: string[]; description?: string; categories?: string[]; imageLinks?: { thumbnail?: string } } }[] } | null;
+  const got: Got = { ...none };
   for (const v of j?.items ?? []) {
     const i = v.volumeInfo;
     if (!i?.title || !sameTitle(w.title, i.title) || !byAuthor(names, (i.authors ?? []).join(' '))) continue;
     got.description ??= clean(i.description ?? null); got.subjects ??= subjectList(i.categories);
+    got.coverUrl ??= i.imageLinks?.thumbnail ? i.imageLinks.thumbnail.replace(/^http:/, 'https:').replace('&edge=curl', '') : null;
     if (got.description && got.subjects) break;
   }
   return got;
@@ -104,23 +106,27 @@ async function wikipedia(w: Want, names: string[]): Promise<Got> {
   return none;
 }
 
-export type Details = { description: string | null; subjects: string | null; sources: string[] };
+export type Details = { description: string | null; subjects: string | null; coverUrl: string | null; sources: string[] };
 
-/** What public sources say of a book that matches: a description and subjects, each from the first source that has one. */
-export async function findDetails(w: Want, need: { description: boolean; subjects: boolean }): Promise<Details> {
+/**
+ * What public sources say of a book that matches: a description, subjects and (when asked for: it
+ * may show another edition) a cover, each from the first source that has one.
+ */
+export async function findDetails(w: Want, need: { description: boolean; subjects: boolean; cover?: boolean }): Promise<Details> {
   const names = surnames(w.authors);
-  const out: Details = { description: null, subjects: null, sources: [] };
+  const out: Details = { description: null, subjects: null, coverUrl: null, sources: [] };
   const take = (source: string, g: Got) => {
     let used = false;
     if (need.description && !out.description && g.description) { out.description = g.description; used = true; }
     if (need.subjects && !out.subjects && g.subjects) { out.subjects = g.subjects; used = true; }
-    if (used) out.sources.push(source);
+    if (need.cover && !out.coverUrl && g.coverUrl) { out.coverUrl = g.coverUrl; used = true; }
+    if (used && !out.sources.includes(source)) out.sources.push(source);
   };
-  const done = () => (!need.description || !!out.description) && (!need.subjects || !!out.subjects);
+  const done = () => (!need.description || !!out.description) && (!need.subjects || !!out.subjects) && (!need.cover || !!out.coverUrl);
   if (w.olWork) take('openlibrary', await olWork(w.olWork));
   for (const [source, f] of [['openlibrary', olSearch], ['googlebooks', google], ['wikipedia', wikipedia]] as const) {
     if (done()) break;
-    if (source === 'wikipedia' && (!need.description || out.description)) break;
+    if (source === 'wikipedia' && (!need.description || out.description)) break;   // Wikipedia gives only a description
     take(source, await f(w, names));
   }
   return out;

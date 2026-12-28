@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import CloseButton from '@/components/ui/CloseButton';
 import { btn, btnGhost, Chip, Cover, inputCls, Modal, send, smallInput, type Media, type Swatch, type Title } from './shared';
 
@@ -9,6 +9,14 @@ type Found = {
   language: string | null; description: string | null; subjects: string | null; isbn13: string | null; isbn10: string | null;
   dewey: string | null; lcc: string | null; coverUrl: string | null; source: string; ext: Record<string, string>;
 };
+type Offer = {
+  subtitle: string | null; authors: string | null; publisher: string | null; year: number | null; pages: number | null; language: string | null;
+  dewey: string | null; lcc: string | null; description: string | null; subjects: string | null; coverUrl: string | null; genres: string[]; sources: string[];
+};
+const OFFER_FIELDS = [['description', 'Description'], ['subjects', 'Subjects'], ['subtitle', 'Subtitle'], ['authors', 'Authors'], ['publisher', 'Publisher'],
+  ['year', 'Year'], ['pages', 'Pages'], ['language', 'Language'], ['dewey', 'Dewey number'], ['lcc', 'Library of Congress class']] as const;
+type OfferKey = typeof OFFER_FIELDS[number][0] | 'cover';
+const SOURCE_NAMES: Record<string, string> = { openlibrary: 'Open Library', googlebooks: 'Google Books', wikipedia: 'Wikipedia' };
 type Hit = { key: string; title: string; subtitle: string | null; authors: string | null; year: number | null; publisher: string | null; editions: number; coverUrl: string | null; pages: number | null };
 
 type Form = {
@@ -51,6 +59,32 @@ export default function BookEditor({ sid, tags, existing, onClose, onSaved, onOp
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF(x => ({ ...x, [k]: v }));
+  // Public details: looked up a moment after the title, author or ISBN is typed or changed, offered field by field
+  const [offer, setOffer] = useState<{ key: string; data: Offer | null } | null>(null);
+  const [picked, setPicked] = useState<Set<OfferKey>>(new Set());
+  const [offerOpen, setOfferOpen] = useState(true);
+  const now = useRef({ f, hasCover: false });
+  const offerKey = `${f.title.trim()}|${f.authors.trim()}|${f.isbn.replace(/[^0-9Xx]/g, '')}`;
+  useEffect(() => {
+    if (step !== 'form' || (f.title.trim().length < 3 && f.isbn.replace(/[^0-9Xx]/g, '').length < 10)) return;
+    const key = offerKey;
+    const timer = setTimeout(async () => {
+      setOffer({ key, data: null });
+      const r = await fetch(`${api}/lookup?${new URLSearchParams({ details: '1', title: f.title, author: f.authors, isbn: f.isbn })}`).catch(() => null);
+      const d = r?.ok ? await r.json().catch(() => ({})) : {};
+      const o = (d.offer ?? null) as Offer | null;
+      setOffer(cur => (cur?.key === key ? { key, data: o ?? { subtitle: null, authors: null, publisher: null, year: null, pages: null, language: null, dewey: null, lcc: null,
+        description: null, subjects: null, coverUrl: null, genres: [], sources: [] } } : cur));
+      // Ticked to start with: what the form doesn't have yet
+      const cur = now.current;
+      const empty = new Set<OfferKey>(OFFER_FIELDS.filter(([k]) => !String(cur.f[k]).trim()).map(([k]) => k));
+      if (!cur.hasCover) empty.add('cover');
+      setPicked(empty);
+      setOfferOpen(true);
+    }, 1200);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, offerKey]);
 
   function fill(found: Found, keepIsbn?: string) {
     setF(x => ({ ...x, title: found.title, subtitle: found.subtitle ?? '', authors: found.authors ?? '', publisher: found.publisher ?? '',
@@ -130,6 +164,36 @@ export default function BookEditor({ sid, tags, existing, onClose, onSaved, onOp
     <label className="block text-xs text-slate-400">{label}<input value={String(f[k])} onChange={e => set(k, e.target.value as never)} className={inputCls} {...props} /></label>
   );
   const previewCover = coverFile ? URL.createObjectURL(coverFile) : coverUrl ?? existing?.cover ?? null;
+  const hasCover = !!(coverFile || coverUrl || existing?.cover);
+  useEffect(() => { now.current = { f, hasCover }; });
+
+  // What the lookup found that differs from the form
+  const od = offer?.key === offerKey ? offer.data : null;
+  const offered: { k: OfferKey; label: string; show: React.ReactNode }[] = od ? [
+    ...OFFER_FIELDS.filter(([k]) => od[k] != null && String(od[k]).trim() && String(od[k]).trim() !== String(f[k]).trim()).map(([k, label]) => ({
+      k, label,
+      show: k === 'description' ? <span className="block max-h-28 overflow-y-auto whitespace-pre-line">{od.description}</span>
+        : k === 'subjects' ? <>{od.subjects!.split('\n').join('; ')}{od.genres.length ? <span className="block text-sky-300">Genre: {od.genres.join(', ')}</span> : null}</>
+        : String(od[k]),
+    })),
+    ...(od.coverUrl && od.coverUrl !== coverUrl && !coverFile ? [{ k: 'cover' as const, label: 'Cover', show: (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={od.coverUrl} alt="" className="h-20 w-14 rounded border border-slate-700 object-cover" />) }] : []),
+  ] : [];
+  const isPicked = (k: OfferKey) => picked.has(k);
+  const togglePick = (k: OfferKey) => setPicked(p => { const n = new Set(p); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  function applyOffer() {
+    if (!od) return;
+    const chosen = offered.filter(o => isPicked(o.k));
+    setF(x => {
+      const n = { ...x };
+      for (const { k } of chosen) if (k !== 'cover') (n as Record<string, unknown>)[k] = String(od[k] ?? '');
+      return n;
+    });
+    if (chosen.some(o => o.k === 'cover')) { setCoverUrl(od.coverUrl); setCoverFile(null); }
+    setInfo(chosen.length ? `Used ${chosen.map(o => o.label.toLowerCase()).join(', ')} from public sources. Check them and save.` : '');
+    setOfferOpen(false);
+  }
 
   return (
     <Modal onClose={onClose} label={existing ? 'Edit book' : 'Add a book'} keepOpen wide>
@@ -181,6 +245,26 @@ export default function BookEditor({ sid, tags, existing, onClose, onSaved, onOp
         {step === 'form' && (
           <div className="space-y-3">
             {info && <p className="text-xs text-emerald-300">{info}</p>}
+            {offer?.key === offerKey && !od && <p className="text-xs text-slate-500">Looking in public sources…</p>}
+            {offerOpen && offered.length > 0 && (
+              <div className="space-y-2 rounded-lg border border-sky-500/30 bg-sky-500/5 p-3">
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="text-xs font-medium text-sky-200">Found in {od!.sources.map(s => SOURCE_NAMES[s] ?? s).join(', ') || 'public sources'}: tick what to use</p>
+                  <button type="button" className="text-[11px] text-slate-400 hover:text-slate-200" onClick={() => setOfferOpen(false)}>Not now</button>
+                </div>
+                <ul className="space-y-1.5">
+                  {offered.map(o => (
+                    <li key={o.k}><label className="flex cursor-pointer gap-2 text-xs text-slate-300">
+                      <input type="checkbox" checked={isPicked(o.k)} onChange={() => togglePick(o.k)} className="mt-0.5 accent-sky-500" />
+                      <span className="min-w-0 flex-1"><span className="text-slate-400">{o.label}{o.k !== 'cover' && String(f[o.k as keyof Form]).trim() ? ' (replaces yours)' : o.k === 'cover' && hasCover ? ' (replaces the cover)' : ''}: </span>{o.show}</span>
+                    </label></li>
+                  ))}
+                </ul>
+                <p className="text-[11px] text-slate-500">Found by title and author, so check it’s this book: a cover may show another edition.</p>
+                <button type="button" className={btn} onClick={applyOffer} disabled={!offered.some(o => isPicked(o.k))}>Use the ticked details</button>
+              </div>
+            )}
+            {!offerOpen && offered.length > 0 && <button type="button" className="text-xs text-sky-300 hover:underline" onClick={() => setOfferOpen(true)}>Public details are available ({offered.length})</button>}
             <div className="flex gap-4">
               <div className="space-y-1.5 text-center">
                 {previewCover
