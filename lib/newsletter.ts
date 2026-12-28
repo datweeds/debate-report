@@ -1,4 +1,5 @@
-// The newsletter: topics written by Sys Admin, gathered into issues, rendered
+// The newsletter: posts (topics) written by Sys Admin, each also a blog post at
+// /blog/<slug> once published, gathered into issues, rendered
 // to email-safe HTML and sent to blog_subscribers through Postmark's
 // broadcast stream. Server-only.
 
@@ -12,17 +13,26 @@ const STREAM   = process.env.POSTMARK_BROADCAST_STREAM ?? 'broadcast';   // news
 export const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL ?? 'https://new.vote';
 
 export type Credit = { source: 'Pixabay'; user: string; url: string };
-export type Topic = { id: string; title: string; image_path: string | null; image_credit?: Credit | null; topic_date: string; body_html: string; issue_id: string | null; position: number };
+export type EmailMode = 'full' | 'summary';
+export type Topic = { id: string; title: string; image_path: string | null; image_credit?: Credit | null; topic_date: string; body_html: string; issue_id: string | null; position: number;
+  slug: string; published_at: string | null; excerpt: string | null; email_mode: EmailMode };
 export type Issue = { id: string; title: string; subject: string | null; intro_html: string; cover_color?: string | null; status: 'draft' | 'sending' | 'sent'; sent_at: string | null; sent_count: number; failed_count: number; created_at: string };
 
 export { cleanHtml } from './cleanHtml';
 import { coverOf } from './newsletterCovers';
 import { cleanHtml } from './cleanHtml';
+import { firstParagraph, isSlug, postUrl, slugify, textOf } from './blogText';
+export { textOf };
 
-export const textOf = (html: string) =>
-  cleanHtml(html).replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|h\d|li)>/gi, '\n').replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
-    .replace(/\n{3,}/g, '\n\n').trim();
+/** A post's body in the email: all of it, or (summary) its first paragraph and a link to the rest on the blog. */
+function emailBody(t: Topic): { html: string; text: string } {
+  if (t.email_mode !== 'summary') return { html: cleanHtml(t.body_html), text: textOf(t.body_html) };
+  const url = postUrl(t.slug);
+  return {
+    html: `${firstParagraph(t.body_html)}<p style="margin:12px 0 0 0;"><a href="${esc(url)}" style="color:#1d4ed8;font-weight:600;text-decoration:underline;">Read the rest on the blog →</a></p>`,
+    text: `${textOf(firstParagraph(t.body_html))}\n\nRead the rest: ${url}`,
+  };
+}
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const absolute = (p: string | null) => !p ? null : /^https?:\/\//.test(p) ? p : `${BASE_URL}${p.startsWith('/') ? '' : '/'}${p}`;
@@ -68,7 +78,7 @@ export function renderIssueEmail(issue: Pick<Issue, 'id' | 'title' | 'intro_html
       <tr><td style="padding:28px 32px 0 32px;">${figure}
         <p style="margin:0 0 4px 0;font-size:12px;color:#64748b;">${esc(fmtDate(t.topic_date))}</p>
         <h2 style="margin:0 0 12px 0;font-size:22px;line-height:1.3;color:#0f172a;">${esc(t.title)}</h2>
-        <div style="font-size:15px;line-height:1.65;color:#1e293b;">${darkLinks(cleanHtml(t.body_html))}</div>
+        <div style="font-size:15px;line-height:1.65;color:#1e293b;">${darkLinks(emailBody(t).html)}</div>
         <div style="clear:both;font-size:0;line-height:0;">&nbsp;</div>
       </td></tr>
       <tr><td style="padding:24px 32px 0 32px;"><hr style="border:none;border-top:1px solid #e2e8f0;margin:0;" /></td></tr>`;
@@ -123,7 +133,7 @@ export function renderIssueText(issue: Pick<Issue, 'id' | 'title' | 'intro_html'
     `new.vote · ${issue.title}`, '', greeting(name), '',
     issue.intro_html.trim() ? textOf(issue.intro_html) + '\n' : '',
     topics.length > 1 ? `In this issue:\n${topics.map(t => `- ${t.title}`).join('\n')}\n` : '',
-    ...topics.map(t => `${t.title}\n${fmtDate(t.topic_date)}\n\n${textOf(t.body_html)}\n${t.image_credit ? `(Picture: ${t.image_credit.user} on ${t.image_credit.source})\n` : ''}`),
+    ...topics.map(t => `${t.title}\n${fmtDate(t.topic_date)}\n\n${emailBody(t).text}\n${t.image_credit ? `(Picture: ${t.image_credit.user} on ${t.image_credit.source})\n` : ''}`),
     `View in your browser: ${issueUrl(issue.id)}`, '',
     `You're receiving this because you subscribed to the new.vote newsletter (formerly the debate.report newsletter).`,
     unsubscribeUrl ? `Unsubscribe, or delete your details: ${unsubscribeUrl}` : '[Test copy: subscribers get an unsubscribe link here.]', '',
@@ -132,13 +142,15 @@ export function renderIssueText(issue: Pick<Issue, 'id' | 'title' | 'intro_html'
   ].filter(x => x !== '').join('\n');
 }
 
+export const TOPIC_COLS = `id, title, image_path, image_credit, to_char(topic_date, 'YYYY-MM-DD') AS topic_date, body_html, issue_id, position,
+  slug, published_at, excerpt, email_mode`;
+
 export async function loadIssue(id: string): Promise<{ issue: Issue; topics: Topic[] } | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const { rows: [issue] } = await pool.query('SELECT * FROM newsletter_issues WHERE id = $1', [id]);
   if (!issue) return null;
   const { rows: topics } = await pool.query(
-    `SELECT id, title, image_path, image_credit, to_char(topic_date, 'YYYY-MM-DD') AS topic_date, body_html, issue_id, position
-     FROM newsletter_topics WHERE issue_id = $1 ORDER BY position, topic_date DESC`, [id]);
+    `SELECT ${TOPIC_COLS} FROM newsletter_topics WHERE issue_id = $1 ORDER BY position, topic_date DESC`, [id]);
   return { issue, topics };
 }
 
@@ -196,10 +208,22 @@ export function parseSubscribers(text: string): { email: string; name: string | 
   return [...out].map(([email, name]) => ({ email, name }));
 }
 
-export type TopicInput = { title?: unknown; topic_date?: unknown; body_html?: unknown; image_path?: unknown; image_credit?: unknown };
+export type TopicInput = { title?: unknown; topic_date?: unknown; body_html?: unknown; image_path?: unknown; image_credit?: unknown; slug?: unknown; excerpt?: unknown };
+type TopicValues = { title: string; topic_date: string; body_html: string; image_path: string | null; image_credit: Credit | null; slug: string | null; excerpt: string | null };
+
+/** A web address no other post has: the one asked for, else -2, -3… after it. */
+export async function freeSlug(want: string, exceptId: string | null): Promise<string> {
+  const base = isSlug(want) ? want : slugify(want);
+  for (let n = 1; n < 100; n++) {
+    const s = n === 1 ? base : `${base.slice(0, 76)}-${n}`;
+    const { rowCount } = await pool.query('SELECT 1 FROM newsletter_topics WHERE slug = $1 AND id IS DISTINCT FROM $2', [s, exceptId]);
+    if (!rowCount) return s;
+  }
+  return `${base.slice(0, 70)}-${Date.now().toString(36)}`;
+}
 
 // Check a topic's fields; returns an error message or the clean values
-export function topicFields(b: TopicInput): string | { title: string; topic_date: string; body_html: string; image_path: string | null; image_credit: Credit | null } {
+export function topicFields(b: TopicInput): string | TopicValues {
   const title = typeof b.title === 'string' ? b.title.trim().slice(0, 200) : '';
   if (!title) return 'A title is required';
   const topic_date = typeof b.topic_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.topic_date) ? b.topic_date : new Date().toISOString().slice(0, 10);
@@ -210,6 +234,9 @@ export function topicFields(b: TopicInput): string | { title: string; topic_date
   const image_credit: Credit | null = image_path && c && typeof c === 'object' && c.source === 'Pixabay'
     && typeof c.user === 'string' && c.user.trim() && typeof c.url === 'string' && /^https:\/\/([\w-]+\.)?pixabay\.com\/\S*$/.test(c.url)
     ? { source: 'Pixabay', user: c.user.trim().slice(0, 100), url: c.url.slice(0, 300) } : null;
-  return { title, topic_date, body_html, image_path, image_credit };
+  const slug = typeof b.slug === 'string' && b.slug.trim() ? b.slug.trim().toLowerCase() : null;
+  if (slug && !isSlug(slug)) return 'The web address can only have small letters, numbers and dashes, such as why-i-started-new-vote';
+  const excerpt = typeof b.excerpt === 'string' && b.excerpt.trim() ? b.excerpt.trim().replace(/\s+/g, ' ').slice(0, 400) : null;
+  return { title, topic_date, body_html, image_path, image_credit, slug, excerpt };
 }
 

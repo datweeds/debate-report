@@ -37,7 +37,7 @@ export default async function IssuePage({ params }: Props) {
         <nav className="flex items-center gap-2 text-xs text-slate-600 mb-10">
           <Link href="/" className="hover:text-slate-400 transition-colors">Home</Link>
           <span>/</span>
-          <Link href="/blog" className="hover:text-slate-400 transition-colors">Newsletter</Link>
+          <Link href="/blog" className="hover:text-slate-400 transition-colors">Blog and newsletter</Link>
           <span>/</span>
           <span className="text-slate-400 truncate max-w-48">{issue.title}</span>
         </nav>
@@ -83,7 +83,9 @@ export default async function IssuePage({ params }: Props) {
                   </figure>
                 )}
                 <p className="text-xs text-slate-500 mb-1">{fmtDate(t.topic_date)}</p>
-                <h2 className="text-2xl font-bold text-slate-100 mb-4 leading-snug">{t.title}</h2>
+                <h2 className="text-2xl font-bold text-slate-100 mb-4 leading-snug">
+                  {t.published_at ? <Link href={`/blog/${t.slug}`} className="hover:text-blue-300">{t.title}</Link> : t.title}
+                </h2>
                 <div className="prose-dark" dangerouslySetInnerHTML={{ __html: cleanHtml(t.body_html) }} />
                 <div className="clear-both" />
               </div>

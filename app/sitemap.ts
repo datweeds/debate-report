@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { getAllPosts } from "@/lib/blog";
+import { publishedPosts } from "@/lib/blogPosts";
 import pool from "@/lib/db";
 
 // /sitemap.xml: new.vote’s own public pages, blog posts and sent newsletter
@@ -22,9 +22,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   let posts: MetadataRoute.Sitemap = [];
   try {
-    posts = getAllPosts().map(p => ({
-      url: `${SITE}/blog/${p.slug}`, priority: 0.5,
-      ...(p.date && !isNaN(Date.parse(p.date)) ? { lastModified: new Date(p.date) } : {}),
+    posts = (await publishedPosts(1000)).map(p => ({
+      url: `${SITE}/blog/${p.slug}`, priority: 0.5, ...(p.published_at ? { lastModified: new Date(p.published_at) } : {}),
     }));
   } catch { /* no posts */ }
 

@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import pool from '@/lib/db';
 import { textOf } from '@/lib/newsletter';
-import { getAllPosts } from '@/lib/blog';
+import { publishedPosts } from '@/lib/blogPosts';
+import { summaryOf } from '@/lib/blogText';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,8 +26,8 @@ export async function GET() {
     }
   } catch { /* fall through to the blog */ }
   if (!latest) {
-    const [p] = getAllPosts();
-    if (p) latest = { title: p.title, href: `/blog/${p.slug}`, summary: p.excerpt ?? '', date: p.date ?? null };
+    const [p] = await publishedPosts(1);
+    if (p) latest = { title: p.title, href: `/blog/${p.slug}`, summary: summaryOf(p, 220), date: p.published_at };
   }
   return NextResponse.json({ latest }, { headers: { 'Cache-Control': 'public, max-age=60, s-maxage=300' } });
 }

@@ -17,7 +17,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   return NextResponse.json({ ...d, html: renderIssueEmail(d.issue, d.topics, null, me?.user_full_name ?? null) });
 }
 
-// PATCH { title?, subject?, intro_html?, topicIds? } — drafts only
+// PATCH { title?, subject?, intro_html?, topicIds?, modes?: { [topicId]: 'full' | 'summary' } } — drafts only
 export async function PATCH(req: NextRequest, { params }: Params) {
   const session = await getSessionFromRequest(req);
   if (!session?.isSysAdmin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
@@ -30,7 +30,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   const intro = typeof b.intro_html === 'string' ? b.intro_html.slice(0, 50_000) : d.issue.intro_html;
   const cover = isCoverKey(b.cover_color) ? b.cover_color : (d.issue.cover_color ?? null);
   await pool.query(`UPDATE newsletter_issues SET title = $2, subject = $3, intro_html = $4, cover_color = $5, updated_at = now() WHERE id = $1`, [d.issue.id, title, subject, intro, cover]);
-  const r = Array.isArray(b.topicIds) ? await setIssueTopics(d.issue.id, b.topicIds) : { skipped: 0 };
+  const r = Array.isArray(b.topicIds) ? await setIssueTopics(d.issue.id, b.topicIds, b.modes) : { skipped: 0 };
   return NextResponse.json({ ok: true, ...r });
 }
 

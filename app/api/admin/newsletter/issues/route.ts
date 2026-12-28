@@ -15,6 +15,6 @@ export async function POST(req: NextRequest) {
     `INSERT INTO newsletter_issues (title, subject, intro_html, created_by, cover_color) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
     [title, typeof b.subject === 'string' && b.subject.trim() ? b.subject.trim().slice(0, 250) : null,
      typeof b.intro_html === 'string' ? b.intro_html.slice(0, 50_000) : '', session.sub, isCoverKey(b.cover_color) ? b.cover_color : null]);
-  const r = await setIssueTopics(i.id, Array.isArray(b.topicIds) ? b.topicIds : []);
+  const r = await setIssueTopics(i.id, Array.isArray(b.topicIds) ? b.topicIds : [], b.modes);
   return NextResponse.json({ id: i.id, ...r }, { status: 201 });
 }

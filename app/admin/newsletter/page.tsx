@@ -5,13 +5,16 @@ import { COVERS, DEFAULT_COVER } from '@/lib/newsletterCovers';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cleanHtml } from '@/lib/cleanHtml';
 import StockImagePicker from '@/components/societies/StockImagePicker';
+import { postPath, postUrl, slugify, summaryOf } from '@/lib/blogText';
 
-// Newsletter (Admin): write topics, gather unused ones into an issue, preview,
-// test and send it. Sending archives the issue and its topics.
+// Blog and newsletter (Admin): write posts, publish them on the blog, share them,
+// and gather unsent ones into an issue: preview, test and send it. Sending
+// archives the issue and publishes its posts.
 
 type Topic = {
   id: string; title: string; image_path: string | null; image_credit: Credit | null; topic_date: string; body_html: string;
   issue_id: string | null; position: number; issue_title: string | null; issue_status: 'draft' | 'sending' | 'sent' | null;
+  slug: string; published_at: string | null; excerpt: string | null; email_mode: 'full' | 'summary';
 };
 type Credit = { source: 'Pixabay'; user: string; url: string };
 type Issue = {
@@ -36,8 +39,13 @@ const ghost = 'rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate
 const day = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const today = () => new Date().toISOString().slice(0, 10);
 
+function BlogChip({ t }: { t: Topic }) {
+  return t.published_at
+    ? <span className="rounded-full border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 text-[10px] font-semibold text-sky-300">On the blog</span>
+    : <span className="rounded-full border border-slate-600 bg-slate-800/60 px-2 py-0.5 text-[10px] font-semibold text-slate-400">Not on the blog</span>;
+}
 function Chip({ t }: { t: Topic }) {
-  if (!t.issue_id) return <span className="rounded-full border border-emerald-600/40 bg-emerald-600/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">Available</span>;
+  if (!t.issue_id) return <span className="rounded-full border border-emerald-600/40 bg-emerald-600/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">Newsletter: not yet sent</span>;
   if (t.issue_status === 'draft') return <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-300">In draft · {t.issue_title}</span>;
   return <span className="rounded-full border border-slate-600 bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-400">Sent · {t.issue_title}</span>;
 }
@@ -50,6 +58,11 @@ function TopicForm({ topic, onDone }: { topic: Topic | null; onDone: (saved: boo
   const [image, setImage] = useState<string | null>(topic?.image_path ?? null);
   const [credit, setCredit] = useState<Credit | null>(topic?.image_credit ?? null);
   const [body, setBody] = useState(topic?.body_html ?? '');
+  const [excerpt, setExcerpt] = useState(topic?.excerpt ?? '');
+  const [slug, setSlug] = useState(topic?.slug ?? '');
+  const [slugTouched, setSlugTouched] = useState(!!topic);
+  const published = !!topic?.published_at;
+  const sentAlready = !!topic?.issue_id && topic.issue_status !== 'draft';
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -75,7 +88,7 @@ function TopicForm({ topic, onDone }: { topic: Topic | null; onDone: (saved: boo
     setBusy(true); setErr('');
     const r = await fetch(topic ? `/api/admin/newsletter/topics/${topic.id}` : '/api/admin/newsletter/topics', {
       method: topic ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, topic_date: date, image_path: image, image_credit: image ? credit : null, body_html: body }),
+      body: JSON.stringify({ title, topic_date: date, image_path: image, image_credit: image ? credit : null, body_html: body, excerpt, ...(published ? {} : { slug: slug || slugify(title) }) }),
     });
     const d = await r.json().catch(() => ({}));
     setBusy(false);
@@ -84,9 +97,10 @@ function TopicForm({ topic, onDone }: { topic: Topic | null; onDone: (saved: boo
 
   return (
     <div className="card-dr space-y-3 p-5">
-      <h2 className="text-sm font-semibold text-slate-200">{topic ? 'Edit topic' : 'New topic'}</h2>
+      <h2 className="text-sm font-semibold text-slate-200">{topic ? 'Edit post' : 'New post'}</h2>
+      {sentAlready && <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">This post has been sent in “{topic!.issue_title}”. Changes show on the blog and the issue’s web page; the emails already sent stay as they were.</p>}
       <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-        <input value={title} onChange={e => setTitle(e.target.value)} maxLength={200} placeholder="Title" className={input} />
+        <input value={title} onChange={e => { setTitle(e.target.value); if (!slugTouched) setSlug(slugify(e.target.value)); }} maxLength={200} placeholder="Title" className={input} />
         <input type="date" value={date} onChange={e => setDate(e.target.value)} className={`${input} sm:w-44`} aria-label="Date" />
       </div>
       <div>
@@ -103,7 +117,7 @@ function TopicForm({ topic, onDone }: { topic: Topic | null; onDone: (saved: boo
           <button type="button" onClick={() => fileRef.current?.click()} disabled={busy} className={ghost}>{image ? 'Replace image' : 'Add image'}</button>
           <StockImagePicker initialText={title} onPick={pickStock} label="Find an image" creditNote="the photographer is credited under the picture" />
           {image && <button type="button" onClick={() => { setImage(null); setCredit(null); }} className="text-xs text-rose-400 hover:text-rose-300">Remove image</button>}
-          <span className="text-[11px] text-slate-600">JPEG, PNG, WebP or GIF, up to 5 MB. In the newsletter it takes half the width, with the text beside and under it.</span>
+          <span className="text-[11px] text-slate-600">Every post needs an image to be published or sent. JPEG, PNG, WebP or GIF, up to 5 MB. On the blog it’s across the top; in the newsletter it takes half the width, with the text beside and under it.</span>
         </div>
       </div>
       <div>
@@ -127,10 +141,17 @@ function TopicForm({ topic, onDone }: { topic: Topic | null; onDone: (saved: boo
           : <textarea value={body} onChange={e => setBody(e.target.value)} rows={12} spellCheck placeholder={'<p>What happened, and why it matters.</p>\n<p><a href="https://new.vote/features">Read more</a></p>'} className={`${input} font-mono text-xs`} />}
         <p className="mt-1 text-[11px] text-slate-600">Scripts and embedded frames are removed when the newsletter is sent.</p>
       </div>
+      <label className="block text-xs text-slate-400">Summary (optional: for the blog list, link previews and social posts; empty uses the first paragraph)
+        <textarea value={excerpt} onChange={e => setExcerpt(e.target.value)} rows={2} maxLength={400} className={`${input} mt-1`} placeholder={summaryOf({ body_html: body }, 200) || 'One or two sentences'} /></label>
+      <label className="block text-xs text-slate-400">Web address
+        {published
+          ? <span className="mt-1 block text-sm text-slate-300">new.vote{postPath(slug)} <span className="text-[11px] text-slate-500">(fixed now it’s published, so links to it keep working)</span></span>
+          : <span className="mt-1 flex items-center gap-1 text-sm text-slate-500">new.vote/blog/<input value={slug} onChange={e => { setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-')); setSlugTouched(true); }} maxLength={80} className={`${input} py-1`} /></span>}
+      </label>
       {err && <p className="text-xs text-rose-300">{err}</p>}
       <div className="flex justify-end gap-2">
         <button onClick={() => onDone(false)} className="px-2 text-sm text-slate-500 hover:text-slate-300">Cancel</button>
-        <button onClick={save} disabled={busy || !title.trim()} className={btn}>{busy ? 'Saving…' : 'Save topic'}</button>
+        <button onClick={save} disabled={busy || !title.trim()} className={btn}>{busy ? 'Saving…' : 'Save post'}</button>
       </div>
     </div>
   );
@@ -145,6 +166,7 @@ function IssueForm({ issue, topics, onDone }: { issue: Issue | null; topics: Top
   const [cover, setCover] = useState(issue?.cover_color ?? DEFAULT_COVER);
   const [chosen, setChosen] = useState<string[]>(
     issue ? topics.filter(t => t.issue_id === issue.id).sort((a, b) => a.position - b.position).map(t => t.id) : []);
+  const [modes, setModes] = useState<Record<string, 'full' | 'summary'>>(() => Object.fromEntries(topics.map(t => [t.id, t.email_mode ?? 'full'])));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   // Topics that can go in: unused ones, and this issue's own
@@ -158,12 +180,12 @@ function IssueForm({ issue, topics, onDone }: { issue: Issue | null; topics: Top
     setBusy(true); setErr('');
     const r = await fetch(issue ? `/api/admin/newsletter/issues/${issue.id}` : '/api/admin/newsletter/issues', {
       method: issue ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, subject, intro_html: intro, cover_color: cover, topicIds: chosen }),
+      body: JSON.stringify({ title, subject, intro_html: intro, cover_color: cover, topicIds: chosen, modes: Object.fromEntries(chosen.map(id => [id, modes[id] ?? 'full'])) }),
     });
     const d = await r.json().catch(() => ({}));
     setBusy(false);
     if (!r.ok) { setErr(why(r.status, d, 'Could not save')); return; }
-    if (d.skipped) window.alert(`${d.skipped} topic(s) were already in another issue and were left out.`);
+    if (d.skipped) window.alert(`${d.skipped} post(s) were already in another issue and were left out.`);
     onDone(true);
   }
 
@@ -184,13 +206,19 @@ function IssueForm({ issue, topics, onDone }: { issue: Issue | null; topics: Top
         </div>
       </div>
       <div>
-        <p className="mb-1.5 text-xs text-slate-400">Topics in this issue ({chosen.length}), in order</p>
+        <p className="mb-1.5 text-xs text-slate-400">Posts in this issue ({chosen.length}), in order. Each goes out in full, or as a summary: its first paragraph and a link to the rest on the blog. Sending puts them all on the blog.</p>
         {chosen.length > 0 && (
           <ol className="mb-3 space-y-1">
             {chosen.map((id, i) => (
               <li key={id} className="flex items-center gap-2 rounded-lg border border-blue-500/30 bg-blue-500/5 px-3 py-1.5 text-sm text-slate-200">
                 <span className="w-5 text-xs text-slate-500">{i + 1}.</span>
-                <span className="flex-1 truncate">{byId.get(id)?.title}</span>
+                <span className="flex-1 truncate">{byId.get(id)?.title}{!byId.get(id)?.image_path && <span className="ml-2 text-[11px] text-amber-300">needs an image</span>}</span>
+                <span role="radiogroup" aria-label="In the email" className="flex overflow-hidden rounded-md border border-slate-700 text-[11px]">
+                  {(['full', 'summary'] as const).map(m => (
+                    <button key={m} type="button" role="radio" aria-checked={(modes[id] ?? 'full') === m} onClick={() => setModes(x => ({ ...x, [id]: m }))}
+                      className={`px-2 py-0.5 ${(modes[id] ?? 'full') === m ? 'bg-slate-700 text-slate-100' : 'text-slate-500 hover:text-slate-300'}`}>{m === 'full' ? 'Full' : 'Summary'}</button>
+                  ))}
+                </span>
                 <button onClick={() => move(i, -1)} disabled={i === 0} className="px-1 text-slate-500 hover:text-slate-200 disabled:opacity-30" aria-label="Move up">↑</button>
                 <button onClick={() => move(i, 1)} disabled={i === chosen.length - 1} className="px-1 text-slate-500 hover:text-slate-200 disabled:opacity-30" aria-label="Move down">↓</button>
                 <button onClick={() => toggle(id)} className="px-1 text-xs text-rose-400 hover:text-rose-300">Remove</button>
@@ -199,7 +227,7 @@ function IssueForm({ issue, topics, onDone }: { issue: Issue | null; topics: Top
           </ol>
         )}
         {pickable.filter(t => !chosen.includes(t.id)).length === 0 ? (
-          <p className="text-xs text-slate-600">No other topics are available. Write one in the Topics tab.</p>
+          <p className="text-xs text-slate-600">No other posts are waiting to be sent. Write one in the Posts tab.</p>
         ) : (
           <ul className="max-h-60 space-y-1 overflow-auto">
             {pickable.filter(t => !chosen.includes(t.id)).map(t => (
@@ -257,7 +285,7 @@ function IssueCard({ issue, subscribers, myEmail, onEdit, onChanged }: { issue: 
     else { setMsg(`Sent to ${d.sent} of ${d.subscribers} subscribers${d.failed ? ` (${d.failed} failed)` : ''}. The issue is now archived.`); onChanged(); }
   }
   async function remove() {
-    if (!window.confirm('Delete this draft? Its topics become available again.')) return;
+    if (!window.confirm('Delete this draft? Its posts can go in another issue.')) return;
     const r = await fetch(`/api/admin/newsletter/issues/${issue.id}`, { method: 'DELETE' });
     if (r.ok) onChanged();
   }
@@ -268,7 +296,7 @@ function IssueCard({ issue, subscribers, myEmail, onEdit, onChanged }: { issue: 
         <div>
           <p className="text-base font-semibold text-slate-100">{issue.title}</p>
           <p className="text-xs text-slate-500">
-            {issue.topic_count} topic{issue.topic_count === 1 ? '' : 's'}
+            {issue.topic_count} post{issue.topic_count === 1 ? '' : 's'}
             {sent && issue.sent_at ? ` · sent ${day(issue.sent_at)} to ${issue.sent_count}${issue.failed_count ? ` (${issue.failed_count} failed)` : ''}` : ` · draft, started ${day(issue.created_at)}`}
           </p>
         </div>
@@ -313,6 +341,7 @@ function IssueCard({ issue, subscribers, myEmail, onEdit, onChanged }: { issue: 
 export default function NewsletterAdminPage() {
   const [data, setData] = useState<Data | null>(null);
   const [tab, setTab] = useState<'topics' | 'issues' | 'subscribers'>('topics');
+  const [sharing, setSharing] = useState<string | null>(null);
   const [editTopic, setEditTopic] = useState<Topic | null | 'new'>(null);
   const [editIssue, setEditIssue] = useState<Issue | null | 'new'>(null);
   const [showArchived, setShowArchived] = useState(false);
@@ -329,6 +358,11 @@ export default function NewsletterAdminPage() {
     if (!window.confirm(`Delete "${t.title}"?`)) return;
     const r = await fetch(`/api/admin/newsletter/topics/${t.id}`, { method: 'DELETE' });
     if (r.ok) load(); else window.alert((await r.json().catch(() => ({}))).error ?? 'Could not delete');
+  }
+  async function setPublished(t: Topic, publish: boolean) {
+    if (!publish && !window.confirm(`Take “${t.title}” off the blog? Its link stops working until it’s published again.`)) return;
+    const r = await fetch(`/api/admin/newsletter/topics/${t.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ publish }) });
+    if (r.ok) load(); else window.alert((await r.json().catch(() => ({}))).error ?? 'Could not change it');
   }
   async function importSubs() {
     setImportMsg('');
@@ -347,12 +381,12 @@ export default function NewsletterAdminPage() {
     <div className="min-h-screen bg-dr-base px-4 py-10 sm:px-6">
       <div className="mx-auto max-w-4xl">
         <div className="mb-6">
-          <h1 className="text-2xl font-bold text-slate-100">Newsletter</h1>
-          <p className="mt-0.5 text-sm text-slate-500">Write topics, gather them into an issue, then send it to {data.subscribers.active} subscriber{data.subscribers.active === 1 ? '' : 's'}.</p>
+          <h1 className="text-2xl font-bold text-slate-100">Blog and newsletter</h1>
+          <p className="mt-0.5 text-sm text-slate-500">Write posts and publish them on the <a href="/blog" target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline">blog</a>, share them, and gather them into an issue to send to {data.subscribers.active} subscriber{data.subscribers.active === 1 ? '' : 's'}.</p>
         </div>
 
         <div className="mb-6 flex gap-1 border-b border-slate-800">
-          {([['topics', 'Topics'], ['issues', 'Issues'], ['subscribers', 'Subscribers']] as const).map(([id, label]) => (
+          {([['topics', 'Posts'], ['issues', 'Newsletter issues'], ['subscribers', 'Subscribers']] as const).map(([id, label]) => (
             <button key={id} onClick={() => setTab(id)}
               className={`-mb-px border-b-2 px-5 py-3 text-sm font-semibold transition-colors ${tab === id ? 'border-blue-500 text-blue-300' : 'border-transparent text-slate-500 hover:text-slate-300'}`}>
               {label}
@@ -367,19 +401,19 @@ export default function NewsletterAdminPage() {
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="flex items-center gap-2 text-xs text-slate-400">
-                  <input type="checkbox" checked={showArchived} onChange={e => setShowArchived(e.target.checked)} /> Show sent topics ({archivedCount})
+                  <input type="checkbox" checked={showArchived} onChange={e => setShowArchived(e.target.checked)} /> Show posts already sent ({archivedCount})
                 </label>
-                <button onClick={() => setEditTopic('new')} className={btn}>+ New topic</button>
+                <button onClick={() => setEditTopic('new')} className={btn}>+ New post</button>
               </div>
             )}
             {topics.length === 0 ? (
-              <div className="card-dr p-10 text-center text-sm text-slate-500">No topics yet. Write the first one.</div>
+              <div className="card-dr p-10 text-center text-sm text-slate-500">No posts yet. Write the first one.</div>
             ) : (
               <ul className="space-y-2">
                 {topics.map(t => {
                   const locked = !!t.issue_id && t.issue_status !== 'draft';
                   return (
-                    <li key={t.id} className="card-dr flex items-start gap-3 p-4">
+                    <li key={t.id} className="card-dr p-4"><div className="flex items-start gap-3">
                       {t.image_path && (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={t.image_path} alt="" className="h-14 w-20 flex-shrink-0 rounded-md object-cover" />
@@ -387,16 +421,24 @@ export default function NewsletterAdminPage() {
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="font-medium text-slate-100">{t.title}</p>
+                          <BlogChip t={t} />
                           <Chip t={t} />
                         </div>
-                        <p className="mt-0.5 text-xs text-slate-500">{day(t.topic_date)}</p>
+                        <p className="mt-0.5 text-xs text-slate-500">{day(t.topic_date)}{t.published_at ? ` · published ${day(t.published_at)}` : ''}</p>
                       </div>
-                      {!locked && (
-                        <div className="flex flex-shrink-0 gap-2">
-                          <button onClick={() => setEditTopic(t)} className={ghost}>Edit</button>
-                          <button onClick={() => removeTopic(t)} className="text-xs text-rose-400 hover:text-rose-300">Delete</button>
-                        </div>
-                      )}
+                      <div className="flex flex-shrink-0 flex-wrap justify-end gap-2">
+                        <a href={postPath(t.slug)} target="_blank" rel="noopener noreferrer" className={ghost}>{t.published_at ? 'View ↗' : 'Preview ↗'}</a>
+                        {t.published_at
+                          ? <>
+                              <button onClick={() => setSharing(sharing === t.id ? null : t.id)} className={ghost}>{sharing === t.id ? 'Close sharing' : 'Share'}</button>
+                              {!locked && <button onClick={() => setPublished(t, false)} className={ghost}>Unpublish</button>}
+                            </>
+                          : <button onClick={() => setPublished(t, true)} disabled={!t.image_path} title={t.image_path ? 'Put it on the blog now' : 'Add an image first'} className={ghost}>Publish</button>}
+                        <button onClick={() => setEditTopic(t)} className={ghost}>Edit</button>
+                        {!locked && <button onClick={() => removeTopic(t)} className="text-xs text-rose-400 hover:text-rose-300">Delete</button>}
+                      </div>
+                    </div>
+                    {sharing === t.id && <SharePanel t={t} />}
                     </li>
                   );
                 })}
@@ -485,6 +527,47 @@ function SubscriberList() {
           </table>
         </div>
       ) : <p className="text-xs text-slate-500">No subscribers yet.</p>)}
+    </div>
+  );
+}
+
+// Sharing a published post: text ready for each site, and its share page opened with the link filled in.
+// Each link says where the reader came from (utm_source), so visits from each site can be told apart.
+function SharePanel({ t }: { t: Topic }) {
+  const link = (site: string) => `${postUrl(t.slug)}?utm_source=${site}&utm_medium=social&utm_campaign=blog`;
+  const summary = summaryOf(t, 600);
+  const sites = [
+    { key: 'linkedin', name: 'LinkedIn', text: `${t.title}\n\n${summary}\n\n${link('linkedin')}`, limit: 3000,
+      open: `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(link('linkedin'))}` },
+    { key: 'x', name: 'X', text: `${t.title}\n\n${link('x')}`, limit: 280,
+      open: `https://x.com/intent/post?text=${encodeURIComponent(t.title)}&url=${encodeURIComponent(link('x'))}` },
+    { key: 'facebook', name: 'Facebook', text: `${t.title}\n\n${summary}\n\n${link('facebook')}`, limit: 63000,
+      open: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(link('facebook'))}` },
+  ];
+  const [texts, setTexts] = useState<Record<string, string>>(() => Object.fromEntries(sites.map(x => [x.key, x.text])));
+  const [copied, setCopied] = useState('');
+  // X counts any link as 23 characters
+  const count = (k: string, s: string) => k === 'x' ? s.replace(/https?:\/\/\S+/g, 'x'.repeat(23)).length : s.length;
+  return (
+    <div className="mt-3 space-y-3 border-t border-slate-800 pt-3">
+      <p className="text-[11px] text-slate-500">Copy the text, then open the site to post it (signed in as new.vote). The link shows the post’s title, picture and summary.</p>
+      {sites.map(x => {
+        const n = count(x.key, texts[x.key]);
+        return (
+          <div key={x.key} className="space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-300">{x.name}</span>
+              <span className={`text-[11px] ${n > x.limit ? 'text-rose-300' : 'text-slate-500'}`}>{n} / {x.limit}</span>
+            </div>
+            <textarea value={texts[x.key]} onChange={e => setTexts(v => ({ ...v, [x.key]: e.target.value }))} rows={x.key === 'x' ? 3 : 5} className={`${input} text-xs`} />
+            <div className="flex gap-2">
+              <button type="button" className={ghost} onClick={async () => { try { await navigator.clipboard.writeText(texts[x.key]); setCopied(x.key); } catch { setCopied(''); } }}>{copied === x.key ? 'Copied' : 'Copy text'}</button>
+              <a href={x.key === 'x' ? `https://x.com/intent/post?text=${encodeURIComponent(texts.x)}` : x.open} target="_blank" rel="noopener noreferrer" className={ghost}>
+                {x.key === 'x' ? 'Open X with this text ↗' : `Open ${x.name}, then paste ↗`}</a>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

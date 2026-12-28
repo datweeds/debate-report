@@ -12,7 +12,9 @@ export async function POST(req: NextRequest, { params }: Params) {
   if (!session?.isSysAdmin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   const d = await loadIssue((await params).id);
   if (!d) return NextResponse.json({ error: 'Issue not found' }, { status: 404 });
-  if (!d.topics.length) return NextResponse.json({ error: 'Add at least one topic first' }, { status: 400 });
+  if (!d.topics.length) return NextResponse.json({ error: 'Add at least one post first' }, { status: 400 });
+  const noImage = d.topics.filter(t => !t.image_path);
+  if (noImage.length) return NextResponse.json({ error: `Every post needs an image: add one to “${noImage.map(t => t.title).join('”, “')}”` }, { status: 400 });
   const b = await req.json().catch(() => ({}));
   const subject = d.issue.subject || `new.vote · ${d.issue.title}`;
 
@@ -34,6 +36,8 @@ export async function POST(req: NextRequest, { params }: Params) {
   // Claim the issue so it can only ever be sent once
   const { rowCount } = await pool.query(`UPDATE newsletter_issues SET status = 'sending', updated_at = now() WHERE id = $1 AND status = 'draft'`, [d.issue.id]);
   if (!rowCount) return NextResponse.json({ error: 'This issue has already been sent' }, { status: 409 });
+  // Its posts go on the blog (if they aren't already), so the email's links to them work
+  await pool.query('UPDATE newsletter_topics SET published_at = now(), updated_at = now() WHERE issue_id = $1 AND published_at IS NULL', [d.issue.id]);
 
   const { rows: subs } = await pool.query(`SELECT email, name, unsubscribe_token FROM blog_subscribers WHERE active = true ORDER BY created_at`);
   const r = await sendMessages(subs.map(s => {
