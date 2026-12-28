@@ -97,7 +97,7 @@ export default function AnalyticsPanel({ sid, onOpen, reloadKey }: { sid: number
   const onTimeNow = l.current - l.overdue - l.due_soon;
   return (
     <div className="space-y-4">
-      {s.enriching?.running && <p className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">Filling in descriptions and covers from Open Library: {s.enriching.done} of {s.enriching.total} books so far.</p>}
+      {s.enriching?.running && <p className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">Filling in descriptions, subjects and covers from public sources: {s.enriching.done} of {s.enriching.total} books so far.</p>}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <Tile label="Books" value={c.titles} sub={`${c.copies} copies · ${c.in_house} in-house only`} />
         <Tile label="On loan now" value={l.current} sub={`to ${l.borrowers_now} member${l.borrowers_now === 1 ? '' : 's'}`} />

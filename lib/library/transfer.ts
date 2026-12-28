@@ -17,6 +17,7 @@ import { readIsbn } from './isbn';
 import { createTitle, libraryTags, loadTitles, MAX_LIBRARY_TAGS, setTitleTags, updateTitle, titleInput, type Media, type TitleInput } from './server';
 import { sealText } from '../societyCrypto';
 import { lookupIsbn } from './lookup';
+import { findDetails } from './describe';
 import { fetchCover } from './covers';
 
 export const MAX_IMPORT_ROWS = 20000;
@@ -205,40 +206,62 @@ export async function planImport(sid: number, fileName: string, buf: Buffer, opt
 const progress = new Map<number, { total: number; done: number; running: boolean }>();
 export const enrichProgress = (sid: number) => progress.get(sid) ?? null;
 
+const pause = (ms: number) => new Promise(r => setTimeout(r, ms));
+
+/**
+ * Fill in one book from public sources, only where it's empty: by its ISBN (details and a cover,
+ * once: "filled"), then a description and subjects (which its genres are read from) by its title
+ * and author (once: "details"). Nothing a librarian typed is replaced.
+ */
+export async function enrichTitle(sid: number, id: string, userId: string | null) {
+  const cur = await titleInput(sid, id);
+  if (!cur) return;
+  const { rows: [row] } = await pool.query('SELECT cover, ext_ids FROM library_titles WHERE id = $1', [id]);
+  const ext = (row?.ext_ids ?? {}) as Record<string, string>;
+  const next: TitleInput = { ...cur };
+  if (next.isbn13 && !ext.filled) {
+    const found = await lookupIsbn(next.isbn13);
+    if (found) {
+      for (const k of ['subtitle', 'publisher', 'year', 'pages', 'language', 'description', 'subjects', 'dewey', 'lcc'] as const) {
+        if (next[k] == null && found[k] != null) (next as Record<string, unknown>)[k] = found[k];
+      }
+      if (!next.authors && found.authors) next.authors = found.authors;
+      if (Object.keys(found.ext).length) await pool.query(`UPDATE library_titles SET ext_ids = ext_ids || $2::jsonb WHERE id = $1`, [id, JSON.stringify(found.ext)]);
+      Object.assign(ext, found.ext);
+      if (!row?.cover && found.coverUrl) await fetchCover(sid, id, found.coverUrl, userId);
+    }
+    await pool.query(`UPDATE library_titles SET ext_ids = ext_ids || '{"filled":"1"}'::jsonb WHERE id = $1`, [id]);
+    await pause(1000);
+  }
+  if ((!next.description || !next.subjects) && !ext.details) {
+    const d = await findDetails({ title: next.title, authors: next.authors, olWork: ext.ol_work ?? null },
+      { description: !next.description, subjects: !next.subjects });
+    if (!next.description && d.description) next.description = d.description;
+    if (!next.subjects && d.subjects) next.subjects = d.subjects;
+    await pool.query(`UPDATE library_titles SET ext_ids = ext_ids || '{"details":"1"}'::jsonb WHERE id = $1`, [id]);
+  }
+  if (Object.keys(next).some(k => next[k as keyof TitleInput] !== cur[k as keyof TitleInput])) await updateTitle(sid, id, next);
+}
+
 async function enrich(sid: number, ids: string[], userId: string | null) {
   progress.set(sid, { total: ids.length, done: 0, running: true });
   for (const id of ids) {
-    try {
-      const cur = await titleInput(sid, id);
-      if (cur?.isbn13) {
-        const found = await lookupIsbn(cur.isbn13);
-        if (found) {
-          const next: TitleInput = { ...cur };
-          for (const k of ['subtitle', 'publisher', 'year', 'pages', 'language', 'description', 'subjects', 'dewey', 'lcc'] as const) {
-            if (next[k] == null && found[k] != null) (next as Record<string, unknown>)[k] = found[k];
-          }
-          if (!next.authors && found.authors) next.authors = found.authors;
-          await updateTitle(sid, id, next);
-          if (found.ext) await pool.query(`UPDATE library_titles SET ext_ids = ext_ids || $2::jsonb WHERE id = $1`, [id, JSON.stringify(found.ext)]);
-          const { rows: [t] } = await pool.query('SELECT cover FROM library_titles WHERE id = $1', [id]);
-          if (!t?.cover && found.coverUrl) await fetchCover(sid, id, found.coverUrl, userId);
-        }
-        await new Promise(r => setTimeout(r, 1500));
-      }
-      // Looked up (found or not): not tried again by "Fill in missing details"
-      await pool.query(`UPDATE library_titles SET ext_ids = ext_ids || '{"filled":"1"}'::jsonb WHERE id = $1`, [id]);
-    } catch (e) { console.error('[library] enrich', e); }
+    try { await enrichTitle(sid, id, userId); } catch (e) { console.error('[library] enrich', e); }
     const p = progress.get(sid)!; p.done++;
+    await pause(1000);
   }
   progress.get(sid)!.running = false;
 }
 
-/** Fill in details and covers for books with an ISBN that still lack a description or cover (each tried once). */
+/** Fill in books that still lack a description, subjects or cover, from sources not yet tried for them. */
 export async function enrichMissing(sid: number, userId: string | null): Promise<number> {
   if (progress.get(sid)?.running) return 0;
   const { rows } = await pool.query(
     `SELECT id FROM library_titles
-     WHERE customer_id = $1 AND deleted_at IS NULL AND isbn13 IS NOT NULL AND (cover IS NULL OR description IS NULL) AND NOT ext_ids ? 'filled'`, [sid]);
+     WHERE customer_id = $1 AND deleted_at IS NULL AND (
+       (isbn13 IS NOT NULL AND (cover IS NULL OR description IS NULL) AND NOT ext_ids ? 'filled')
+       OR ((description IS NULL OR subjects IS NULL) AND NOT ext_ids ? 'details'))
+     ORDER BY created_at`, [sid]);
   if (rows.length) void enrich(sid, rows.map(r => r.id), userId);
   return rows.length;
 }
@@ -267,10 +290,7 @@ export async function runImport(sid: number, plan: Extract<ImportPlan, { ok: tru
     if (ids.length) await setTitleTags(sid, id, ids);
     added.push(id); copies += r.copies;
   }
-  if (opts.enrich) {
-    const { rows } = await pool.query(`SELECT id FROM library_titles WHERE id = ANY($1::uuid[]) AND isbn13 IS NOT NULL`, [added]);
-    if (rows.length) void enrich(sid, rows.map(r => r.id), userId);
-  }
+  if (opts.enrich && added.length && !progress.get(sid)?.running) void enrich(sid, added, userId);
   return { titles: added.length, copies };
 }
 

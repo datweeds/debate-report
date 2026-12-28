@@ -97,7 +97,8 @@ function fromGoogle(v: GVolume): Found | null {
 }
 
 async function googleBooks(isbn: string): Promise<Found | null> {
-  const j = await getJson(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}&maxResults=1`) as { items?: GVolume[] } | null;
+  const key = process.env.GOOGLE_BOOKS_API_KEY ? `&key=${encodeURIComponent(process.env.GOOGLE_BOOKS_API_KEY)}` : '';
+  const j = await getJson(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}&maxResults=1${key}`) as { items?: GVolume[] } | null;
   return j?.items?.[0] ? fromGoogle(j.items[0]) : null;
 }
 

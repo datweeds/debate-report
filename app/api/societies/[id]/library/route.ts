@@ -4,6 +4,7 @@ import { guard } from '@/lib/library/http';
 import { createTitle, libraryTags, librarySettings, loadTitles, readSearch, readTagIds, readTitle, searchTitles, setTitleTags, titleWithIsbn, publicView } from '@/lib/library/server';
 import { fetchCover } from '@/lib/library/covers';
 import { allowedCoverUrl } from '@/lib/library/lookup';
+import { enrichTitle } from '@/lib/library/transfer';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -51,6 +52,10 @@ async function handlePOST(req: NextRequest, { params }: Params) {
   if (allowedCoverUrl(b.coverUrl)) {
     const c = await fetchCover(a.societyId, id, b.coverUrl, a.userId);
     if (!c.ok) coverError = c.error;
+  }
+  // Whatever is still empty (description, subjects, cover) is looked for in public sources, in the background
+  if (!t.description || !t.subjects || coverError || !allowedCoverUrl(b.coverUrl)) {
+    void enrichTitle(a.societyId, id, a.userId).catch(e => console.error('[library] enrich new book', e));
   }
   return NextResponse.json({ id, coverError }, { status: 201 });
 }

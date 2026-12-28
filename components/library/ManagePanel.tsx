@@ -75,7 +75,7 @@ function ImportExport({ sid, onChanged }: { sid: number; onChanged: () => void }
           <button type="button" className={btnGhost} onClick={async () => {
             const r = await send(`/api/societies/${sid}/library/enrich`, 'POST');
             const n = Number(r.data.started ?? 0);
-            setError(''); setDone(null); setFilled(n ? `Filling in ${plural(n, 'book')} in the background: see Analytics for progress.` : 'Nothing to fill in: every book with an ISBN has been looked up.');
+            setError(''); setDone(null); setFilled(n ? `Filling in ${plural(n, 'book')} in the background: see Analytics for progress.` : 'Nothing to fill in: every book has been looked up.');
           }}>Fill in missing details</button>
           <a href={`/api/societies/${sid}/library/export`} className={btnGhost}>Export as CSV</a>
         </span>
@@ -114,7 +114,7 @@ function ImportExport({ sid, onChanged }: { sid: number; onChanged: () => void }
           <details className="text-xs text-slate-400"><summary className="cursor-pointer">The first few books, as they’ll be added</summary>
             <ul className="mt-1 space-y-1">{preview.sample.map((s, i) => <li key={i}><span className="text-slate-200">{s.title}{s.subtitle ? `: ${s.subtitle}` : ''}</span> · {s.authors ?? 'no author'} · {s.year ?? 'no year'}
               {s.isbn13 ? ` · ISBN ${s.isbn13}` : ''} · {plural(s.copies, 'copy', 'copies')}{s.owner && s.owner !== owner ? ` · collection: ${s.owner}` : ''}{s.loanable ? '' : ' · in-house'}{s.tags.length ? ` · ${s.tags.join(', ')}` : ''}</li>)}</ul></details>
-          <Toggle on={enrich} onChange={setEnrich} label="Fill in descriptions and covers from Open Library" hint="For books with an ISBN, one at a time in the background. Only the ISBN is sent." />
+          <Toggle on={enrich} onChange={setEnrich} label="Fill in descriptions, subjects and covers from public sources" hint="Open Library, Google Books and Wikipedia, one book at a time in the background, only where a book’s field is empty. Only the ISBN, title and author are sent." />
           <div className="flex gap-2"><button type="button" className={btn} disabled={busy || !preview.summary.toAdd} onClick={() => post('import')}>{busy ? 'Importing…' : `Import ${plural(preview.summary.toAdd, 'book')}`}</button>
             <button type="button" className={btnGhost} onClick={() => { setPreview(null); setFile(null); }}>Cancel</button></div>
         </div>
