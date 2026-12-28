@@ -5,7 +5,7 @@ import { COVERS, DEFAULT_COVER } from '@/lib/newsletterCovers';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cleanHtml } from '@/lib/cleanHtml';
 import StockImagePicker from '@/components/societies/StockImagePicker';
-import { postPath, postUrl, slugify, summaryOf } from '@/lib/blogText';
+import { postPath, postUrl, slugify, summaryOf, textOf } from '@/lib/blogText';
 
 // Blog and newsletter (Admin): write posts, publish them on the blog, share them,
 // and gather unsent ones into an issue: preview, test and send it. Sending
@@ -117,7 +117,7 @@ function TopicForm({ topic, onDone }: { topic: Topic | null; onDone: (saved: boo
           <button type="button" onClick={() => fileRef.current?.click()} disabled={busy} className={ghost}>{image ? 'Replace image' : 'Add image'}</button>
           <StockImagePicker initialText={title} onPick={pickStock} label="Find an image" creditNote="the photographer is credited under the picture" />
           {image && <button type="button" onClick={() => { setImage(null); setCredit(null); }} className="text-xs text-rose-400 hover:text-rose-300">Remove image</button>}
-          <span className="text-[11px] text-slate-600">Every post needs an image to be published or sent. JPEG, PNG, WebP or GIF, up to 5 MB. On the blog it’s across the top; in the newsletter it takes half the width, with the text beside and under it.</span>
+          <span className="text-[11px] text-slate-600">A post needs an image to be published on the blog. JPEG, PNG, WebP or GIF, up to 5 MB. On the blog it’s across the top; in the newsletter it takes half the width, with the text beside and under it.</span>
         </div>
       </div>
       <div>
@@ -166,7 +166,6 @@ function IssueForm({ issue, topics, onDone }: { issue: Issue | null; topics: Top
   const [cover, setCover] = useState(issue?.cover_color ?? DEFAULT_COVER);
   const [chosen, setChosen] = useState<string[]>(
     issue ? topics.filter(t => t.issue_id === issue.id).sort((a, b) => a.position - b.position).map(t => t.id) : []);
-  const [modes, setModes] = useState<Record<string, 'full' | 'summary'>>(() => Object.fromEntries(topics.map(t => [t.id, t.email_mode ?? 'full'])));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   // Topics that can go in: unused ones, and this issue's own
@@ -180,7 +179,7 @@ function IssueForm({ issue, topics, onDone }: { issue: Issue | null; topics: Top
     setBusy(true); setErr('');
     const r = await fetch(issue ? `/api/admin/newsletter/issues/${issue.id}` : '/api/admin/newsletter/issues', {
       method: issue ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, subject, intro_html: intro, cover_color: cover, topicIds: chosen, modes: Object.fromEntries(chosen.map(id => [id, modes[id] ?? 'full'])) }),
+      body: JSON.stringify({ title, subject, intro_html: intro, cover_color: cover, topicIds: chosen }),
     });
     const d = await r.json().catch(() => ({}));
     setBusy(false);
@@ -206,19 +205,13 @@ function IssueForm({ issue, topics, onDone }: { issue: Issue | null; topics: Top
         </div>
       </div>
       <div>
-        <p className="mb-1.5 text-xs text-slate-400">Posts in this issue ({chosen.length}), in order. Each goes out in full, or as a summary: its first paragraph and a link to the rest on the blog. Sending puts them all on the blog.</p>
+        <p className="mb-1.5 text-xs text-slate-400">Posts in this issue ({chosen.length}), in order. Sending puts any not yet on the blog there too.</p>
         {chosen.length > 0 && (
           <ol className="mb-3 space-y-1">
             {chosen.map((id, i) => (
               <li key={id} className="flex items-center gap-2 rounded-lg border border-blue-500/30 bg-blue-500/5 px-3 py-1.5 text-sm text-slate-200">
                 <span className="w-5 text-xs text-slate-500">{i + 1}.</span>
-                <span className="flex-1 truncate">{byId.get(id)?.title}{!byId.get(id)?.image_path && <span className="ml-2 text-[11px] text-amber-300">needs an image</span>}</span>
-                <span role="radiogroup" aria-label="In the email" className="flex overflow-hidden rounded-md border border-slate-700 text-[11px]">
-                  {(['full', 'summary'] as const).map(m => (
-                    <button key={m} type="button" role="radio" aria-checked={(modes[id] ?? 'full') === m} onClick={() => setModes(x => ({ ...x, [id]: m }))}
-                      className={`px-2 py-0.5 ${(modes[id] ?? 'full') === m ? 'bg-slate-700 text-slate-100' : 'text-slate-500 hover:text-slate-300'}`}>{m === 'full' ? 'Full' : 'Summary'}</button>
-                  ))}
-                </span>
+                <span className="flex-1 truncate">{byId.get(id)?.title}</span>
                 <button onClick={() => move(i, -1)} disabled={i === 0} className="px-1 text-slate-500 hover:text-slate-200 disabled:opacity-30" aria-label="Move up">↑</button>
                 <button onClick={() => move(i, 1)} disabled={i === chosen.length - 1} className="px-1 text-slate-500 hover:text-slate-200 disabled:opacity-30" aria-label="Move down">↓</button>
                 <button onClick={() => toggle(id)} className="px-1 text-xs text-rose-400 hover:text-rose-300">Remove</button>
@@ -535,7 +528,8 @@ function SubscriberList() {
 // Each link says where the reader came from (utm_source), so visits from each site can be told apart.
 function SharePanel({ t }: { t: Topic }) {
   const link = (site: string) => `${postUrl(t.slug)}?utm_source=${site}&utm_medium=social&utm_campaign=blog`;
-  const summary = summaryOf(t, 600);
+  const [length, setLength] = useState<'summary' | 'full'>('summary');
+  const summary = length === 'full' ? textOf(t.body_html) : summaryOf(t, 600);
   const sites = [
     { key: 'linkedin', name: 'LinkedIn', text: `${t.title}\n\n${summary}\n\n${link('linkedin')}`, limit: 3000,
       open: `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(link('linkedin'))}` },
@@ -545,12 +539,26 @@ function SharePanel({ t }: { t: Topic }) {
       open: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(link('facebook'))}` },
   ];
   const [texts, setTexts] = useState<Record<string, string>>(() => Object.fromEntries(sites.map(x => [x.key, x.text])));
+  const choose = (l: 'summary' | 'full') => {
+    setLength(l);
+    const body = l === 'full' ? textOf(t.body_html) : summaryOf(t, 600);
+    setTexts(v => ({ ...v, linkedin: `${t.title}\n\n${body}\n\n${link('linkedin')}`, facebook: `${t.title}\n\n${body}\n\n${link('facebook')}` }));
+  };
   const [copied, setCopied] = useState('');
   // X counts any link as 23 characters
   const count = (k: string, s: string) => k === 'x' ? s.replace(/https?:\/\/\S+/g, 'x'.repeat(23)).length : s.length;
   return (
     <div className="mt-3 space-y-3 border-t border-slate-800 pt-3">
-      <p className="text-[11px] text-slate-500">Copy the text, then open the site to post it (signed in as new.vote). The link shows the post’s title, picture and summary.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[11px] text-slate-500">LinkedIn and Facebook text:</span>
+        <span role="radiogroup" className="flex overflow-hidden rounded-md border border-slate-700 text-[11px]">
+          {(['summary', 'full'] as const).map(l => (
+            <button key={l} type="button" role="radio" aria-checked={length === l} onClick={() => choose(l)}
+              className={`px-2 py-0.5 ${length === l ? 'bg-slate-700 text-slate-100' : 'text-slate-500 hover:text-slate-300'}`}>{l === 'summary' ? 'Summary (first paragraph)' : 'Full post'}</button>
+          ))}
+        </span>
+      </div>
+      <p className="text-[11px] text-slate-500">Copy the text, then open the site to post it (signed in as new.vote). The link shows the post’s title and picture.</p>
       {sites.map(x => {
         const n = count(x.key, texts[x.key]);
         return (

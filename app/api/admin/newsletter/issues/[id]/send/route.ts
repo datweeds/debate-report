@@ -13,8 +13,6 @@ export async function POST(req: NextRequest, { params }: Params) {
   const d = await loadIssue((await params).id);
   if (!d) return NextResponse.json({ error: 'Issue not found' }, { status: 404 });
   if (!d.topics.length) return NextResponse.json({ error: 'Add at least one post first' }, { status: 400 });
-  const noImage = d.topics.filter(t => !t.image_path);
-  if (noImage.length) return NextResponse.json({ error: `Every post needs an image: add one to “${noImage.map(t => t.title).join('”, “')}”` }, { status: 400 });
   const b = await req.json().catch(() => ({}));
   const subject = d.issue.subject || `new.vote · ${d.issue.title}`;
 
