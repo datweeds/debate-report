@@ -5,6 +5,7 @@ import { Chip, inputCls, Modal, RichField, send, TASK_STATUS, taskNo, type Perso
 import CloseButton from '@/components/ui/CloseButton';
 import { cleanNoteHtml } from '@/components/documents/noteHtml';
 import Subtasks, { draftKey, type SubtaskDraft } from './Subtasks';
+import DateField from './DateField';
 import { rollupStatus } from '@/lib/taskRollup';
 
 type Sharing = 'me' | 'all' | 'some';
@@ -23,7 +24,7 @@ export default function TaskEditor({ society, me, task, priorities, categories, 
     sharing: (task?.shared_all ? 'all' : task?.shares?.length ? 'some' : 'me') as Sharing,
     shareWith: (task?.shares ?? []).map(s => s.id),
     assigneeId: task?.assignee_id ?? me,
-    subtasks: (task?.subtasks ?? []).map((s): SubtaskDraft => ({ key: draftKey(), id: s.id, name: s.name, status: s.status, dueDate: s.due_date ?? '' })),
+    subtasks: (task?.subtasks ?? []).map((s): SubtaskDraft => ({ key: draftKey(), id: s.id, number: s.number, name: s.name, status: s.status, dueDate: s.due_date ?? '' })),
   }), [task, me]);
   // Given to you by someone else: you update its progress; the rest is up to its author
   const limited = !!task && !task.mine;
@@ -111,11 +112,11 @@ export default function TaskEditor({ society, me, task, priorities, categories, 
               {priorities.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select></label>
           <label className="text-xs"><span className={label}>Due</span>
-            <input type="date" value={f.dueDate} onChange={e => set('dueDate', e.target.value)} className={inputCls} disabled={limited} /></label>
+            <DateField value={f.dueDate} onChange={v => set('dueDate', v)} className={inputCls} disabled={limited} label="Due date" /></label>
         </div>
 
         {(!limited || subs.length > 0) && (
-          <Subtasks rows={f.subtasks} onChange={v => set('subtasks', v)} limited={limited} />
+          <Subtasks rows={f.subtasks} onChange={v => set('subtasks', v)} limited={limited} taskNumber={task?.number ?? null} />
         )}
 
         <div>

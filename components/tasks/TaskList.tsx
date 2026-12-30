@@ -9,7 +9,7 @@ import TaskPreview from './TaskPreview';
 import ConvertDialog from './ConvertDialog';
 import SwatchManager from './Managers';
 import {
-  Chip, fmtDay, overdue, plain, send, smallInput, TASK_STATUS, taskNo,
+  Chip, fmtDay, overdue, plain, send, smallInput, subNo, TASK_STATUS, taskNo,
   type ProjectTask, type QuickTask, type Subtask, type Swatch, type TasksData,
 } from './shared';
 import { subtaskProgress } from '@/lib/taskRollup';
@@ -146,7 +146,7 @@ export default function TaskList({ societyId }: { societyId: number }) {
         key: `t:${t.id}`, kind: 'task', id: t.id, ref: taskNo(t.number), title: t.name, locked: false,
         status: t.status, priority: prio.get(t.priority_id ?? '')?.p ?? null, prioRank: prio.get(t.priority_id ?? '')?.i ?? 999,
         due: t.due_date, updated: t.updated_at ?? t.created_at, categories: t.categories,
-        text: `${t.name} ${plain(t.description)} ${plain(t.notes)} ${t.owner ?? ''} ${(t.subtasks ?? []).map(s => s.name).join(' ')}`.toLowerCase(),
+        text: `${t.name} ${plain(t.description)} ${plain(t.notes)} ${t.owner ?? ''} ${(t.subtasks ?? []).map(s => `${subNo(t.number, s.number)} ${s.name}`).join(' ')}`.toLowerCase(),
         mine: t.mine, assignedToMe: t.assigned_to_me, projectId: null,
         note: [
           t.mine && !t.assigned_to_me ? `Given to @${t.assignee ?? 'unknown'}` : !t.mine && t.assigned_to_me ? `Given to you by @${t.owner ?? 'unknown'}` : '',
@@ -443,7 +443,7 @@ export default function TaskList({ societyId }: { societyId: number }) {
                     </tr>
                     {isOpen && r.subs.map(s => (
                       <tr key={s.id} className="border-b border-slate-800/40 bg-slate-900/40 text-xs">
-                        <td />
+                        <td className="px-2 py-1.5 pl-4 font-mono text-[11px] text-slate-500">{subNo(r.q!.number, s.number)}</td>
                         <td colSpan={3} className="py-1.5 pl-6 pr-2">
                           <span className={`block truncate ${s.status === 'complete' || s.status === 'cancelled' ? 'text-slate-500 line-through' : 'text-slate-300'}`}>↳ {s.name}</span>
                         </td>

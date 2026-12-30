@@ -2,7 +2,7 @@
 // tab-separated, as copied from a spreadsheet). The date and status are
 // optional and in any order after the title; anything else stays part of the
 // title, so titles can have commas in them. Dates are read the UK way
-// (15/01/2027), or as 2027-01-15 or 15 Jan 2027. A header line is skipped.
+// (15/01/2027), or as 15-Jan-27, 2027-01-15 or 15 Jan 2027. A header line is skipped.
 
 export type PastedSubtask = { name: string; status: string; dueDate: string };
 
@@ -32,7 +32,9 @@ export function readPastedDate(s: string, today = new Date()): string | null {
     const v = ymd(year, m, d);
     return v && v < key ? ymd(year + 1, m, d) : v;
   };
-  const v = s.trim().replace(/(\d)(st|nd|rd|th)\b/gi, '$1').replace(/,/g, ' ').replace(/\s+/g, ' ');
+  const v = s.trim().replace(/(\d)(st|nd|rd|th)\b/gi, '$1').replace(/,/g, ' ')
+    .replace(/(\d)[-/.]([a-z])/gi, '$1 $2').replace(/([a-z])[-/.](\d)/gi, '$1 $2')   // 15-Jan-27
+    .replace(/\s+/g, ' ');
   let m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
   if (m) return ymd(+m[1], +m[2], +m[3]);
   m = v.match(/^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2}|\d{4}))?$/);

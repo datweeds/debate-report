@@ -5,7 +5,7 @@ import { useState } from 'react';
 import RefHtml from '@/components/refs/RefHtml';
 import Description from '@/components/projects/Description';
 import RichText from '@/components/discussions/RichText';
-import { Chip, fmtDay, Modal, overdue, send, TASK_STATUS, taskNo, type ProjectTask, type QuickTask, type Swatch } from './shared';
+import { Chip, fmtDay, Modal, overdue, send, subNo, TASK_STATUS, taskNo, type ProjectTask, type QuickTask, type Swatch } from './shared';
 import CloseButton from '@/components/ui/CloseButton';
 import { subtaskProgress } from '@/lib/taskRollup';
 
@@ -66,6 +66,7 @@ export default function TaskPreview({ society, item, priorities, categories, onC
                   <ul className="divide-y divide-slate-800 rounded-lg border border-slate-800 text-xs">
                     {item.t.subtasks.map(s => (
                       <li key={s.id} className="flex items-center gap-2 px-2.5 py-1.5">
+                        <span className="shrink-0 font-mono text-[11px] text-slate-500">{subNo(item.t.number, s.number)}</span>
                         <span className={`min-w-0 flex-1 ${s.status === 'complete' || s.status === 'cancelled' ? 'text-slate-500 line-through' : 'text-slate-200'}`}>{s.name}</span>
                         {s.due_date && <span className={overdue(s.due_date, s.status) ? 'font-semibold text-rose-400' : 'text-slate-400'}>{fmtDay(s.due_date)}</span>}
                         <span className={`rounded-full border px-2 py-px ${TASK_STATUS[s.status]?.cls ?? ''}`}>{TASK_STATUS[s.status]?.label}</span>

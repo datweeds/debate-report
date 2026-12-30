@@ -1,12 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { fmtDay, overdue, TASK_STATUS } from './shared';
+import { fmtDay, overdue, subNo, TASK_STATUS } from './shared';
+import DateField from './DateField';
 import { looksLikeRows, parsePasted } from './pasteSubtasks';
 import { subtaskProgress } from '@/lib/taskRollup';
 
 /** A sub-task being edited: id for one already saved. */
-export type SubtaskDraft = { key: string; id?: string; name: string; status: string; dueDate: string };
+export type SubtaskDraft = { key: string; id?: string; number?: number; name: string; status: string; dueDate: string };
 
 let n = 0;
 export const draftKey = () => `s${++n}`;
@@ -17,13 +18,17 @@ const EXAMPLE = 'Book the hall, 15/01/2027\nSend the invitations, 22/01/2027, In
 // The sub-tasks table in the task editor. Pasting several lines (or
 // "Title, date, status") into any title box, or into "Paste lines", adds one
 // sub-task per line. limited: the member the task is given to changes statuses only.
-export default function Subtasks({ rows, onChange, limited, max = 100 }: {
-  rows: SubtaskDraft[]; onChange: (rows: SubtaskDraft[]) => void; limited: boolean; max?: number;
+export default function Subtasks({ rows, onChange, limited, taskNumber, max = 100 }: {
+  rows: SubtaskDraft[]; onChange: (rows: SubtaskDraft[]) => void; limited: boolean;
+  taskNumber: number | null;   // for the sub-tasks' references (T-0011.3); null for a task not yet saved
+  max?: number;
 }) {
   const [adding, setAdding] = useState('');
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState('');
   const [note, setNote] = useState('');
+  // The last sort applied (for its arrow); any other change to the order clears it
+  const [sorted, setSorted] = useState<{ key: 'name' | 'due'; dir: 1 | -1 } | null>(null);
   const label = 'text-[11px] font-semibold uppercase tracking-wider text-slate-500';
   const { done, total } = subtaskProgress(rows.filter(r => r.name.trim()).map(r => r.status));
   const preview = pasting ? parsePasted(pasted) : [];
@@ -40,6 +45,7 @@ export default function Subtasks({ rows, onChange, limited, max = 100 }: {
     const next = [...rows];
     next.splice(at, replace ? 1 : 0, ...add);
     onChange(next);
+    setSorted(null);
     setNote(got.length > add.length ? `Only ${add.length} of ${got.length} added: a task can have up to ${max} sub-tasks.`
       : add.length > 1 ? `Added ${add.length} sub-tasks.` : '');
     return true;
@@ -55,10 +61,34 @@ export default function Subtasks({ rows, onChange, limited, max = 100 }: {
   function addTyped() {
     const v = adding.trim();
     if (!v || rows.length >= max) return;
-    if (!insert(v, rows.length)) onChange([...rows, { key: draftKey(), name: v, status: 'new', dueDate: '' }]);
+    if (!insert(v, rows.length)) { onChange([...rows, { key: draftKey(), name: v, status: 'new', dueDate: '' }]); setSorted(null); }
     setAdding('');
   }
+  /** Put the sub-tasks in title or due-date order (a second click reverses it). Saved as their order. Undated ones go last. */
+  function sortBy(key: 'name' | 'due') {
+    const dir: 1 | -1 = sorted?.key === key && sorted.dir === 1 ? -1 : 1;
+    const next = [...rows].sort((a, b) => {
+      if (key === 'name') return a.name.trim().localeCompare(b.name.trim(), 'en', { sensitivity: 'base', numeric: true }) * dir;
+      if (a.dueDate === b.dueDate) return 0;
+      if (!a.dueDate) return 1;
+      if (!b.dueDate) return -1;
+      return (a.dueDate < b.dueDate ? -1 : 1) * dir;
+    });
+    onChange(next);
+    setSorted({ key, dir });
+  }
+  const sortHead = (key: 'name' | 'due', text: string) => {
+    const on = sorted?.key === key;
+    if (rows.length < 2) return text;
+    return (
+      <button type="button" onClick={() => sortBy(key)} title={`Sort the sub-tasks by ${key === 'name' ? 'title' : 'due date'}${on ? ' (click again to reverse)' : ''}`}
+        className={`inline-flex items-center gap-1 uppercase tracking-wider hover:text-slate-200 ${on ? 'text-slate-200' : ''}`}>
+        {text}<span aria-hidden className="text-[9px]">{on ? (sorted!.dir === 1 ? '▲' : '▼') : '↕'}</span>
+      </button>
+    );
+  };
   function move(i: number, d: -1 | 1) {
+    setSorted(null);
     const j = i + d;
     if (j < 0 || j >= rows.length) return;
     const next = [...rows];
@@ -106,9 +136,10 @@ export default function Subtasks({ rows, onChange, limited, max = 100 }: {
             {rows.length > 0 && (
               <thead className="bg-slate-900/60 text-[10px] uppercase tracking-wider text-slate-500">
                 <tr>
-                  <th scope="col" className="px-2 py-1 text-left font-semibold">Title</th>
+                  <th scope="col" className="w-20 px-2 py-1 text-left font-semibold" title="Each sub-task’s reference, for mentioning it in the description">Ref</th>
+                  <th scope="col" className="px-2 py-1 text-left font-semibold" aria-sort={sorted?.key === 'name' ? (sorted.dir === 1 ? 'ascending' : 'descending') : undefined}>{sortHead('name', 'Title')}</th>
                   <th scope="col" className="w-32 px-1 py-1 text-left font-semibold">Status</th>
-                  <th scope="col" className="w-36 px-1 py-1 text-left font-semibold">Due</th>
+                  <th scope="col" className="w-36 px-1 py-1 text-left font-semibold" aria-sort={sorted?.key === 'due' ? (sorted.dir === 1 ? 'ascending' : 'descending') : undefined}>{sortHead('due', 'Due')}</th>
                   {!limited && <th scope="col" className="w-16"><span className="sr-only">Order and delete</span></th>}
                 </tr>
               </thead>
@@ -116,6 +147,9 @@ export default function Subtasks({ rows, onChange, limited, max = 100 }: {
             <tbody>
               {rows.map((r, i) => (
                 <tr key={r.key} className="border-t border-slate-800/70 first:border-0">
+                  <td className="whitespace-nowrap px-2 py-1 font-mono text-[11px] text-slate-500" title={r.number && taskNumber ? 'Use this to refer to it in the description' : 'Given a reference when the task is saved'}>
+                    {r.number && taskNumber ? subNo(taskNumber, r.number) : <span className="italic text-slate-600">new</span>}
+                  </td>
                   <td className="px-2 py-1">
                     {limited ? <span className={r.status === 'complete' || r.status === 'cancelled' ? 'text-slate-500 line-through' : 'text-slate-200'}>{r.name}</span> : (
                       <input value={r.name} onChange={e => edit(r.key, { name: e.target.value })} onPaste={e => onPasteInto(e, i, r)}
@@ -130,7 +164,7 @@ export default function Subtasks({ rows, onChange, limited, max = 100 }: {
                   </td>
                   <td className="px-1 py-1">
                     {limited ? <span className={overdue(r.dueDate || null, r.status) ? 'font-semibold text-rose-400' : 'text-slate-300'}>{fmtDay(r.dueDate || null) || '—'}</span> : (
-                      <input type="date" value={r.dueDate} onChange={e => edit(r.key, { dueDate: e.target.value })} aria-label={`Sub-task ${i + 1} due date`}
+                      <DateField value={r.dueDate} onChange={v => edit(r.key, { dueDate: v })} label={`Sub-task ${i + 1} due date`}
                         className={`${cell} ${overdue(r.dueDate || null, r.status) ? 'text-rose-300' : ''}`} />
                     )}
                   </td>
@@ -146,7 +180,7 @@ export default function Subtasks({ rows, onChange, limited, max = 100 }: {
               ))}
               {!limited && rows.length < max && (
                 <tr className="border-t border-slate-800/70 first:border-0">
-                  <td colSpan={4} className="px-2 py-1">
+                  <td colSpan={5} className="px-2 py-1">
                     <input value={adding} onChange={e => setAdding(e.target.value)} onPaste={e => onPasteInto(e, rows.length)}
                       onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addTyped(); } }} onBlur={addTyped}
                       maxLength={300} aria-label="Add a sub-task" placeholder="+ Add a sub-task (Enter), or paste several lines: Title, due date, status"

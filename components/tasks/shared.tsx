@@ -16,7 +16,7 @@ export { TASK_STATUS } from '@/components/projects/shared';
 export type Swatch = { id: string; name: string; color: string; sort_order: number };
 export type Person = { id: string; handle: string };
 /** A step of a task: its own title, status and due date; the rest follows the task. */
-export type Subtask = { id: string; name: string; status: string; due_date: string | null; completed_at: string | null };
+export type Subtask = { id: string; number: number; name: string; status: string; due_date: string | null; completed_at: string | null };
 
 export type QuickTask = {
   id: string; number: number; name: string; description: string | null; notes: string | null;
@@ -43,10 +43,17 @@ export type TasksData = {
 };
 
 export const taskNo = (n: number) => `T-${String(n).padStart(4, '0')}`;
+/** A sub-task's reference: its task's, then its own number (T-0011.3). */
+export const subNo = (task: number, sub: number) => `${taskNo(task)}.${sub}`;
 export const inputCls = 'w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder-slate-600 focus:border-blue-500 focus:outline-none';
 export const smallInput = 'rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-slate-100 focus:border-blue-500 focus:outline-none';
 export const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-export const fmtDay = (d: string | null) => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** A date (YYYY-MM-DD…) as dd-mmm-yy: 15-Jan-27. */
+export const fmtDay = (d: string | null) => {
+  const m = d?.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}-${MON[+m[2] - 1]}-${m[1].slice(2)}` : '';
+};
 export const overdue = (due: string | null, status: string) => !!due && status !== 'complete' && status !== 'cancelled' && due < todayKey();
 export const plain = (html: string | null) => (html ?? '').replace(/<\/(p|li|h\d|blockquote)>/gi, '\n').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')
   .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').trim();

@@ -11,7 +11,7 @@ import { rollupStatus } from './taskRollup';
 
 export const SUBTASK_MAX = 100;
 
-export type Subtask = { id: string; task_id: string; name: string; status: string; due_date: string | null; completed_at: string | null };
+export type Subtask = { id: string; task_id: string; number: number; name: string; status: string; due_date: string | null; completed_at: string | null };
 /** One sub-task as sent from the browser: an id for one that exists, none for a new one. */
 export type SubtaskIn = { id?: string; name?: string; status: string; dueDate?: string | null };
 
@@ -22,7 +22,7 @@ export async function subtasksFor(societyId: number, taskIds: string[], q: Q = p
   const by = new Map<string, Subtask[]>();
   if (!taskIds.length) return by;
   const { rows } = await q.query(
-    `SELECT id, task_id, name, status, to_char(due_date, 'YYYY-MM-DD') AS due_date, completed_at
+    `SELECT id, task_id, number, name, status, to_char(due_date, 'YYYY-MM-DD') AS due_date, completed_at
      FROM task_subtasks WHERE task_id = ANY($1::uuid[]) ORDER BY task_id, sort_order, created_at`, [taskIds]);
   await openRows(societyId, rows, ['name']);
   for (const r of rows) (by.get(r.task_id) ?? by.set(r.task_id, []).get(r.task_id)!).push(r);
@@ -93,9 +93,11 @@ export async function saveSubtasks(q: Q, societyId: number, taskId: string, me: 
         [s.id, s.status, limited ? null : i, nameChanged ? await sealText(societyId, s.name!, true) : null,
          dueChanged, s.dueDate ?? null, statusChanged, nameChanged]);
     } else {
+      // The next reference number in this task (never given out twice)
       await q.query(
-        `INSERT INTO task_subtasks (task_id, sort_order, name, status, due_date, created_by, completed_at)
-         VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $4 = 'complete' THEN now() END)`,
+        `WITH n AS (UPDATE society_tasks SET subtask_seq = subtask_seq + 1 WHERE id = $1 RETURNING subtask_seq)
+         INSERT INTO task_subtasks (task_id, number, sort_order, name, status, due_date, created_by, completed_at)
+         SELECT $1, n.subtask_seq, $2, $3, $4, $5, $6, CASE WHEN $4 = 'complete' THEN now() END FROM n`,
         [taskId, i, await sealText(societyId, s.name!, true), s.status, s.dueDate ?? null, me]);
     }
   }
