@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useSecureAccess } from '@/components/sealed/useSecureAccess';
 import { listKeys, openItemText, type ItemKeys } from '@/components/sealed/items';
@@ -10,8 +10,9 @@ import ConvertDialog from './ConvertDialog';
 import SwatchManager from './Managers';
 import {
   Chip, fmtDay, overdue, plain, send, smallInput, TASK_STATUS, taskNo,
-  type ProjectTask, type QuickTask, type Swatch, type TasksData,
+  type ProjectTask, type QuickTask, type Subtask, type Swatch, type TasksData,
 } from './shared';
+import { subtaskProgress } from '@/lib/taskRollup';
 
 type Show = 'mine' | 'tasks' | 'shared' | 'project-mine' | 'project-all' | 'all';
 type SortKey = 'ref' | 'title' | 'type' | 'owner' | 'status' | 'priority' | 'due' | 'updated';
@@ -38,6 +39,7 @@ type Row = {
   owner: string; shared: boolean;   // whose it is ('You', @author, or a Project Task's assignees); mine and visible to others
   pinned: boolean;   // this member's own pin
   q?: QuickTask; p?: ProjectTask;
+  subs: Subtask[];   // a task's sub-tasks (its status comes from theirs)
 };
 
 function readSaved(key: string): { filters: Filters; sort: Sort } {
@@ -100,6 +102,8 @@ export default function TaskList({ societyId }: { societyId: number }) {
   const [converting, setConverting] = useState<QuickTask | null>(null);
   const [managing, setManaging] = useState<'categories' | 'priorities' | null>(null);
   const [notice, setNotice] = useState<{ text: string; href?: string } | null>(null);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const toggleOpen = (id: string) => setExpanded(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   // The saved view (this browser only)
   useEffect(() => { setView(readSaved(storeKey)); }, [storeKey]);
@@ -142,7 +146,7 @@ export default function TaskList({ societyId }: { societyId: number }) {
         key: `t:${t.id}`, kind: 'task', id: t.id, ref: taskNo(t.number), title: t.name, locked: false,
         status: t.status, priority: prio.get(t.priority_id ?? '')?.p ?? null, prioRank: prio.get(t.priority_id ?? '')?.i ?? 999,
         due: t.due_date, updated: t.updated_at ?? t.created_at, categories: t.categories,
-        text: `${t.name} ${plain(t.description)} ${plain(t.notes)} ${t.owner ?? ''}`.toLowerCase(),
+        text: `${t.name} ${plain(t.description)} ${plain(t.notes)} ${t.owner ?? ''} ${(t.subtasks ?? []).map(s => s.name).join(' ')}`.toLowerCase(),
         mine: t.mine, assignedToMe: t.assigned_to_me, projectId: null,
         note: [
           t.mine && !t.assigned_to_me ? `Given to @${t.assignee ?? 'unknown'}` : !t.mine && t.assigned_to_me ? `Given to you by @${t.owner ?? 'unknown'}` : '',
@@ -151,7 +155,7 @@ export default function TaskList({ societyId }: { societyId: number }) {
         ].filter(Boolean).join(' · '),
         // Whose task it is to do: the member it's given to
         owner: t.assigned_to_me ? 'You' : `@${t.assignee ?? t.owner ?? 'unknown'}`, shared: t.mine && (t.shared_all || !!t.shares?.length),
-        pinned: !!t.pinned, q: t,
+        pinned: !!t.pinned, q: t, subs: t.subtasks ?? [],
       })),
       ...projectTasks.map((p): Row => ({
         key: `p:${p.id}`, kind: 'project', id: p.id, ref: p.project, title: p.name, locked: !!p.locked,
@@ -160,7 +164,7 @@ export default function TaskList({ societyId }: { societyId: number }) {
         mine: false, assignedToMe: p.assigned_to_me, projectId: p.project_id,
         note: '',
         owner: p.assignees.length ? p.assignees.map(a => a.id === data.me ? 'You' : '@' + a.handle).join(', ') : 'Unassigned', shared: false,
-        pinned: !!p.pinned, p,
+        pinned: !!p.pinned, p, subs: [],
       })),
     ];
   }, [data, projectTasks]);
@@ -232,6 +236,12 @@ export default function TaskList({ societyId }: { societyId: number }) {
   async function setStatus(t: QuickTask, status: string) {
     setData(d => d && { ...d, tasks: d.tasks.map(x => x.id === t.id ? { ...x, status } : x) });
     const r = await send(`${base}/${t.id}`, 'PATCH', { status });
+    if (!r.ok) setError(String(r.data.error ?? 'Couldn’t change it'));
+    void load();
+  }
+  async function setSubStatus(t: QuickTask, s: Subtask, status: string) {
+    setData(d => d && { ...d, tasks: d.tasks.map(x => x.id === t.id ? { ...x, subtasks: x.subtasks?.map(y => y.id === s.id ? { ...y, status } : y) } : x) });
+    const r = await send(`${base}/${t.id}/subtasks/${s.id}`, 'PATCH', { status });
     if (!r.ok) setError(String(r.data.error ?? 'Couldn’t change it'));
     void load();
   }
@@ -398,32 +408,59 @@ export default function TaskList({ societyId }: { societyId: number }) {
               <tbody>
                 {shown.map(r => {
                   const desc = r.q ? plain(r.q.description) : plain(r.p?.description ?? null);
+                  const can = !!(r.q?.mine || r.q?.assigned_to_me);
+                  const isOpen = expanded.has(r.id);
                   return (
-                    <tr key={r.key} onClick={() => open(r)} className="cursor-pointer border-b border-slate-800/60 last:border-0 hover:bg-slate-800/30">
+                    <Fragment key={r.key}>
+                    <tr onClick={() => open(r)} className="cursor-pointer border-b border-slate-800/60 last:border-0 hover:bg-slate-800/30">
                       <td className="px-2 py-2 font-mono text-xs text-slate-500" title={r.kind === 'project' ? r.ref : undefined}>
                         <span className="flex items-center gap-1"><span className="truncate">{r.ref}</span>{pin(r)}</span>
                       </td>
                       <td className="px-2 py-2" title={desc || undefined}>
-                        <span className="block truncate font-medium text-slate-100">{r.locked && '🔐 '}{r.title}</span>
+                        <span className="flex items-center gap-1.5">
+                          <span className="min-w-0 truncate font-medium text-slate-100">{r.locked && '🔐 '}{r.title}</span>
+                          <SubCount r={r} open={isOpen} onToggle={() => toggleOpen(r.id)} />
+                        </span>
                         <span className="block truncate text-[11px] text-slate-500">{[r.note, desc].filter(Boolean).join(' · ')}</span>
                       </td>
                       <td className="px-2 py-2 text-xs text-slate-400">{r.kind === 'task' ? 'Task' : 'Project Task'}</td>
                       <td className={`truncate px-2 py-2 text-xs ${r.owner === 'You' ? 'text-slate-300' : 'font-medium text-violet-300'}`} title={r.kind === 'project' ? `Assigned to ${r.owner}` : r.note || undefined}>
                         {r.owner}{r.shared && <span className="ml-1" aria-label="shared" title={r.note}>👥</span>}
                       </td>
-                      <td className="px-2 py-2" onClick={e => (r.q?.mine || r.q?.assigned_to_me) && e.stopPropagation()}>
-                        {r.q?.mine || r.q?.assigned_to_me ? (
+                      <td className="px-2 py-2" onClick={e => can && !r.subs.length && e.stopPropagation()}>
+                        {can && !r.subs.length ? (
                           <select value={r.status} onChange={e => setStatus(r.q!, e.target.value)} aria-label={`Status of ${r.title}`}
                             className={`rounded-full border px-2 py-0.5 text-xs ${TASK_STATUS[r.status]?.cls ?? ''} bg-transparent`}>
                             {STATUS_ORDER.map(s => <option key={s} value={s} className="bg-slate-900 text-slate-200">{TASK_STATUS[s].label}</option>)}
                           </select>
-                        ) : <span className={`rounded-full border px-2 py-0.5 text-xs ${TASK_STATUS[r.status]?.cls ?? ''}`}>{TASK_STATUS[r.status]?.label ?? r.status}</span>}
+                        ) : <span className={`rounded-full border px-2 py-0.5 text-xs ${TASK_STATUS[r.status]?.cls ?? ''}`}
+                            title={r.subs.length ? 'Set by its sub-tasks: complete when they all are' : undefined}>{TASK_STATUS[r.status]?.label ?? r.status}</span>}
                       </td>
                       <td className="px-2 py-2">{r.priority ? <Chip s={r.priority} /> : <span className="text-slate-600">—</span>}</td>
                       <td className={`px-2 py-2 text-xs ${overdue(r.due, r.status) ? 'font-semibold text-rose-400' : 'text-slate-300'}`}>{fmtDay(r.due) || <span className="text-slate-600">—</span>}</td>
                       <td className="px-2 py-2"><div className="flex flex-wrap gap-1">{r.categories.map(c => catById.get(c)).filter(Boolean).map(c => <Chip key={c!.id} s={c!} />)}</div></td>
                       <td className="px-2 py-2 text-xs text-slate-500">{fmtDay(r.updated.slice(0, 10))}</td>
                     </tr>
+                    {isOpen && r.subs.map(s => (
+                      <tr key={s.id} className="border-b border-slate-800/40 bg-slate-900/40 text-xs">
+                        <td />
+                        <td colSpan={3} className="py-1.5 pl-6 pr-2">
+                          <span className={`block truncate ${s.status === 'complete' || s.status === 'cancelled' ? 'text-slate-500 line-through' : 'text-slate-300'}`}>↳ {s.name}</span>
+                        </td>
+                        <td className="px-2 py-1.5">
+                          {can ? (
+                            <select value={s.status} onChange={e => setSubStatus(r.q!, s, e.target.value)} aria-label={`Status of sub-task ${s.name}`}
+                              className={`rounded-full border px-2 py-0.5 text-[11px] ${TASK_STATUS[s.status]?.cls ?? ''} bg-transparent`}>
+                              {STATUS_ORDER.map(x => <option key={x} value={x} className="bg-slate-900 text-slate-200">{TASK_STATUS[x].label}</option>)}
+                            </select>
+                          ) : <span className={`rounded-full border px-2 py-0.5 text-[11px] ${TASK_STATUS[s.status]?.cls ?? ''}`}>{TASK_STATUS[s.status]?.label}</span>}
+                        </td>
+                        <td />
+                        <td className={`px-2 py-1.5 ${overdue(s.due_date, s.status) ? 'font-semibold text-rose-400' : 'text-slate-400'}`}>{fmtDay(s.due_date) || <span className="text-slate-600">—</span>}</td>
+                        <td colSpan={2} />
+                      </tr>
+                    ))}
+                    </Fragment>
                   );
                 })}
               </tbody>
@@ -450,6 +487,7 @@ export default function TaskList({ societyId }: { societyId: number }) {
                   <span className="inline-flex items-center gap-1 font-mono">{r.kind === 'task' ? r.ref : `Project · ${r.ref}`}{pin(r)}</span>
                   <span className={r.owner === 'You' ? '' : 'font-medium text-violet-300'}>{r.owner}{r.shared && ' 👥'}</span>
                   <span className={`rounded-full border px-1.5 ${TASK_STATUS[r.status]?.cls ?? ''}`}>{TASK_STATUS[r.status]?.label}</span>
+                  <SubCount r={r} />
                   {r.priority && <Chip s={r.priority} />}
                   {r.categories.map(c => catById.get(c)).filter(Boolean).map(c => <Chip key={c!.id} s={c!} />)}
                 </span>
@@ -459,5 +497,21 @@ export default function TaskList({ societyId }: { societyId: number }) {
         </>
       )}
     </div>
+  );
+}
+
+// "2/5" sub-tasks done (and how many are overdue); a button to show them under the task, on wide screens
+function SubCount({ r, open, onToggle }: { r: Row; open?: boolean; onToggle?: () => void }) {
+  if (!r.subs.length) return null;
+  const { done, total } = subtaskProgress(r.subs.map(s => s.status));
+  const late = r.subs.filter(s => overdue(s.due_date, s.status)).length;
+  const text = <>☑ {done}/{total}{late > 0 && <span className="text-rose-400"> · {late} overdue</span>}</>;
+  const title = `${done} of ${total} sub-tasks done${late ? `, ${late} overdue` : ''}`;
+  if (!onToggle) return <span className="text-slate-400" title={title}>{text}</span>;
+  return (
+    <button type="button" onClick={e => { e.stopPropagation(); onToggle(); }} aria-expanded={open} title={`${title}: ${open ? 'hide' : 'show'} them`}
+      className="shrink-0 rounded-full border border-slate-700 px-1.5 text-[10px] text-slate-400 hover:border-slate-500 hover:text-slate-200">
+      {open ? '▾' : '▸'} {text}
+    </button>
   );
 }

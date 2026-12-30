@@ -15,6 +15,8 @@ export { TASK_STATUS } from '@/components/projects/shared';
 
 export type Swatch = { id: string; name: string; color: string; sort_order: number };
 export type Person = { id: string; handle: string };
+/** A step of a task: its own title, status and due date; the rest follows the task. */
+export type Subtask = { id: string; name: string; status: string; due_date: string | null; completed_at: string | null };
 
 export type QuickTask = {
   id: string; number: number; name: string; description: string | null; notes: string | null;
@@ -23,6 +25,7 @@ export type QuickTask = {
   mine: boolean; owner: string | null; shares: Person[] | null; categories: string[];
   assignee_id: string | null; assignee: string | null; assigned_to_me: boolean;   // who it's given to (by default, its author)
   pinned?: boolean;   // this member's own pin
+  subtasks?: Subtask[];   // with any, the task's status comes from theirs
 };
 export type ProjectTask = {
   id: string; project_id: string; project: string; protection: string; name: string;

@@ -7,6 +7,7 @@ import {
   assigneeId, canSeeSql, memberIds, notifyAssigned, priorityId, myCategories, ownCategoryIds, priorities, QUICK_STATUSES, readDate, readRich, setMyCategories,
   taskAccess, TITLE_MAX,
 } from '@/lib/tasks';
+import { readSubtasks, saveSubtasks, withSubtasks } from '@/lib/subtasks';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -71,6 +72,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   await openRows(a.societyId, targets, ['name']);
   for (const p of targets) await openRows(a.societyId, p.groups, ['name']);
   await openRows(a.societyId, tasks.rows, ['name', 'description', 'notes']);
+  await withSubtasks(a.societyId, tasks.rows);
   await openRows(a.societyId, ptasks.rows, ['project', 'name', 'description', 'comments']);
   const res = NextResponse.json({
     me: a.me, priorities: prios, categories: cats, canManagePriorities: a.canModerate,
@@ -112,6 +114,7 @@ async function demoView(societyId: number) {
        ORDER BY p.created_at, t.sort_order LIMIT 3000`, [societyId]) : { rows: [] },
   ]);
   await openRows(societyId, tasks.rows, ['name', 'description', 'notes']);
+  await withSubtasks(societyId, tasks.rows);
   await openRows(societyId, ptasks.rows, ['project', 'name', 'description', 'comments']);
   const res = NextResponse.json({
     me: null, readOnly: true, priorities: prios, categories: [], canManagePriorities: false,
@@ -126,8 +129,9 @@ async function disabled(societyId: number, feature: string) {
   return Array.isArray(c?.disabled_sections) && c.disabled_sections.includes(feature);
 }
 
-// POST { name, description?, notes?, status?, priorityId?, dueDate?, categoryIds?, sharedAll?, shareWith?, assigneeId? }
-// (assigneeId: another member to give it to; by default, the author)
+// POST { name, description?, notes?, status?, priorityId?, dueDate?, categoryIds?, sharedAll?, shareWith?, assigneeId?, subtasks? }
+// (assigneeId: another member to give it to; by default, the author. subtasks: [{ name, status?, dueDate? }], in order;
+// with any, the task's status comes from theirs)
 async function handlePOST(req: NextRequest, { params }: Params) {
   const r = await taskAccess(req, (await params).id);
   if ('error' in r) return NextResponse.json({ error: r.error }, { status: r.status });
@@ -148,6 +152,8 @@ async function handlePOST(req: NextRequest, { params }: Params) {
   const shareWith = await memberIds(a.societyId, a.me, b.shareWith) ?? [];
   const assignee = b.assigneeId == null || b.assigneeId === '' || b.assigneeId === a.me ? a.me : await assigneeId(a.societyId, b.assigneeId);
   if (!assignee) return NextResponse.json({ error: 'That person isn’t a member of this Society' }, { status: 400 });
+  const subs = readSubtasks(b.subtasks, [], false);
+  if (subs && 'error' in subs) return NextResponse.json({ error: subs.error }, { status: 400 });
 
   const client = await pool.connect();
   let id: string, number: number;
@@ -162,6 +168,7 @@ async function handlePOST(req: NextRequest, { params }: Params) {
       [a.societyId, a.me, await sealText(a.societyId, name, true), await sealText(a.societyId, description ?? null, true),
        await sealText(a.societyId, notes ?? null, true), status, priority, due ?? null, b.sharedAll === true, assignee]));
     for (const u of shareWith) await client.query('INSERT INTO task_shares (task_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [id, u]);
+    if (subs?.length) await saveSubtasks(client, a.societyId, id, a.me, subs, [], false);
     await client.query('COMMIT');
   } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
   if (cats.length) await setMyCategories(a.me, { taskId: id }, cats);

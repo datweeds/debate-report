@@ -6,6 +6,7 @@ import {
   assigneeId, canSeeSql, memberIds, notifyAssigned, ownCategoryIds, priorityId, QUICK_STATUSES, readDate, readRich, setMyCategories,
   taskAccess, TITLE_MAX, UUID_RE,
 } from '@/lib/tasks';
+import { readSubtasks, rollup, saveSubtasks, subtasksFor, withSubtasks, withTaskLock } from '@/lib/subtasks';
 
 type Params = { params: Promise<{ id: string; tid: string }> };
 
@@ -31,13 +32,15 @@ export async function GET(req: NextRequest, { params }: Params) {
   const t = await load(r.a.societyId, r.a.me, tid);
   if (!t) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   await openRows(r.a.societyId, [t], ['name', 'description', 'notes']);
-  const res = NextResponse.json({ task: t });
+  const res = NextResponse.json({ task: (await withSubtasks(r.a.societyId, [t]))[0] });
   res.headers.set('Cache-Control', 'no-store');
   return res;
 }
 
-// PATCH — the author: { name?, description?, notes?, status?, priorityId?, dueDate?, categoryIds?, sharedAll?, shareWith?, assigneeId? }.
-// The member it's given to: { status?, notes?, categoryIds? } (their own categories). Shared tasks are read-only to others.
+// PATCH — the author: { name?, description?, notes?, status?, priorityId?, dueDate?, categoryIds?, sharedAll?, shareWith?, assigneeId?,
+// subtasks? } (subtasks: the whole list, [{ id? (an existing one), name, status, dueDate? }], in order; those left out are deleted).
+// The member it's given to: { status?, notes?, categoryIds?, subtasks? } (their own categories; sub-tasks' statuses only).
+// While a task has sub-tasks its status comes from theirs, so a status sent for it is ignored. Shared tasks are read-only to others.
 async function handlePATCH(req: NextRequest, { params }: Params) {
   const { id, tid } = await params;
   const r = await taskAccess(req, id);
@@ -47,7 +50,7 @@ async function handlePATCH(req: NextRequest, { params }: Params) {
   if (!t) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   const b = await req.json().catch(() => ({}));
   if (!t.mine) {
-    const allowed = ['status', 'notes', 'categoryIds'];
+    const allowed = ['status', 'notes', 'categoryIds', 'subtasks'];
     if (!t.assigned_to_me || Object.keys(b).some(k => !allowed.includes(k))) {
       return NextResponse.json({ error: t.assigned_to_me ? 'You can change its status and notes; the rest is up to its author' : 'Only the task’s author can change it' }, { status: 403 });
     }
@@ -66,11 +69,7 @@ async function handlePATCH(req: NextRequest, { params }: Params) {
     if (v === undefined) return NextResponse.json({ error: 'The description or notes are too long' }, { status: 413 });
     set(f, await sealText(a.societyId, v, true));
   }
-  if (b.status !== undefined) {
-    if (!(QUICK_STATUSES as readonly string[]).includes(b.status)) return NextResponse.json({ error: 'Unknown status' }, { status: 400 });
-    set('status', b.status);
-    if (b.status !== t.status) set('completed_at', b.status === 'complete' ? new Date() : null);
-  }
+  if (b.status !== undefined && !(QUICK_STATUSES as readonly string[]).includes(b.status)) return NextResponse.json({ error: 'Unknown status' }, { status: 400 });
   if (b.dueDate !== undefined) {
     const d = readDate(b.dueDate);
     if (d === undefined) return NextResponse.json({ error: 'That date wasn’t understood' }, { status: 400 });
@@ -88,10 +87,27 @@ async function handlePATCH(req: NextRequest, { params }: Params) {
     if (!who) return NextResponse.json({ error: 'That person isn’t a member of this Society' }, { status: 400 });
     if (who !== (t.assignee_id ?? t.owner_id)) { set('assignee_id', who); newAssignee = who; }
   }
-  if (sets.length) {
-    vals.push(tid);
-    await pool.query(`UPDATE society_tasks SET ${sets.join(', ')}, updated_at = now() WHERE id = $${vals.length}`, vals);
-  }
+  const failed = await withTaskLock(tid, async c => {
+    const existing = (await subtasksFor(a.societyId, [tid], c)).get(tid) ?? [];
+    const subs = readSubtasks(b.subtasks, existing, !t.mine);
+    if (subs && 'error' in subs) return subs.error;
+    const count = subs && t.mine ? subs.length : existing.length;
+    // No sub-tasks (or none left): the task's own status
+    if (b.status !== undefined && !count) {
+      set('status', b.status);
+      if (b.status !== t.status) set('completed_at', b.status === 'complete' ? new Date() : null);
+    }
+    if (sets.length) {
+      vals.push(tid);
+      await c.query(`UPDATE society_tasks SET ${sets.join(', ')}, updated_at = now() WHERE id = $${vals.length}`, vals);
+    }
+    if (subs) {
+      await saveSubtasks(c, a.societyId, tid, a.me, subs, existing, !t.mine);
+      await c.query('UPDATE society_tasks SET updated_at = now() WHERE id = $1', [tid]);
+    } else if (count) await rollup(c, tid);
+    return null;
+  });
+  if (failed) return NextResponse.json({ error: failed }, { status: 400 });
   if (newAssignee) notifyAssigned(a.societyId, tid, newAssignee, a.me);
   const shareWith = t.mine ? await memberIds(a.societyId, a.me, b.shareWith) : undefined;
   if (shareWith) {

@@ -74,6 +74,7 @@ const TARGETS: { table: string; cols: string[]; society: string; join?: string; 
   { table: 'society_principle_reviews', cols: ['request_text'], society: 't.customer_id' },
   { table: 'projects', cols: ['name', 'description'], society: 't.customer_id' },
   { table: 'society_tasks', cols: ['name', 'description', 'notes'], society: 't.customer_id', always: true },
+  { table: 'task_subtasks', cols: ['name'], society: 'k.customer_id', join: 'JOIN society_tasks k ON k.id = t.task_id', always: true },
   { table: 'task_categories', cols: ['name'], society: 't.customer_id', always: true },
   { table: 'task_priorities', cols: ['name'], society: 't.customer_id' },
   { table: 'project_tasks', cols: ['name', 'description', 'comments'], society: 'p.customer_id', join: 'JOIN projects p ON p.id = t.project_id' },

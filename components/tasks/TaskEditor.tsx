@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Chip, inputCls, Modal, RichField, send, TASK_STATUS, taskNo, type Person, type QuickTask, type Swatch } from './shared';
 import CloseButton from '@/components/ui/CloseButton';
 import { cleanNoteHtml } from '@/components/documents/noteHtml';
+import Subtasks, { draftKey, type SubtaskDraft } from './Subtasks';
+import { rollupStatus } from '@/lib/taskRollup';
 
 type Sharing = 'me' | 'all' | 'some';
 
@@ -21,6 +23,7 @@ export default function TaskEditor({ society, me, task, priorities, categories, 
     sharing: (task?.shared_all ? 'all' : task?.shares?.length ? 'some' : 'me') as Sharing,
     shareWith: (task?.shares ?? []).map(s => s.id),
     assigneeId: task?.assignee_id ?? me,
+    subtasks: (task?.subtasks ?? []).map((s): SubtaskDraft => ({ key: draftKey(), id: s.id, name: s.name, status: s.status, dueDate: s.due_date ?? '' })),
   }), [task, me]);
   // Given to you by someone else: you update its progress; the rest is up to its author
   const limited = !!task && !task.mine;
@@ -31,6 +34,9 @@ export default function TaskEditor({ society, me, task, priorities, categories, 
   const [error, setError] = useState('');
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF(p => ({ ...p, [k]: v }));
   const dirty = JSON.stringify(f) !== JSON.stringify(start);
+  // With sub-tasks, the task's status is theirs (complete only when they all are)
+  const subs = f.subtasks.filter(s => s.id || s.name.trim());
+  const derived = rollupStatus(subs.map(s => s.status));
 
   useEffect(() => {
     if (limited || members) return;
@@ -45,11 +51,17 @@ export default function TaskEditor({ society, me, task, priorities, categories, 
     e?.preventDefault();
     if (!f.name.trim()) { setError('Give the task a title'); return; }
     if (f.sharing === 'some' && !f.shareWith.length) { setError('Choose who to share it with, or choose “Only me”'); return; }
+    const blank = subs.findIndex(s => !s.name.trim());
+    if (blank >= 0) { setError(`Sub-task ${blank + 1} needs a title (or delete it)`); return; }
     setSaving(true); setError('');
-    const body = limited ? { status: f.status, notes: f.notes || null, categoryIds: f.categoryIds } : {
-      name: f.name, status: f.status, priorityId: f.priorityId || null, dueDate: f.dueDate || null,
+    const status = derived ? undefined : f.status;
+    const subtasks = !start.subtasks.length && !subs.length ? undefined
+      : limited ? subs.map(s => ({ id: s.id, status: s.status }))
+      : subs.map(s => ({ id: s.id, name: s.name.trim(), status: s.status, dueDate: s.dueDate || null }));
+    const body = limited ? { status, notes: f.notes || null, categoryIds: f.categoryIds, subtasks } : {
+      name: f.name, status, priorityId: f.priorityId || null, dueDate: f.dueDate || null,
       description: f.description || null, notes: f.notes || null, categoryIds: f.categoryIds,
-      sharedAll: f.sharing === 'all', shareWith: f.sharing === 'some' ? f.shareWith : [], assigneeId: f.assigneeId,
+      sharedAll: f.sharing === 'all', shareWith: f.sharing === 'some' ? f.shareWith : [], assigneeId: f.assigneeId, subtasks,
     };
     const r = task ? await send(`${base}/${task.id}`, 'PATCH', body) : await send(base, 'POST', body);
     setSaving(false);
@@ -75,7 +87,7 @@ export default function TaskEditor({ society, me, task, priorities, categories, 
           <h3 className="text-base font-semibold text-slate-100">{task ? <><span className="mr-2 font-mono text-sm text-slate-500">{taskNo(task.number)}</span>{limited ? 'Task given to you' : 'Edit task'}</> : 'New task'}</h3>
           <CloseButton onClick={cancel} />
         </div>
-        {limited && <p className="rounded-lg border border-violet-500/25 bg-violet-500/5 px-3 py-2 text-xs text-slate-300">@{task!.owner} gave you this task. You can change its status and notes, and add your own categories; the rest is up to them.</p>}
+        {limited && <p className="rounded-lg border border-violet-500/25 bg-violet-500/5 px-3 py-2 text-xs text-slate-300">@{task!.owner} gave you this task. You can change its status (or its sub-tasks’ statuses) and notes, and add your own categories; the rest is up to them.</p>}
         <input value={f.name} onChange={e => set('name', e.target.value)} maxLength={300} placeholder="Title" aria-label="Title" className={inputCls} autoFocus={!task} disabled={limited} />
         {!limited && (
           <label className="block text-xs"><span className={label}>Given to</span>
@@ -88,8 +100,9 @@ export default function TaskEditor({ society, me, task, priorities, categories, 
           </label>
         )}
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          <label className="text-xs"><span className={label}>Status</span>
-            <select value={f.status} onChange={e => set('status', e.target.value)} className={inputCls}>
+          <label className="text-xs"><span className={label}>Status{derived && <span className="ml-1 normal-case tracking-normal font-normal text-slate-600">(from its sub-tasks)</span>}</span>
+            <select value={derived ?? f.status} onChange={e => set('status', e.target.value)} className={inputCls} disabled={!!derived}
+              title={derived ? 'Set by its sub-tasks: complete when they all are' : undefined}>
               {Object.entries(TASK_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
             </select></label>
           <label className="text-xs"><span className={label}>Priority</span>
@@ -100,6 +113,10 @@ export default function TaskEditor({ society, me, task, priorities, categories, 
           <label className="text-xs"><span className={label}>Due</span>
             <input type="date" value={f.dueDate} onChange={e => set('dueDate', e.target.value)} className={inputCls} disabled={limited} /></label>
         </div>
+
+        {(!limited || subs.length > 0) && (
+          <Subtasks rows={f.subtasks} onChange={v => set('subtasks', v)} limited={limited} />
+        )}
 
         <div>
           <span className={label}>Categories <span className="normal-case tracking-normal font-normal text-slate-600">(yours: only you see them)</span></span>

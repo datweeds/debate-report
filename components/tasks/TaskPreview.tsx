@@ -7,6 +7,7 @@ import Description from '@/components/projects/Description';
 import RichText from '@/components/discussions/RichText';
 import { Chip, fmtDay, Modal, overdue, send, TASK_STATUS, taskNo, type ProjectTask, type QuickTask, type Swatch } from './shared';
 import CloseButton from '@/components/ui/CloseButton';
+import { subtaskProgress } from '@/lib/taskRollup';
 
 // A read-only look at a task (yours, or one shared with you), or at a Project
 // Task (with a link to it in its project). On a Project Task you can set your
@@ -58,6 +59,22 @@ export default function TaskPreview({ society, item, priorities, categories, onC
         {item.kind === 'task' ? (
           <>
             <div><p className={label}>Description</p>{item.t.description ? <RefHtml html={item.t.description} /> : <p className="text-sm italic text-slate-500">None</p>}</div>
+            {!!item.t.subtasks?.length && (() => {
+              const { done, total } = subtaskProgress(item.t.subtasks.map(s => s.status));
+              return (
+                <div><p className={label}>Sub-tasks <span className="normal-case tracking-normal font-normal text-slate-500">· {done} of {total} done</span></p>
+                  <ul className="divide-y divide-slate-800 rounded-lg border border-slate-800 text-xs">
+                    {item.t.subtasks.map(s => (
+                      <li key={s.id} className="flex items-center gap-2 px-2.5 py-1.5">
+                        <span className={`min-w-0 flex-1 ${s.status === 'complete' || s.status === 'cancelled' ? 'text-slate-500 line-through' : 'text-slate-200'}`}>{s.name}</span>
+                        {s.due_date && <span className={overdue(s.due_date, s.status) ? 'font-semibold text-rose-400' : 'text-slate-400'}>{fmtDay(s.due_date)}</span>}
+                        <span className={`rounded-full border px-2 py-px ${TASK_STATUS[s.status]?.cls ?? ''}`}>{TASK_STATUS[s.status]?.label}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })()}
             {item.t.notes && <div><p className={label}>Notes</p><RefHtml html={item.t.notes} /></div>}
           </>
         ) : item.t.locked ? (

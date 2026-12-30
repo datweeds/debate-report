@@ -74,6 +74,13 @@ export const SCAN_TARGETS: ScanTarget[] = [
     society: 't.customer_id', author: 't.owner_id',
     href: `'/society/' || t.customer_id || '/tasks?task=' || t.id`,
   })),
+  {
+    type: 'society_subtask_name', label: 'Sub-task title', table: 'task_subtasks', column: 'name', idColumn: 'id',
+    from: 'task_subtasks t JOIN society_tasks k ON k.id = t.task_id',
+    where: 'k.deleted_at IS NULL AND (k.shared_all OR k.assignee_id IS DISTINCT FROM k.owner_id OR EXISTS (SELECT 1 FROM task_shares s WHERE s.task_id = k.id))',
+    society: 'k.customer_id', author: 'COALESCE(t.created_by, k.owner_id)',
+    href: `'/society/' || k.customer_id || '/tasks?task=' || k.id`,
+  },
   ...(['title', 'description', 'location'] as const).map(c => ({
     type: `event_${c}`, label: `Event ${c}`, table: 'society_events', column: c, idColumn: 'id',
     from: 'society_events t', where: 't.deleted_at IS NULL',

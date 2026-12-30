@@ -4,13 +4,15 @@ import { openRows, sealText } from '@/lib/societyCrypto';
 import { lockSafe } from '@/lib/lockSafe';
 import { projectContext, readGroup } from '@/lib/projects';
 import { plainText, taskAccess, UUID_RE } from '@/lib/tasks';
+import { subtasksFor } from '@/lib/subtasks';
 
 type Params = { params: Promise<{ id: string; tid: string }> };
 
 // POST { projectId, groupId?, newGroup? } — the author turns their task into a
 // Project Task (they must be the project's manager or a moderator). Title,
 // description, status, due date and their categories go with it, notes become
-// its comments, and the author is assigned. The task leaves the Tasks list.
+// its comments, and the author is assigned. Its sub-tasks become the Project
+// Task's sub-tasks (the author on each). The task leaves the Tasks list.
 async function handlePOST(req: NextRequest, { params }: Params) {
   const { id, tid } = await params;
   const r = await taskAccess(req, id);
@@ -34,6 +36,7 @@ async function handlePOST(req: NextRequest, { params }: Params) {
   if (group && 'error' in group) return NextResponse.json({ error: group.error }, { status: 404 });
 
   await openRows(a.societyId, [t], ['name', 'description', 'notes']);
+  const subs = (await subtasksFor(a.societyId, [tid])).get(tid) ?? [];
   const client = await pool.connect();
   let ptid: string;
   try {
@@ -46,6 +49,13 @@ async function handlePOST(req: NextRequest, { params }: Params) {
       [c.project.id, await sealText(a.societyId, t.name.slice(0, 200)), await sealText(a.societyId, t.description ?? null),
        t.due_date, t.status, await sealText(a.societyId, plainText(t.notes)?.slice(0, 5000) ?? null), a.me, group?.id ?? null]));
     await client.query('INSERT INTO project_task_assignees (task_id, user_id, assigned_by) VALUES ($1, $2, $2) ON CONFLICT DO NOTHING', [ptid, a.me]);
+    for (const [i, s] of subs.entries()) {
+      const { rows: [{ id: cid }] } = await client.query(
+        `INSERT INTO project_tasks (project_id, parent_id, sort_order, name, due_date, status, created_by, group_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+        [c.project.id, ptid, i + 1, await sealText(a.societyId, s.name.slice(0, 200)), s.due_date, s.status, a.me, group?.id ?? null]);
+      await client.query('INSERT INTO project_task_assignees (task_id, user_id, assigned_by) VALUES ($1, $2, $2) ON CONFLICT DO NOTHING', [cid, a.me]);
+    }
     await client.query('UPDATE task_category_links SET project_task_id = $1, task_id = NULL WHERE task_id = $2', [ptid, tid]);
     await client.query('UPDATE task_pins SET project_task_id = $1, task_id = NULL WHERE task_id = $2', [ptid, tid]);
     await client.query('UPDATE society_tasks SET converted_to = $1, deleted_at = now(), updated_at = now() WHERE id = $2', [ptid, tid]);
